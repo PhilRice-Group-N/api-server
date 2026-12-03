@@ -2,15 +2,87 @@
 
 from __future__ import annotations
 
+import ipaddress
 import sqlite3
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import Engine, create_engine, event
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.exc import ArgumentError
 
 MIN_SQLITE_VERSION = (3, 35, 0)
 SQLITE_BUSY_TIMEOUT_MS = 5000
+SUPPORTED_DRIVERNAMES: frozenset[str] = frozenset({"sqlite", "postgresql+psycopg"})
+_FORBIDDEN_HOST_CHARS: frozenset[str] = frozenset("@[]/\\# \t\r\n")
+
+
+class DatabaseUrlError(ValueError):
+    """Malformed or unsupported database URL. The message never contains URL content."""
+
+
+def _authority_part(raw_url: str) -> str:
+    _, sep, rest = raw_url.partition("://")
+    if not sep:
+        return ""
+    for delim in ("/", "?"):
+        rest = rest.split(delim, 1)[0]
+    return rest
+
+
+def _is_valid_ipv6_literal(host_text: str) -> bool:
+    try:
+        ip_obj = ipaddress.ip_address(host_text.split("%", 1)[0])
+    except ValueError:
+        return False
+    return ip_obj.version == 6
+
+
+def parse_database_url(database_url: str) -> URL:
+    """Parse and validate a supported database URL without exposing URL fragments."""
+    if not isinstance(database_url, str) or any(ch in database_url for ch in ("\r", "\n", "\x00")):
+        raise DatabaseUrlError("database URL is malformed")
+
+    parsed: URL | None
+    try:
+        parsed = make_url(database_url)
+    except Exception:  # any parser error may echo URL fragments (GV-A04)
+        parsed = None
+    if parsed is None:
+        raise DatabaseUrlError("database URL is malformed")
+
+    if parsed.drivername not in SUPPORTED_DRIVERNAMES:
+        raise DatabaseUrlError("database URL uses an unsupported driver")
+
+    if parsed.drivername == "sqlite":
+        if any(
+            part is not None
+            for part in (parsed.username, parsed.password, parsed.host, parsed.port)
+        ):
+            raise DatabaseUrlError("database URL is malformed")
+        return parsed
+
+    authority = _authority_part(database_url)
+    _, _, hostport = authority.rpartition("@")
+    if "[" in hostport or "]" in hostport:
+        if not hostport.startswith("[") or "]" not in hostport:
+            raise DatabaseUrlError("database URL is malformed")
+        ipv6_body, _, after_bracket = hostport[1:].partition("]")
+        if after_bracket and not (after_bracket.startswith(":") and after_bracket[1:].isdigit()):
+            raise DatabaseUrlError("database URL is malformed")
+        if not _is_valid_ipv6_literal(ipv6_body):
+            raise DatabaseUrlError("database URL is malformed")
+
+    if parsed.host:
+        if any(ch in _FORBIDDEN_HOST_CHARS or ord(ch) < 32 or ord(ch) == 127 for ch in parsed.host):
+            raise DatabaseUrlError("database URL is malformed")
+        if ":" in parsed.host and not _is_valid_ipv6_literal(parsed.host):
+            raise DatabaseUrlError("database URL is malformed")
+
+    if parsed.port is not None and not 1 <= parsed.port <= 65535:
+        raise DatabaseUrlError("database URL is malformed")
+
+    return parsed
 
 
 def is_sqlite_url(database_url: str) -> bool:
@@ -46,23 +118,36 @@ def _on_sqlite_begin(conn: Any) -> None:
 
 def create_db_engine(database_url: str) -> Engine:
     """Create a synchronous SQLAlchemy 2.0 Engine for SQLite or PostgreSQL (psycopg 3)."""
-    if is_sqlite_url(database_url):
-        parsed = make_url(database_url)
+    parsed = parse_database_url(database_url)
+    engine: Engine | None
+    if parsed.drivername == "sqlite":
+        try:
+            engine = create_engine(
+                parsed,
+                connect_args={"check_same_thread": False},
+                future=True,
+            )
+        except (ArgumentError, ValueError, TypeError):
+            engine = None
+        if engine is None:
+            raise DatabaseUrlError("database URL options are invalid")
+
         if parsed.database and parsed.database != ":memory:":
             Path(parsed.database).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
 
-        engine = create_engine(
-            database_url,
-            connect_args={"check_same_thread": False},
-            future=True,
-        )
         event.listen(engine, "connect", configure_sqlite_connection)
         event.listen(engine, "begin", _on_sqlite_begin)
         return engine
 
-    return create_engine(
-        database_url,
-        pool_pre_ping=True,
-        connect_args={"connect_timeout": 3},
-        future=True,
-    )
+    try:
+        engine = create_engine(
+            parsed,
+            pool_pre_ping=True,
+            connect_args={"connect_timeout": 3},
+            future=True,
+        )
+    except (ArgumentError, ValueError, TypeError):
+        engine = None
+    if engine is None:
+        raise DatabaseUrlError("database URL options are invalid")
+    return engine

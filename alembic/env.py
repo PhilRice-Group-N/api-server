@@ -9,7 +9,7 @@ from sqlalchemy.engine import Connection
 
 from alembic import context
 from app.config import Settings
-from app.db.engine import create_db_engine, is_sqlite_url
+from app.db.engine import create_db_engine, is_sqlite_url, parse_database_url
 from app.db.migrations import include_object
 
 config = context.config
@@ -41,6 +41,7 @@ def _resolve_database_url() -> str:
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode."""
     url = _resolve_database_url()
+    parse_database_url(url)
     context.configure(
         url=url,
         target_metadata=target_metadata,
