@@ -1,4 +1,15 @@
-"""Isolated disposable PostgreSQL test database lifecycle and connection guards (GV-A01)."""
+"""Isolated disposable PostgreSQL test database lifecycle and local-only guards (GV-A01).
+
+Safety invariants:
+- Only loopback TCP hosts (127.0.0.1, ::1, localhost) resolving exclusively to loopback
+  IP addresses are permitted for PostgreSQL tests (no configurable remote host allowlist).
+- URL query parameters and libpq connection-routing environment variables fail closed
+  before any engine or socket is created.
+- Both maintenance and disposable test database URLs are validated with the same policy,
+  and live psycopg ConnectionInfo + SELECT current_database() are verified before any DDL.
+- Each session creates, marks via COMMENT ON DATABASE, and drops only its own
+  gv_test_<pid>_<hex> database after re-verifying the ownership comment.
+"""
 
 from __future__ import annotations
 
@@ -6,6 +17,7 @@ import ipaddress
 import os
 import re
 import secrets
+import socket
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -111,13 +123,55 @@ def _check_forbidden_libpq_env(source_env: Mapping[str, str]) -> None:
         )
 
 
+def _verify_hostname_resolves_loopback_only(host: str, port: int) -> None:
+    """Ensure a loopback hostname (e.g. localhost) resolves exclusively to loopback IPs."""
+    try:
+        ip_obj = ipaddress.ip_address(host)
+    except ValueError:
+        ip_obj = None
+
+    if ip_obj is not None:
+        if not ip_obj.is_loopback:
+            raise pytest.UsageError(
+                f"Refusing PostgreSQL test setup: IP address {host!r} is not loopback."
+            )
+        return
+
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise pytest.UsageError(
+            f"Refusing PostgreSQL test setup: unable to resolve loopback host {host!r}."
+        ) from exc
+
+    if not infos:
+        raise pytest.UsageError(
+            f"Refusing PostgreSQL test setup: loopback host {host!r} resolved to no addresses."
+        )
+
+    for _family, _socktype, _proto, _canonname, sockaddr in infos:
+        addr_str = str(sockaddr[0]).split("%", 1)[0]
+        try:
+            resolved_ip = ipaddress.ip_address(addr_str)
+        except ValueError as exc:
+            raise pytest.UsageError(
+                f"Refusing PostgreSQL test setup: host {host!r} resolved to invalid IP "
+                f"{addr_str!r}."
+            ) from exc
+        if not resolved_ip.is_loopback:
+            raise pytest.UsageError(
+                f"Refusing PostgreSQL test setup: host {host!r} resolved to non-loopback "
+                f"address {addr_str!r}."
+            )
+
+
 def _validate_postgres_url_common(
     raw_url: str | None,
     *,
     env: Mapping[str, str] | None,
     label: str,
 ) -> URL:
-    """Validate driver, query-string prohibition, libpq env, host, port, and app-URL separation."""
+    """Validate driver, query prohibition, libpq env, strict loopback host, port, and app URLs."""
     source_env = os.environ if env is None else env
     _check_forbidden_libpq_env(source_env)
 
@@ -159,28 +213,11 @@ def _validate_postgres_url_common(
             "Refusing PostgreSQL test setup: Supabase hosts are strictly forbidden for tests."
         )
 
-    allowlist_raw = source_env.get("GV_TEST_POSTGRES_ALLOWED_HOSTS", "")
-    allowed_hosts: set[str] = set()
-    for item in allowlist_raw.split(","):
-        candidate = _normalize_host(item)
-        if not candidate:
-            continue
-        if "*" in candidate:
-            raise pytest.UsageError(
-                "Refusing PostgreSQL test setup: wildcards are forbidden in "
-                "GV_TEST_POSTGRES_ALLOWED_HOSTS."
-            )
-        if _is_supabase_host(candidate):
-            raise pytest.UsageError(
-                "Refusing PostgreSQL test setup: Supabase hosts are forbidden in "
-                "GV_TEST_POSTGRES_ALLOWED_HOSTS."
-            )
-        allowed_hosts.add(candidate)
-
-    if host_lower not in LOOPBACK_HOSTS and host_lower not in allowed_hosts:
+    # Strict local-only destination policy: non-loopback hosts are unconditionally refused.
+    if host_lower not in LOOPBACK_HOSTS:
         raise pytest.UsageError(
-            "Refusing PostgreSQL test setup: host must be loopback (127.0.0.1, ::1, localhost) "
-            "or explicitly listed in GV_TEST_POSTGRES_ALLOWED_HOSTS."
+            "Refusing PostgreSQL test setup: only loopback hosts (127.0.0.1, ::1, localhost) "
+            f"are permitted for disposable PostgreSQL tests; got '{host_lower}'."
         )
 
     port = parsed.port if parsed.port is not None else 5432
@@ -188,6 +225,8 @@ def _validate_postgres_url_common(
         raise pytest.UsageError(
             f"Refusing PostgreSQL test setup: invalid TCP port {port} in {label}."
         )
+
+    _verify_hostname_resolves_loopback_only(host_lower, port)
 
     url_endpoint = _normalize_url_endpoint(cleaned)
     for app_var in ("GV_DATABASE_URL", "GV_DATABASE_MIGRATION_URL"):
@@ -227,7 +266,7 @@ def resolve_test_postgres_admin_url(env: Mapping[str, str] | None = None) -> str
     if source_env.get("CI", "").strip().lower() in _CI_TRUTHY:
         raise pytest.UsageError(
             "Refusing PostgreSQL test setup in CI: GV_TEST_POSTGRES_ADMIN_URL must be set "
-            "explicitly to a disposable maintenance database."
+            "explicitly to a disposable local loopback maintenance database."
         )
 
     return DEFAULT_TEST_POSTGRES_ADMIN_URL
@@ -272,9 +311,8 @@ def validate_test_postgres_target_url(
 
 
 def _verify_effective_connection(conn: Connection, expected_url: URL) -> None:
-    """Verify the live psycopg connection matches the validated host, port, and database."""
+    """Verify the live psycopg connection is loopback and matches the validated port and DB."""
     expected_db = (expected_url.database or "").strip()
-    expected_host = _normalize_host(expected_url.host)
     expected_port = expected_url.port if expected_url.port is not None else 5432
 
     raw_conn = conn.connection.driver_connection
@@ -293,26 +331,24 @@ def _verify_effective_connection(conn: Connection, expected_url: URL) -> None:
         )
     if _is_supabase_host(actual_host):
         raise RuntimeError("Refusing PostgreSQL operation: connected host is a Supabase host.")
-    if expected_host in LOOPBACK_HOSTS:
-        if not actual_hostaddr:
-            raise RuntimeError(
-                "Refusing PostgreSQL operation: loopback connection missing resolved hostaddr."
-            )
-        try:
-            ip_obj = ipaddress.ip_address(actual_hostaddr)
-        except ValueError as exc:
-            raise RuntimeError(
-                f"Refusing PostgreSQL operation: invalid resolved hostaddr {actual_hostaddr!r}."
-            ) from exc
-        if not ip_obj.is_loopback:
-            raise RuntimeError(
-                "Refusing PostgreSQL operation: expected loopback hostaddr, "
-                f"got {actual_hostaddr!r}."
-            )
-    elif actual_host != expected_host:
+    if actual_host not in LOOPBACK_HOSTS:
         raise RuntimeError(
-            f"Refusing PostgreSQL operation: effective host {actual_host!r} != expected "
-            f"{expected_host!r}."
+            f"Refusing PostgreSQL operation: effective host {actual_host!r} is not loopback."
+        )
+
+    if not actual_hostaddr:
+        raise RuntimeError(
+            "Refusing PostgreSQL operation: loopback connection missing resolved hostaddr."
+        )
+    try:
+        ip_obj = ipaddress.ip_address(actual_hostaddr.split("%", 1)[0])
+    except ValueError as exc:
+        raise RuntimeError(
+            f"Refusing PostgreSQL operation: invalid resolved hostaddr {actual_hostaddr!r}."
+        ) from exc
+    if not ip_obj.is_loopback:
+        raise RuntimeError(
+            f"Refusing PostgreSQL operation: expected loopback hostaddr, got {actual_hostaddr!r}."
         )
 
     if actual_port != expected_port:

@@ -5,9 +5,12 @@ index blobs and working-tree regular files. It is not a comprehensive secret-det
 guarantee.
 
 Symlink and path-boundary policy:
-- Working-tree scanning never follows symlinks (leaf or intermediate directory) and
-  never opens paths outside the repository root (enforced via path-component lstat
-  checks, resolved-root containment, and O_NOFOLLOW).
+- Working-tree scanning anchors traversal to an open repository-root directory
+  descriptor and opens each intermediate directory component relative to its verified
+  parent using O_DIRECTORY | O_NOFOLLOW, then opens the leaf file relative to that
+  verified parent descriptor using O_NOFOLLOW and verifies S_ISREG. It never falls
+  back to opening absolute paths, so leaf symlinks, intermediate-directory symlinks,
+  and parent-directory substitution during opening cannot read files outside repo_root.
 - Git index symlink entries (mode 120000) are never dereferenced on the filesystem;
   only the raw symlink target path stored in the Git index blob is scanned.
 """
@@ -20,6 +23,8 @@ import re
 import stat
 import subprocess
 from pathlib import Path
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -103,49 +108,60 @@ def _read_index_blobs(repo_root: Path) -> list[tuple[str, str, bytes]]:
 
 
 def _read_worktree_file_safely(repo_root: Path, rel_path: str) -> bytes | None:
-    """Read a tracked regular file inside repo_root without ever following symlinks."""
+    """Read a tracked regular file via dirfd-anchored O_NOFOLLOW traversal inside repo_root."""
     rel = Path(rel_path)
-    if rel.is_absolute() or ".." in rel.parts:
+    if rel.is_absolute() or not rel.parts:
         return None
-
-    resolved_root = repo_root.resolve()
-    current = repo_root
     for part in rel.parts:
-        if not part or part in {".", ".."}:
-            return None
-        current = current / part
-        try:
-            st = os.lstat(current)
-        except OSError:
-            return None
-        if stat.S_ISLNK(st.st_mode):
+        if not part or part in {".", ".."} or "/" in part or "\\" in part or "\x00" in part:
             return None
 
-    try:
-        resolved_target = current.resolve(strict=True)
-    except OSError:
-        return None
-    if not resolved_target.is_relative_to(resolved_root):
-        return None
+    cloexec = getattr(os, "O_CLOEXEC", 0)
+    o_directory = getattr(os, "O_DIRECTORY", 0)
+    o_nofollow = getattr(os, "O_NOFOLLOW", 0)
+    root_flags = os.O_RDONLY | o_directory | cloexec
+    dir_flags = os.O_RDONLY | o_directory | o_nofollow | cloexec
+    file_flags = os.O_RDONLY | o_nofollow | cloexec
 
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    skip_errnos = {errno.ELOOP, errno.ENOENT, errno.EISDIR, errno.ENOTDIR}
     try:
-        fd = os.open(current, flags)
+        current_fd = os.open(repo_root, root_flags)
     except OSError as exc:
-        if exc.errno in {errno.ELOOP, errno.ENOENT, errno.EISDIR, errno.ENOTDIR}:
+        if exc.errno in skip_errnos:
             return None
         raise
 
+    leaf_fd = -1
     try:
-        st_fd = os.fstat(fd)
+        for dir_part in rel.parts[:-1]:
+            try:
+                next_fd = os.open(dir_part, dir_flags, dir_fd=current_fd)
+            except OSError as exc:
+                if exc.errno in skip_errnos:
+                    return None
+                raise
+            os.close(current_fd)
+            current_fd = next_fd
+
+        try:
+            leaf_fd = os.open(rel.parts[-1], file_flags, dir_fd=current_fd)
+        except OSError as exc:
+            if exc.errno in skip_errnos:
+                return None
+            raise
+
+        st_fd = os.fstat(leaf_fd)
         if not stat.S_ISREG(st_fd.st_mode):
             return None
-        with os.fdopen(fd, "rb") as handle:
-            fd = -1
+
+        with os.fdopen(leaf_fd, "rb") as handle:
+            leaf_fd = -1
             return handle.read()
     finally:
-        if fd >= 0:
-            os.close(fd)
+        if leaf_fd >= 0:
+            os.close(leaf_fd)
+        if current_fd >= 0:
+            os.close(current_fd)
 
 
 def _scan_bytes_for_patterns(rel_path: str, data: bytes, source: str) -> list[str]:
@@ -395,3 +411,62 @@ def test_hygiene_scanner_inspects_index_symlink_target_text_without_dereferencin
         "bad_target_link (index-symlink)" in f and "supabase_secret_key" in f for f in findings
     )
     assert synth_supa not in rendered
+
+
+@pytest.mark.parametrize("swap_timing", ["before_dir_open", "before_leaf_open"])
+def test_hygiene_scanner_blocks_parent_directory_substitution_during_open(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    swap_timing: str,
+) -> None:
+    """Reproduce Codex 018 GV-A03: swapping parent dir during traversal never reads external."""
+    external_dir = tmp_path / "external"
+    external_dir.mkdir()
+    synth_aws = "AKIA" + "5555666677778888"
+    (external_dir / "target.txt").write_text(f"AWS={synth_aws}\n", encoding="utf-8")
+
+    repo = tmp_path / "sub_repo"
+    repo.mkdir()
+    _init_temp_repo(repo)
+
+    nested_dir = repo / "nested"
+    nested_dir.mkdir()
+    (nested_dir / "target.txt").write_text("clean in-repo content\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "-C", str(repo), "add", "nested/target.txt"],
+        check=True,
+        capture_output=True,
+    )
+
+    real_open = os.open
+    swapped = False
+
+    def _substitute_parent() -> None:
+        nonlocal swapped
+        if swapped:
+            return
+        swapped = True
+        backup = repo / "nested_original"
+        nested_dir.rename(backup)
+        nested_dir.symlink_to(external_dir)
+
+    def _intercepted_open(
+        path: os.PathLike[str] | str, flags: int, *args: object, **kwargs: object
+    ) -> int:
+        if swap_timing == "before_dir_open" and path == "nested" and "dir_fd" in kwargs:
+            _substitute_parent()
+        elif swap_timing == "before_leaf_open" and path == "target.txt" and "dir_fd" in kwargs:
+            _substitute_parent()
+        return real_open(path, flags, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(os, "open", _intercepted_open)
+
+    data = _read_worktree_file_safely(repo, "nested/target.txt")
+    assert swapped is True
+    if swap_timing == "before_dir_open":
+        assert data is None
+    else:
+        # Anchored to the original in-repo directory descriptor: reads clean bytes, never external.
+        assert data == b"clean in-repo content\n"
+
+    assert scan_repository_hygiene(repo) == []

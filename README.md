@@ -75,7 +75,7 @@ ruff format --check .
 pytest -v
 ```
 
-PostgreSQL tests use `GV_TEST_POSTGRES_ADMIN_URL` (defaulting locally to the Compose server's `postgres` maintenance database on `127.0.0.1:55432`, and set explicitly in CI). The test fixture validates the target before connecting (refusing non-loopback hosts outside an explicit CI allowlist, any Supabase host, non-maintenance databases, wrong drivers, or URLs matching `GV_DATABASE_URL` / `GV_DATABASE_MIGRATION_URL`), creates a per-run disposable `gv_test_*` database, and drops only that database on teardown without modifying `grainvision_dev`.
+PostgreSQL tests use `GV_TEST_POSTGRES_ADMIN_URL` (defaulting locally to the Compose server's `postgres` maintenance database on `127.0.0.1:55432`, and set explicitly in CI). The test fixture validates the target before connecting (enforcing strict loopback-only hosts `127.0.0.1`/`::1`/`localhost` resolving exclusively to loopback IPs, refusing URL query overrides, libpq `PG*` routing env vars, any Supabase host, non-maintenance databases, wrong drivers, or URLs matching `GV_DATABASE_URL` / `GV_DATABASE_MIGRATION_URL`), verifies the live effective connection before DDL, creates a per-run disposable `gv_test_*` database, and drops only that database on teardown without modifying `grainvision_dev`.
 
 To run tests without a local PostgreSQL server, deselect the `postgres` marker:
 

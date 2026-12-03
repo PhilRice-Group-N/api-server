@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
+import socket
 from types import SimpleNamespace
 
 import pytest
@@ -144,7 +145,7 @@ def test_guard_refuses_missing_or_empty_config_before_connection(
             pass
 
 
-def test_guard_accepts_loopback_and_explicit_non_supabase_ci_host() -> None:
+def test_guard_accepts_loopback_hosts_only() -> None:
     for host in ("127.0.0.1", "localhost", "[::1]"):
         parsed = validate_test_postgres_admin_url(
             f"postgresql+psycopg://gv_dev:pw@{host}:55432/postgres",
@@ -152,11 +153,44 @@ def test_guard_accepts_loopback_and_explicit_non_supabase_ci_host() -> None:
         )
         assert parsed.database == "postgres"
 
-    ci_parsed = validate_test_postgres_admin_url(
-        "postgresql+psycopg://gv_dev:pw@postgres-ci:5432/postgres",
-        env={"GV_TEST_POSTGRES_ALLOWED_HOSTS": "postgres-ci"},
-    )
-    assert ci_parsed.host == "postgres-ci"
+
+@pytest.mark.parametrize("ci_value", ["false", "true", ""])
+def test_guard_refuses_non_loopback_host_even_with_legacy_allowlist_env(
+    monkeypatch: pytest.MonkeyPatch,
+    ci_value: str,
+) -> None:
+    """Reproduce Codex 018 GV-A01 bypass: non-loopback host is refused regardless of allowlist."""
+    _patch_no_connect(monkeypatch)
+    remote_url = "postgresql+psycopg://gv_dev:pw@postgres.invalid:5432/postgres"
+    env = {
+        "CI": ci_value,
+        "GV_TEST_POSTGRES_ALLOWED_HOSTS": "postgres.invalid",
+    }
+    with pytest.raises(pytest.UsageError, match="loopback"):
+        with disposable_postgres_database(admin_url=remote_url, env=env):
+            pass
+
+    remote_target = "postgresql+psycopg://gv_dev:pw@postgres.invalid:5432/gv_test_1_0123456789ab"
+    with pytest.raises(pytest.UsageError, match="loopback"):
+        validate_test_postgres_target_url(remote_target, env=env)
+
+
+def test_guard_refuses_hostname_resolving_to_non_loopback_ip(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A loopback hostname resolving to a non-loopback IP is refused before connecting."""
+    _patch_no_connect(monkeypatch)
+
+    def _fake_getaddrinfo(_host: str, _port: int, **_kwargs: object) -> list[tuple[object, ...]]:
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("203.0.113.10", 55432))]
+
+    monkeypatch.setattr(pg_isolation.socket, "getaddrinfo", _fake_getaddrinfo)
+    with pytest.raises(pytest.UsageError, match="non-loopback address"):
+        with disposable_postgres_database(
+            admin_url="postgresql+psycopg://gv_dev:pw@localhost:55432/postgres",
+            env={},
+        ):
+            pass
 
 
 @pytest.mark.parametrize(
@@ -210,7 +244,7 @@ def test_guard_refuses_libpq_env_connection_overrides_before_connection(
             pass
 
 
-def test_guard_refuses_loopback_equivalent_dev_url_and_allowlist_wildcards(
+def test_guard_refuses_loopback_equivalent_dev_url(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _patch_no_connect(monkeypatch)
@@ -220,12 +254,6 @@ def test_guard_refuses_loopback_equivalent_dev_url_and_allowlist_wildcards(
         validate_test_postgres_admin_url(
             "postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/postgres",
             env={"GV_DATABASE_URL": "postgresql+psycopg://other_user:pw@localhost:55432/postgres"},
-        )
-
-    with pytest.raises(pytest.UsageError, match="wildcards"):
-        validate_test_postgres_admin_url(
-            "postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/postgres",
-            env={"GV_TEST_POSTGRES_ALLOWED_HOSTS": "*"},
         )
 
 
@@ -283,7 +311,14 @@ def test_effective_connection_verification_rejects_mismatched_live_target() -> N
 
     # Redirected IP (non-loopback hostaddr) fails
     with pytest.raises(RuntimeError, match="loopback"):
-        _verify_effective_connection(_fake_conn(hostaddr="10.0.0.15"), expected)  # type: ignore[arg-type]
+        _verify_effective_connection(_fake_conn(hostaddr="203.0.113.10"), expected)  # type: ignore[arg-type]
+
+    # Non-loopback effective host fails even if port and dbname match
+    with pytest.raises(RuntimeError, match="loopback"):
+        _verify_effective_connection(
+            _fake_conn(host="postgres.invalid", hostaddr="203.0.113.10"),  # type: ignore[arg-type]
+            expected,
+        )
 
     # Redirected Unix socket fails
     with pytest.raises(RuntimeError, match="non-TCP"):
