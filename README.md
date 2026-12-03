@@ -58,6 +58,13 @@ GV_DATABASE_URL=sqlite:///./var/grainvision_dev.db alembic downgrade base
 GV_DATABASE_URL=postgresql+psycopg://gv_dev:gv_dev_local_only_not_for_prod@127.0.0.1:55432/grainvision_dev alembic upgrade head
 ```
 
+For PostgreSQL, both migration modes validate URL syntax, connection option names, and the
+documented values for `sslmode`, `sslnegotiation`, `sslcertmode`, `gssencmode`,
+`channel_binding`, `target_session_attrs`, and `load_balance_hosts`. Offline SQL generation
+can still succeed when libpq will reject a connection-time setting, such as an invalid
+`require_auth` method or an incompatible TLS configuration. Online Alembic reports PostgreSQL
+connection failures without printing driver diagnostics or URL fragments.
+
 ## Running the Server
 
 ```bash

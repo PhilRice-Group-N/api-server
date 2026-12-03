@@ -9,6 +9,7 @@ import sys
 import traceback
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import quote
 
 import pytest
 from fastapi import Header
@@ -28,6 +29,22 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 # Assembled at runtime so repository hygiene scanners never match a literal token.
 SYNTH_TOKEN = "synth_" + "GvA04_" + "7c1e9b"
 PG_SCHEME = "postgresql+psycopg"
+
+_BLOCK_POSTGRES_CONNECTIONS = """
+import sys
+
+import psycopg
+
+def refuse_connection(*args, **kwargs):
+    raise AssertionError("unexpected database connection attempt")
+
+def audit(event, args):
+    if event in ("socket.connect", "socket.getaddrinfo"):
+        refuse_connection()
+
+psycopg.Connection._connect_gen = refuse_connection
+sys.addaudithook(audit)
+"""
 
 MALFORMED_SUPPORTED_URLS: tuple[str, ...] = (
     f"{PG_SCHEME}://gv:pre@x:{SYNTH_TOKEN}@127.0.0.1:5432/gv",
@@ -268,25 +285,30 @@ def test_r6_alembic_cli_omits_secret_in_online_and_offline_modes(
 
 
 @pytest.mark.parametrize("operation", ["current", "offline", "engine"])
-def test_invalid_postgres_option_is_rejected_before_connection(operation: str) -> None:
+@pytest.mark.parametrize(
+    "query",
+    [
+        pytest.param(f"{SYNTH_TOKEN}=1", id="unknown-option"),
+        pytest.param(f"sslmode={SYNTH_TOKEN}", id="sslmode"),
+        pytest.param(f"gssencmode={SYNTH_TOKEN}", id="gssencmode"),
+        pytest.param(f"target_session_attrs={SYNTH_TOKEN}", id="target-session-attrs"),
+        pytest.param(f"channel_binding={SYNTH_TOKEN}", id="channel-binding"),
+        pytest.param(f"sslnegotiation={SYNTH_TOKEN}", id="ssl-negotiation"),
+        pytest.param(f"sslcertmode={SYNTH_TOKEN}", id="ssl-cert-mode"),
+        pytest.param(f"load_balance_hosts={SYNTH_TOKEN}", id="load-balance-hosts"),
+        pytest.param(f"conninfo=sslmode%3D{SYNTH_TOKEN}", id="embedded-conninfo"),
+    ],
+)
+def test_invalid_postgres_option_is_rejected_before_connection(operation: str, query: str) -> None:
     """The migration URL takes precedence and its invalid option never reaches stderr."""
-    probe = """
+    probe = (
+        _BLOCK_POSTGRES_CONNECTIONS
+        + """
 import os
-import sys
 
-import psycopg
 from alembic.config import main
 from app.db.engine import DatabaseUrlError, create_db_engine
 
-def refuse_connection(*args, **kwargs):
-    raise AssertionError("unexpected database connection attempt")
-
-def audit(event, args):
-    if event in ("socket.connect", "socket.getaddrinfo"):
-        refuse_connection()
-
-psycopg.Connection._connect_gen = refuse_connection
-sys.addaudithook(audit)
 if sys.argv[1] == "engine":
     try:
         create_db_engine(os.environ["GV_DATABASE_MIGRATION_URL"])
@@ -297,6 +319,7 @@ if sys.argv[1] == "engine":
 else:
     main()
 """
+    )
     args = {
         "current": ["-c", "alembic.ini", "current"],
         "offline": ["-c", "alembic.ini", "upgrade", "head", "--sql"],
@@ -304,7 +327,7 @@ else:
     }
     sub_env = os.environ | {
         "GV_DATABASE_URL": "sqlite:///:memory:",
-        "GV_DATABASE_MIGRATION_URL": f"{PG_SCHEME}://gv:p@127.0.0.1:1/gv?{SYNTH_TOKEN}=1",
+        "GV_DATABASE_MIGRATION_URL": f"{PG_SCHEME}://gv:p@127.0.0.1:1/gv?{query}",
         "REDACTION_MARKER": SYNTH_TOKEN,
     }
     proc = subprocess.run(
@@ -323,6 +346,46 @@ else:
     assert "unexpected database connection attempt" not in proc.stderr
     assert "During handling of the above exception" not in proc.stderr
     assert "The above exception was the direct cause" not in proc.stderr
+
+
+@pytest.mark.parametrize("offline", [False, True], ids=["online", "offline"])
+def test_libpq_only_option_error_has_safe_migration_diagnostics(
+    offline: bool, tmp_path: Path
+) -> None:
+    # Only this empty temporary socket directory can be targeted if libpq tries to connect.
+    sub_env = {key: value for key, value in os.environ.items() if not key.startswith("PG")}
+    sub_env.update(
+        GV_DATABASE_URL="sqlite:///:memory:",
+        GV_DATABASE_MIGRATION_URL=(
+            f"{PG_SCHEME}://gv:p@/gv?host={quote(str(tmp_path), safe='')}"
+            f"&require_auth={SYNTH_TOKEN}"
+        ),
+    )
+    if offline:
+        probe = _BLOCK_POSTGRES_CONNECTIONS + "\nfrom alembic.config import main\nmain()\n"
+        args = ["-c", probe, "-c", "alembic.ini", "upgrade", "head", "--sql"]
+    else:
+        args = ["-m", "alembic", "-c", "alembic.ini", "current"]
+    proc = subprocess.run(
+        [sys.executable, *args],
+        cwd=REPO_ROOT,
+        env=sub_env,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+
+    _assert_no_token_leak(proc.stdout + proc.stderr)
+    if offline:
+        assert proc.returncode == 0
+        assert "BEGIN;" in proc.stdout  # PostgreSQL SQL, proving migration URL precedence
+    else:
+        assert proc.returncode != 0
+        assert "Could not connect to PostgreSQL for migrations." in proc.stderr
+        assert "During handling of the above exception" not in proc.stderr
+        assert "The above exception was the direct cause" not in proc.stderr
+        assert "psycopg.OperationalError" not in proc.stderr
 
 
 @pytest.mark.parametrize(
@@ -508,6 +571,12 @@ def test_r9_valid_sqlite_and_postgresql_urls_remain_accepted(
         (
             f"{PG_SCHEME}://gv_app:p%40ss%3Aw0rd@/gv?host=primary.example.org:5432"
             "&host=replica.example.org:5433&target_session_attrs=read-write&application_name=gv"
+            "&load_balance_hosts=random&channel_binding=prefer"
+        ),
+        (
+            f"{PG_SCHEME}://gv_app:p%40ss%3Aw0rd@db.example.org:5432/gv"
+            "?sslmode=verify-full&sslrootcert=system&sslnegotiation=direct"
+            "&gssencmode=disable&sslcertmode=allow"
         ),
         f"{PG_SCHEME}://gv_dev:gv_dev_local_only_not_for_prod@127.0.0.1:55432/postgres",
     )

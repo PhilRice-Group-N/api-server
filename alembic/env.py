@@ -5,7 +5,8 @@ from __future__ import annotations
 import os
 from logging.config import fileConfig
 
-from sqlalchemy.engine import Connection
+from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.exc import DBAPIError
 
 from alembic import context
 from app.config import Settings
@@ -66,12 +67,23 @@ def _run_migrations_with_connection(connection: Connection, *, is_sqlite: bool) 
         context.run_migrations()
 
 
+def _connect_for_migrations(engine: Engine) -> Connection:
+    try:
+        return engine.connect()
+    except DBAPIError:
+        if engine.dialect.name != "postgresql":
+            raise
+
+    # A libpq connection error may include raw option values in its message or exception chain.
+    raise RuntimeError("Could not connect to PostgreSQL for migrations.")
+
+
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode."""
     url = _resolve_database_url()
     engine = create_db_engine(url)
     try:
-        with engine.connect() as connection:
+        with _connect_for_migrations(engine) as connection:
             _run_migrations_with_connection(connection, is_sqlite=is_sqlite_url(url))
     finally:
         engine.dispose()

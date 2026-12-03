@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from psycopg import ProgrammingError
-from psycopg.conninfo import make_conninfo
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
@@ -17,6 +17,25 @@ MIN_SQLITE_VERSION = (3, 35, 0)
 SQLITE_BUSY_TIMEOUT_MS = 5000
 SUPPORTED_DRIVERNAMES: frozenset[str] = frozenset({"sqlite", "postgresql+psycopg"})
 _FORBIDDEN_HOST_CHARS: frozenset[str] = frozenset("@[]/\\# \t\r\n")
+
+# These enumerated modes match libpq's connection-time checks. Other recognized options still
+# pass through to libpq, including those whose validation depends on the build or connection.
+_POSTGRES_OPTION_MODES = {
+    "channel_binding": ("disable", "prefer", "require"),
+    "gssencmode": ("disable", "prefer", "require"),
+    "load_balance_hosts": ("disable", "random"),
+    "sslcertmode": ("disable", "allow", "require"),
+    "sslmode": ("disable", "allow", "prefer", "require", "verify-ca", "verify-full"),
+    "sslnegotiation": ("postgres", "direct"),
+    "target_session_attrs": (
+        "any",
+        "read-write",
+        "read-only",
+        "primary",
+        "standby",
+        "prefer-standby",
+    ),
+}
 
 
 class DatabaseUrlError(ValueError):
@@ -46,13 +65,16 @@ def _validate_postgres_parameters(url: URL) -> None:
         # Psycopg consumes these options before forwarding the rest to libpq.
         for name in ("autocommit", "prepare_threshold", "context", "row_factory", "cursor_factory"):
             params.pop(name, None)
-        make_conninfo(*args, **params)
+        # Validate names and syntax first, then inspect the merged values, including conninfo.
+        options = conninfo_to_dict(make_conninfo(*args, **params))
     except (ProgrammingError, ArgumentError, ValueError, TypeError):
-        pass
-    else:
-        return
+        options = None
 
-    raise DatabaseUrlError("database URL options are invalid")
+    if options is None or any(
+        name in options and options[name] not in supported_values
+        for name, supported_values in _POSTGRES_OPTION_MODES.items()
+    ):
+        raise DatabaseUrlError("database URL options are invalid")
 
 
 def parse_database_url(database_url: str) -> URL:
