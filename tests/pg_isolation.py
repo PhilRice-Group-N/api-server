@@ -1,7 +1,8 @@
-"""Isolated disposable PostgreSQL test database lifecycle and pre-connection guards (GV-A01)."""
+"""Isolated disposable PostgreSQL test database lifecycle and connection guards (GV-A01)."""
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 import secrets
@@ -11,7 +12,7 @@ from dataclasses import dataclass
 
 import pytest
 from sqlalchemy import create_engine, text
-from sqlalchemy.engine import URL, make_url
+from sqlalchemy.engine import URL, Connection, make_url
 from sqlalchemy.exc import ArgumentError, OperationalError
 
 DEFAULT_TEST_POSTGRES_ADMIN_URL = (
@@ -20,6 +21,22 @@ DEFAULT_TEST_POSTGRES_ADMIN_URL = (
 
 LOOPBACK_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "::1", "localhost"})
 MAINTENANCE_DATABASES: frozenset[str] = frozenset({"postgres"})
+
+# libpq environment variables that can override or redirect the effective connection target
+# (host, IP address, port, database, or pg_service.conf lookup) even when URL fields are set.
+FORBIDDEN_LIBPQ_ENV_VARS: frozenset[str] = frozenset(
+    {
+        "PGHOST",
+        "PGHOSTADDR",
+        "PGPORT",
+        "PGDATABASE",
+        "PGSERVICE",
+        "PGSERVICEFILE",
+        "PGSYSCONFDIR",
+        "PGOPTIONS",
+        "PGTARGETSESSIONATTRS",
+    }
+)
 
 _TEST_DB_NAME_RE = re.compile(r"^gv_test_[0-9]+_[0-9a-f]{12}$")
 _TEST_COMMENT_RE = re.compile(r"^gv-test-run:[0-9a-f]{32}$")
@@ -37,8 +54,12 @@ class DisposablePostgresDatabase:
     admin_url: str
 
 
+def _normalize_host(host: str | None) -> str:
+    return (host or "").strip().lower().strip("[]").rstrip(".")
+
+
 def _is_supabase_host(host: str) -> bool:
-    normalized = host.strip().lower().strip("[]").rstrip(".")
+    normalized = _normalize_host(host)
     if not normalized:
         return False
     labels = normalized.split(".")
@@ -49,16 +70,147 @@ def _is_supabase_host(host: str) -> bool:
     return "supabase" in labels
 
 
-def _normalize_url_identity(raw_url: str) -> tuple[str, str, str, int, str] | None:
+def _canonical_host_for_equality(host: str) -> str:
+    normalized = _normalize_host(host)
+    if normalized in LOOPBACK_HOSTS:
+        return "<loopback>"
+    return normalized
+
+
+def _normalize_url_endpoint(raw_url: str) -> tuple[str, int, str] | None:
+    """Extract normalized (host_class, port, database) for target-equality checks."""
     try:
         parsed = make_url(raw_url.strip())
     except ArgumentError:
         return None
-    host = (parsed.host or "").strip().lower().strip("[]").rstrip(".")
+    query = parsed.query
+    raw_host = str(query.get("hostaddr") or query.get("host") or parsed.host or "")
+    host = _canonical_host_for_equality(raw_host)
+    raw_port = query.get("port")
+    if raw_port is not None:
+        try:
+            port = int(str(raw_port))
+        except ValueError:
+            port = parsed.port if parsed.port is not None else 5432
+    else:
+        port = parsed.port if parsed.port is not None else 5432
+    database = str(query.get("dbname") or parsed.database or "").strip()
+    return (host, port, database)
+
+
+def _check_forbidden_libpq_env(source_env: Mapping[str, str]) -> None:
+    present = sorted(
+        var
+        for var in FORBIDDEN_LIBPQ_ENV_VARS
+        if var in source_env and source_env[var].strip() != ""
+    )
+    if present:
+        raise pytest.UsageError(
+            "Refusing PostgreSQL test setup: libpq connection-override environment variable(s) "
+            f"are set ({', '.join(present)}). Unset them before running PostgreSQL tests."
+        )
+
+
+def _validate_postgres_url_common(
+    raw_url: str | None,
+    *,
+    env: Mapping[str, str] | None,
+    label: str,
+) -> URL:
+    """Validate driver, query-string prohibition, libpq env, host, port, and app-URL separation."""
+    source_env = os.environ if env is None else env
+    _check_forbidden_libpq_env(source_env)
+
+    if raw_url is None or not raw_url.strip():
+        raise pytest.UsageError(f"Refusing PostgreSQL test setup: {label} is missing or empty.")
+
+    cleaned = raw_url.strip()
+    try:
+        parsed = make_url(cleaned)
+    except ArgumentError as exc:
+        raise pytest.UsageError(
+            f"Refusing PostgreSQL test setup: {label} is not a valid URL."
+        ) from exc
+
+    if parsed.drivername != "postgresql+psycopg":
+        raise pytest.UsageError(
+            f"Refusing PostgreSQL test setup: driver must be 'postgresql+psycopg', "
+            f"got '{parsed.drivername}'."
+        )
+
+    # Fail closed on ANY URL query parameters (?host=, ?hostaddr=, ?port=, ?dbname=,
+    # ?service=, ?servicefile=, ?options=, ?target_session_attrs=, etc.).
+    if parsed.query:
+        bad_keys = ", ".join(sorted(parsed.query.keys()))
+        raise pytest.UsageError(
+            f"Refusing PostgreSQL test setup: {label} must not contain query parameters "
+            f"(found: {bad_keys})."
+        )
+
+    raw_host = (parsed.host or "").strip()
+    if not raw_host or "," in raw_host or "/" in raw_host or any(ch.isspace() for ch in raw_host):
+        raise pytest.UsageError(
+            f"Refusing PostgreSQL test setup: {label} must specify a single unambiguous TCP host."
+        )
+
+    host_lower = _normalize_host(raw_host)
+    if _is_supabase_host(host_lower):
+        raise pytest.UsageError(
+            "Refusing PostgreSQL test setup: Supabase hosts are strictly forbidden for tests."
+        )
+
+    allowlist_raw = source_env.get("GV_TEST_POSTGRES_ALLOWED_HOSTS", "")
+    allowed_hosts: set[str] = set()
+    for item in allowlist_raw.split(","):
+        candidate = _normalize_host(item)
+        if not candidate:
+            continue
+        if "*" in candidate:
+            raise pytest.UsageError(
+                "Refusing PostgreSQL test setup: wildcards are forbidden in "
+                "GV_TEST_POSTGRES_ALLOWED_HOSTS."
+            )
+        if _is_supabase_host(candidate):
+            raise pytest.UsageError(
+                "Refusing PostgreSQL test setup: Supabase hosts are forbidden in "
+                "GV_TEST_POSTGRES_ALLOWED_HOSTS."
+            )
+        allowed_hosts.add(candidate)
+
+    if host_lower not in LOOPBACK_HOSTS and host_lower not in allowed_hosts:
+        raise pytest.UsageError(
+            "Refusing PostgreSQL test setup: host must be loopback (127.0.0.1, ::1, localhost) "
+            "or explicitly listed in GV_TEST_POSTGRES_ALLOWED_HOSTS."
+        )
+
     port = parsed.port if parsed.port is not None else 5432
-    database = (parsed.database or "").strip()
-    username = (parsed.username or "").strip()
-    return (parsed.drivername.strip().lower(), username, host, port, database)
+    if not (1 <= port <= 65535):
+        raise pytest.UsageError(
+            f"Refusing PostgreSQL test setup: invalid TCP port {port} in {label}."
+        )
+
+    url_endpoint = _normalize_url_endpoint(cleaned)
+    for app_var in ("GV_DATABASE_URL", "GV_DATABASE_MIGRATION_URL"):
+        app_raw = source_env.get(app_var, "").strip()
+        if not app_raw:
+            continue
+        if app_raw == cleaned or (
+            url_endpoint is not None and _normalize_url_endpoint(app_raw) == url_endpoint
+        ):
+            raise pytest.UsageError(
+                f"Refusing PostgreSQL test setup: {label} must not target the same database as "
+                f"{app_var}."
+            )
+
+    return URL.create(
+        drivername="postgresql+psycopg",
+        username=parsed.username,
+        password=parsed.password,
+        host=host_lower,
+        port=port,
+        database=(parsed.database or "").strip(),
+        query={},
+    )
 
 
 def resolve_test_postgres_admin_url(env: Mapping[str, str] | None = None) -> str:
@@ -85,83 +237,111 @@ def validate_test_postgres_admin_url(
     admin_url: str | None,
     env: Mapping[str, str] | None = None,
 ) -> URL:
-    """Validate the test PostgreSQL admin URL before any connection attempt is made."""
-    if admin_url is None or not admin_url.strip():
-        raise pytest.UsageError(
-            "Refusing PostgreSQL test setup: GV_TEST_POSTGRES_ADMIN_URL is missing or empty."
-        )
-
-    raw_admin = admin_url.strip()
-    try:
-        parsed = make_url(raw_admin)
-    except ArgumentError as exc:
-        raise pytest.UsageError(
-            "Refusing PostgreSQL test setup: GV_TEST_POSTGRES_ADMIN_URL is not a valid URL."
-        ) from exc
-
-    if parsed.drivername != "postgresql+psycopg":
-        raise pytest.UsageError(
-            "Refusing PostgreSQL test setup: driver must be 'postgresql+psycopg', "
-            f"got '{parsed.drivername}'."
-        )
-
-    raw_host = (parsed.host or "").strip()
-    host_lower = raw_host.lower().strip("[]").rstrip(".")
-    if not host_lower:
-        raise pytest.UsageError(
-            "Refusing PostgreSQL test setup: GV_TEST_POSTGRES_ADMIN_URL must specify a host."
-        )
-
-    if _is_supabase_host(host_lower):
-        raise pytest.UsageError(
-            "Refusing PostgreSQL test setup: Supabase hosts are strictly forbidden for tests."
-        )
-
-    source_env = os.environ if env is None else env
-    allowlist_raw = source_env.get("GV_TEST_POSTGRES_ALLOWED_HOSTS", "")
-    allowed_hosts = {
-        item.strip().lower().strip("[]").rstrip(".")
-        for item in allowlist_raw.split(",")
-        if item.strip()
-    }
-    if host_lower not in LOOPBACK_HOSTS and host_lower not in allowed_hosts:
-        raise pytest.UsageError(
-            "Refusing PostgreSQL test setup: host must be loopback (127.0.0.1, ::1, localhost) "
-            "or explicitly listed in GV_TEST_POSTGRES_ALLOWED_HOSTS."
-        )
-
-    admin_identity = _normalize_url_identity(raw_admin)
-    for app_var in ("GV_DATABASE_URL", "GV_DATABASE_MIGRATION_URL"):
-        app_raw = source_env.get(app_var, "").strip()
-        if not app_raw:
-            continue
-        if app_raw == raw_admin or (
-            admin_identity is not None and _normalize_url_identity(app_raw) == admin_identity
-        ):
-            raise pytest.UsageError(
-                f"Refusing PostgreSQL test setup: GV_TEST_POSTGRES_ADMIN_URL must not equal "
-                f"{app_var}."
-            )
-
-    db_name = (parsed.database or "").strip()
+    """Validate the maintenance PostgreSQL admin URL before any connection attempt is made."""
+    canonical = _validate_postgres_url_common(
+        admin_url,
+        env=env,
+        label="GV_TEST_POSTGRES_ADMIN_URL",
+    )
+    db_name = (canonical.database or "").strip()
     if db_name not in MAINTENANCE_DATABASES:
         raise pytest.UsageError(
             "Refusing PostgreSQL test setup: GV_TEST_POSTGRES_ADMIN_URL must target a "
             f"maintenance database ({sorted(MAINTENANCE_DATABASES)}), got '{db_name}'."
         )
+    return canonical
 
-    return parsed
+
+def validate_test_postgres_target_url(
+    target_url: str | None,
+    env: Mapping[str, str] | None = None,
+) -> URL:
+    """Validate a disposable test PostgreSQL target URL before any connection attempt."""
+    canonical = _validate_postgres_url_common(
+        target_url,
+        env=env,
+        label="disposable PostgreSQL test URL",
+    )
+    db_name = (canonical.database or "").strip()
+    if not _TEST_DB_NAME_RE.match(db_name):
+        raise pytest.UsageError(
+            "Refusing PostgreSQL test operation: target database must be a run-owned "
+            f"gv_test_* database, got '{db_name}'."
+        )
+    return canonical
 
 
-def _read_database_comment(admin_engine, db_name: str) -> str | None:  # type: ignore[no-untyped-def]
-    with admin_engine.connect() as conn:
-        return conn.execute(
-            text(
-                "SELECT pg_catalog.shobj_description(oid, 'pg_database') "
-                "FROM pg_catalog.pg_database WHERE datname = :db_name"
-            ),
-            {"db_name": db_name},
-        ).scalar_one_or_none()
+def _verify_effective_connection(conn: Connection, expected_url: URL) -> None:
+    """Verify the live psycopg connection matches the validated host, port, and database."""
+    expected_db = (expected_url.database or "").strip()
+    expected_host = _normalize_host(expected_url.host)
+    expected_port = expected_url.port if expected_url.port is not None else 5432
+
+    raw_conn = conn.connection.driver_connection
+    info = getattr(raw_conn, "info", None)
+    if info is None:
+        raise RuntimeError("Unable to inspect live PostgreSQL driver connection info.")
+
+    actual_host = _normalize_host(getattr(info, "host", None))
+    actual_hostaddr = (getattr(info, "hostaddr", None) or "").strip()
+    actual_port = getattr(info, "port", None)
+    actual_dbname = (getattr(info, "dbname", None) or "").strip()
+
+    if not actual_host or actual_host.startswith("/"):
+        raise RuntimeError(
+            f"Refusing PostgreSQL operation: unexpected non-TCP host {actual_host!r}."
+        )
+    if _is_supabase_host(actual_host):
+        raise RuntimeError("Refusing PostgreSQL operation: connected host is a Supabase host.")
+    if expected_host in LOOPBACK_HOSTS:
+        if not actual_hostaddr:
+            raise RuntimeError(
+                "Refusing PostgreSQL operation: loopback connection missing resolved hostaddr."
+            )
+        try:
+            ip_obj = ipaddress.ip_address(actual_hostaddr)
+        except ValueError as exc:
+            raise RuntimeError(
+                f"Refusing PostgreSQL operation: invalid resolved hostaddr {actual_hostaddr!r}."
+            ) from exc
+        if not ip_obj.is_loopback:
+            raise RuntimeError(
+                "Refusing PostgreSQL operation: expected loopback hostaddr, "
+                f"got {actual_hostaddr!r}."
+            )
+    elif actual_host != expected_host:
+        raise RuntimeError(
+            f"Refusing PostgreSQL operation: effective host {actual_host!r} != expected "
+            f"{expected_host!r}."
+        )
+
+    if actual_port != expected_port:
+        raise RuntimeError(
+            f"Refusing PostgreSQL operation: effective port {actual_port!r} != expected "
+            f"{expected_port!r}."
+        )
+    if actual_dbname != expected_db:
+        raise RuntimeError(
+            f"Refusing PostgreSQL operation: effective dbname {actual_dbname!r} != expected "
+            f"{expected_db!r}."
+        )
+
+    server_db = str(conn.execute(text("SELECT current_database()")).scalar_one())
+    if server_db != expected_db:
+        raise RuntimeError(
+            f"Refusing PostgreSQL operation: server current_database() {server_db!r} != "
+            f"expected {expected_db!r}."
+        )
+
+
+def _read_database_comment(conn: Connection, db_name: str) -> str | None:
+    return conn.execute(
+        text(
+            "SELECT pg_catalog.shobj_description(oid, 'pg_database') "
+            "FROM pg_catalog.pg_database WHERE datname = :db_name"
+        ),
+        {"db_name": db_name},
+    ).scalar_one_or_none()
 
 
 @contextmanager
@@ -173,7 +353,8 @@ def disposable_postgres_database(
     effective_admin_url = (
         resolve_test_postgres_admin_url(env=env) if admin_url is None else admin_url
     )
-    parsed_admin = validate_test_postgres_admin_url(effective_admin_url, env=env)
+    canonical_admin = validate_test_postgres_admin_url(effective_admin_url, env=env)
+    canonical_admin_str = canonical_admin.render_as_string(hide_password=False)
 
     db_name = f"gv_test_{os.getpid()}_{secrets.token_hex(6)}"
     token = secrets.token_hex(16)
@@ -182,8 +363,14 @@ def disposable_postgres_database(
     if not _TEST_DB_NAME_RE.match(db_name) or not _TEST_COMMENT_RE.match(comment):
         raise RuntimeError("Generated disposable PostgreSQL test identifier failed safety check.")
 
+    canonical_target = validate_test_postgres_target_url(
+        canonical_admin.set(database=db_name).render_as_string(hide_password=False),
+        env=env,
+    )
+    target_url_str = canonical_target.render_as_string(hide_password=False)
+
     admin_engine = create_engine(
-        effective_admin_url,
+        canonical_admin_str,
         isolation_level="AUTOCOMMIT",
         pool_pre_ping=True,
     )
@@ -191,6 +378,7 @@ def disposable_postgres_database(
     try:
         try:
             with admin_engine.connect() as conn:
+                _verify_effective_connection(conn, canonical_admin)
                 conn.execute(text(f'CREATE DATABASE "{db_name}"'))
                 created = True
                 conn.execute(text(f"COMMENT ON DATABASE \"{db_name}\" IS '{comment}'"))
@@ -201,25 +389,25 @@ def disposable_postgres_database(
                 'PostgreSQL tests with `pytest -m "not postgres"`.'
             ) from exc
 
-        target_url = parsed_admin.set(database=db_name).render_as_string(hide_password=False)
         db_info = DisposablePostgresDatabase(
             db_name=db_name,
             token=token,
             comment=comment,
-            url=target_url,
-            admin_url=effective_admin_url,
+            url=target_url_str,
+            admin_url=canonical_admin_str,
         )
         yield db_info
     finally:
         if created:
             try:
-                observed_comment = _read_database_comment(admin_engine, db_name)
-                if observed_comment != comment:
-                    raise RuntimeError(
-                        f"Refusing to drop PostgreSQL database '{db_name}': ownership comment "
-                        f"mismatch (expected '{comment}', got {observed_comment!r})."
-                    )
                 with admin_engine.connect() as conn:
+                    _verify_effective_connection(conn, canonical_admin)
+                    observed_comment = _read_database_comment(conn, db_name)
+                    if observed_comment != comment:
+                        raise RuntimeError(
+                            f"Refusing to drop PostgreSQL database '{db_name}': ownership comment "
+                            f"mismatch (expected '{comment}', got {observed_comment!r})."
+                        )
                     conn.execute(text(f'DROP DATABASE "{db_name}" WITH (FORCE)'))
             finally:
                 admin_engine.dispose()
@@ -227,14 +415,30 @@ def disposable_postgres_database(
             admin_engine.dispose()
 
 
-def reset_owned_test_database_alembic(db: DisposablePostgresDatabase) -> None:
-    """Drop alembic_version only on the disposable database owned by this run."""
+def reset_owned_test_database_alembic(
+    db: DisposablePostgresDatabase,
+    env: Mapping[str, str] | None = None,
+) -> None:
+    """Drop alembic_version only on the validated disposable database owned by this run."""
     if not _TEST_DB_NAME_RE.match(db.db_name) or not _TEST_COMMENT_RE.match(db.comment):
         raise RuntimeError(f"Refusing to reset non-disposable database '{db.db_name}'.")
 
-    admin_engine = create_engine(db.admin_url, pool_pre_ping=True)
+    canonical_admin = validate_test_postgres_admin_url(db.admin_url, env=env)
+    canonical_target = validate_test_postgres_target_url(db.url, env=env)
+    if canonical_target.database != db.db_name:
+        raise RuntimeError(
+            f"Refusing to reset database: URL database '{canonical_target.database}' does not "
+            f"match owned database '{db.db_name}'."
+        )
+
+    admin_engine = create_engine(
+        canonical_admin.render_as_string(hide_password=False),
+        pool_pre_ping=True,
+    )
     try:
-        observed_comment = _read_database_comment(admin_engine, db.db_name)
+        with admin_engine.connect() as conn:
+            _verify_effective_connection(conn, canonical_admin)
+            observed_comment = _read_database_comment(conn, db.db_name)
     finally:
         admin_engine.dispose()
 
@@ -243,9 +447,13 @@ def reset_owned_test_database_alembic(db: DisposablePostgresDatabase) -> None:
             f"Refusing to reset database '{db.db_name}': ownership comment mismatch."
         )
 
-    target_engine = create_engine(db.url, pool_pre_ping=True)
+    target_engine = create_engine(
+        canonical_target.render_as_string(hide_password=False),
+        pool_pre_ping=True,
+    )
     try:
         with target_engine.begin() as conn:
+            _verify_effective_connection(conn, canonical_target)
             conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
     finally:
         target_engine.dispose()

@@ -1,12 +1,23 @@
 """Limited-pattern repository hygiene sample and .gitignore verification tests (GV-A03).
 
 This test suite is a limited-pattern repository hygiene sample covering Git-tracked
-index blobs and working-tree files. It is not a comprehensive secret-detection guarantee.
+index blobs and working-tree regular files. It is not a comprehensive secret-detection
+guarantee.
+
+Symlink and path-boundary policy:
+- Working-tree scanning never follows symlinks (leaf or intermediate directory) and
+  never opens paths outside the repository root (enforced via path-component lstat
+  checks, resolved-root containment, and O_NOFOLLOW).
+- Git index symlink entries (mode 120000) are never dereferenced on the filesystem;
+  only the raw symlink target path stored in the Git index blob is scanned.
 """
 
 from __future__ import annotations
 
+import errno
+import os
 import re
+import stat
 import subprocess
 from pathlib import Path
 
@@ -42,13 +53,14 @@ def _list_tracked_paths(repo_root: Path) -> list[str]:
     ]
 
 
-def _read_index_blobs(repo_root: Path) -> list[tuple[str, bytes]]:
+def _read_index_blobs(repo_root: Path) -> list[tuple[str, str, bytes]]:
+    """Return (rel_path, git_mode, blob_bytes) for tracked index entries."""
     stage_result = subprocess.run(
         ["git", "-C", str(repo_root), "ls-files", "-s", "-z"],
         capture_output=True,
         check=True,
     )
-    entries: list[tuple[str, str]] = []
+    entries: list[tuple[str, str, str]] = []
     for raw_entry in stage_result.stdout.split(b"\x00"):
         if not raw_entry:
             continue
@@ -59,12 +71,12 @@ def _read_index_blobs(repo_root: Path) -> list[tuple[str, bytes]]:
         if mode == "160000":
             continue
         rel_path = rel_bytes.decode("utf-8", errors="surrogateescape")
-        entries.append((rel_path, blob_sha))
+        entries.append((rel_path, mode, blob_sha))
 
     if not entries:
         return []
 
-    batch_input = "".join(f"{sha}\n" for _, sha in entries).encode("ascii")
+    batch_input = "".join(f"{sha}\n" for _, _, sha in entries).encode("ascii")
     cat_result = subprocess.run(
         ["git", "-C", str(repo_root), "cat-file", "--batch"],
         input=batch_input,
@@ -74,8 +86,8 @@ def _read_index_blobs(repo_root: Path) -> list[tuple[str, bytes]]:
 
     out = cat_result.stdout
     pos = 0
-    blobs: list[tuple[str, bytes]] = []
-    for rel_path, _sha in entries:
+    blobs: list[tuple[str, str, bytes]] = []
+    for rel_path, mode, _sha in entries:
         newline_idx = out.index(b"\n", pos)
         header = out[pos:newline_idx].decode("ascii")
         pos = newline_idx + 1
@@ -85,9 +97,55 @@ def _read_index_blobs(repo_root: Path) -> list[tuple[str, bytes]]:
         size = int(parts[2])
         content = out[pos : pos + size]
         pos += size + 1  # trailing LF after blob payload
-        blobs.append((rel_path, content))
+        blobs.append((rel_path, mode, content))
 
     return blobs
+
+
+def _read_worktree_file_safely(repo_root: Path, rel_path: str) -> bytes | None:
+    """Read a tracked regular file inside repo_root without ever following symlinks."""
+    rel = Path(rel_path)
+    if rel.is_absolute() or ".." in rel.parts:
+        return None
+
+    resolved_root = repo_root.resolve()
+    current = repo_root
+    for part in rel.parts:
+        if not part or part in {".", ".."}:
+            return None
+        current = current / part
+        try:
+            st = os.lstat(current)
+        except OSError:
+            return None
+        if stat.S_ISLNK(st.st_mode):
+            return None
+
+    try:
+        resolved_target = current.resolve(strict=True)
+    except OSError:
+        return None
+    if not resolved_target.is_relative_to(resolved_root):
+        return None
+
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(current, flags)
+    except OSError as exc:
+        if exc.errno in {errno.ELOOP, errno.ENOENT, errno.EISDIR, errno.ENOTDIR}:
+            return None
+        raise
+
+    try:
+        st_fd = os.fstat(fd)
+        if not stat.S_ISREG(st_fd.st_mode):
+            return None
+        with os.fdopen(fd, "rb") as handle:
+            fd = -1
+            return handle.read()
+    finally:
+        if fd >= 0:
+            os.close(fd)
 
 
 def _scan_bytes_for_patterns(rel_path: str, data: bytes, source: str) -> list[str]:
@@ -102,7 +160,7 @@ def _scan_bytes_for_patterns(rel_path: str, data: bytes, source: str) -> list[st
 
 
 def scan_repository_hygiene(repo_root: Path) -> list[str]:
-    """Scan Git-tracked index blobs and working-tree files for hygiene violations.
+    """Scan Git-tracked index blobs and in-repo working-tree regular files for hygiene issues.
 
     Returns findings formatted with file path and rule label only (never matched values).
     """
@@ -113,14 +171,15 @@ def scan_repository_hygiene(repo_root: Path) -> list[str]:
         if _is_forbidden_tracked_dotenv(rel_path):
             findings.append(f"{rel_path}: matched tracked_dotenv_file")
 
-    for rel_path, blob_bytes in _read_index_blobs(repo_root):
-        findings.extend(_scan_bytes_for_patterns(rel_path, blob_bytes, "index"))
+    for rel_path, mode, blob_bytes in _read_index_blobs(repo_root):
+        source = "index-symlink" if mode == "120000" else "index"
+        findings.extend(_scan_bytes_for_patterns(rel_path, blob_bytes, source))
 
     for rel_path in sorted(set(tracked_paths)):
-        path = repo_root / rel_path
-        if not path.is_file():
+        worktree_bytes = _read_worktree_file_safely(repo_root, rel_path)
+        if worktree_bytes is None:
             continue
-        findings.extend(_scan_bytes_for_patterns(rel_path, path.read_bytes(), "worktree"))
+        findings.extend(_scan_bytes_for_patterns(rel_path, worktree_bytes, "worktree"))
 
     return findings
 
@@ -245,3 +304,94 @@ def test_hygiene_scanner_regression_cases(tmp_path: Path) -> None:
     assert synth_supa not in rendered
     assert synth_aws not in rendered
     assert synth_jwt not in rendered
+
+
+def test_hygiene_scanner_never_follows_symlinks_or_reads_external_files(tmp_path: Path) -> None:
+    """Tracked symlinks and worktree symlink swaps must never open files outside repo_root."""
+    external_dir = tmp_path / "external"
+    external_dir.mkdir()
+    synth_aws = "AKIA" + "9876543210FEDCBA"
+    external_secret = external_dir / "outside_secret.txt"
+    external_secret.write_text(f"AWS={synth_aws}\n", encoding="utf-8")
+
+    # Unreadable external file proves the scanner never attempts to open the symlink target.
+    unreadable_external = external_dir / "unreadable_secret.txt"
+    unreadable_external.write_text(f"AWS={synth_aws}\n", encoding="utf-8")
+    os.chmod(unreadable_external, 0o000)
+
+    repo = tmp_path / "symlink_repo"
+    repo.mkdir()
+    _init_temp_repo(repo)
+
+    try:
+        (repo / "clean.txt").write_text("clean content\n", encoding="utf-8")
+        (repo / "rel_escape_link.txt").symlink_to("../external/outside_secret.txt")
+        (repo / "abs_escape_link.txt").symlink_to(external_secret)
+        (repo / "unreadable_link.txt").symlink_to("../external/unreadable_secret.txt")
+        (repo / "internal_link.txt").symlink_to("clean.txt")
+
+        # Regular tracked file later swapped in the worktree for an escaping symlink.
+        swapped_file = repo / "swapped_file.txt"
+        swapped_file.write_text("clean staged bytes\n", encoding="utf-8")
+
+        # Regular tracked file inside a directory later swapped for a symlink to external_dir.
+        sub_dir = repo / "nested"
+        sub_dir.mkdir()
+        (sub_dir / "outside_secret.txt").write_text("clean nested bytes\n", encoding="utf-8")
+
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "add",
+                "clean.txt",
+                "rel_escape_link.txt",
+                "abs_escape_link.txt",
+                "unreadable_link.txt",
+                "internal_link.txt",
+                "swapped_file.txt",
+                "nested/outside_secret.txt",
+            ],
+            check=True,
+            capture_output=True,
+        )
+
+        # Swap worktree regular file and parent directory with symlinks pointing outside repo.
+        swapped_file.unlink()
+        swapped_file.symlink_to(external_secret)
+        (sub_dir / "outside_secret.txt").unlink()
+        sub_dir.rmdir()
+        sub_dir.symlink_to(external_dir)
+
+        assert scan_repository_hygiene(repo) == []
+
+        # Path-traversal helper directly refuses relative escapes and absolute paths.
+        assert _read_worktree_file_safely(repo, "../external/outside_secret.txt") is None
+        assert _read_worktree_file_safely(repo, str(external_secret)) is None
+    finally:
+        os.chmod(unreadable_external, 0o600)
+
+
+def test_hygiene_scanner_inspects_index_symlink_target_text_without_dereferencing(
+    tmp_path: Path,
+) -> None:
+    """Git index 120000 blob text is scanned safely without opening any target path."""
+    repo = tmp_path / "symlink_index_repo"
+    repo.mkdir()
+    _init_temp_repo(repo)
+
+    synth_supa = "sb_" + "secret_" + "symlinkTarget012345"
+    (repo / "bad_target_link").symlink_to(f"../nonexistent/{synth_supa}")
+    subprocess.run(
+        ["git", "-C", str(repo), "add", "bad_target_link"],
+        check=True,
+        capture_output=True,
+    )
+
+    findings = scan_repository_hygiene(repo)
+    rendered = "\n".join(findings)
+    assert any(
+        "bad_target_link (index-symlink)" in f and "supabase_secret_key" in f for f in findings
+    )
+    assert synth_supa not in rendered

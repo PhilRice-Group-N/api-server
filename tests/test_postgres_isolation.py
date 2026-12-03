@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
+from types import SimpleNamespace
 
 import pytest
 import sqlalchemy
@@ -15,9 +16,13 @@ import tests.pg_isolation as pg_isolation
 from alembic import command
 from tests.conftest import make_alembic_config
 from tests.pg_isolation import (
+    DisposablePostgresDatabase,
+    _verify_effective_connection,
     disposable_postgres_database,
+    reset_owned_test_database_alembic,
     resolve_test_postgres_admin_url,
     validate_test_postgres_admin_url,
+    validate_test_postgres_target_url,
 )
 
 
@@ -152,6 +157,149 @@ def test_guard_accepts_loopback_and_explicit_non_supabase_ci_host() -> None:
         env={"GV_TEST_POSTGRES_ALLOWED_HOSTS": "postgres-ci"},
     )
     assert ci_parsed.host == "postgres-ci"
+
+
+@pytest.mark.parametrize(
+    "override_url",
+    [
+        "postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/postgres?host=db.example.supabase.co",
+        "postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/postgres?host=10.0.0.15",
+        "postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/postgres?host=/var/run/postgresql",
+        "postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/postgres?hostaddr=10.0.0.15",
+        "postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/postgres?port=5432",
+        "postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/postgres?dbname=grainvision_dev",
+        "postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/postgres?service=supabase_prod",
+        "postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/postgres?servicefile=/tmp/pg_service.conf",
+        "postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/postgres?options=-c%20search_path=public",
+        "postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/postgres?target_session_attrs=read-write",
+    ],
+)
+def test_guard_refuses_url_query_connection_overrides_before_connection(
+    monkeypatch: pytest.MonkeyPatch,
+    override_url: str,
+) -> None:
+    _patch_no_connect(monkeypatch)
+    with pytest.raises(pytest.UsageError, match="query parameters"):
+        with disposable_postgres_database(admin_url=override_url, env={}):
+            pass
+
+
+@pytest.mark.parametrize(
+    ("env_key", "env_val"),
+    [
+        ("PGHOST", "db.example.supabase.co"),
+        ("PGHOSTADDR", "10.0.0.15"),
+        ("PGPORT", "5432"),
+        ("PGDATABASE", "grainvision_dev"),
+        ("PGSERVICE", "prod_service"),
+        ("PGSERVICEFILE", "/tmp/pg_service.conf"),
+        ("PGSYSCONFDIR", "/tmp/pg_conf"),
+        ("PGOPTIONS", "-c search_path=public"),
+        ("PGTARGETSESSIONATTRS", "read-write"),
+    ],
+)
+def test_guard_refuses_libpq_env_connection_overrides_before_connection(
+    monkeypatch: pytest.MonkeyPatch,
+    env_key: str,
+    env_val: str,
+) -> None:
+    _patch_no_connect(monkeypatch)
+    valid_url = "postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/postgres"
+    with pytest.raises(pytest.UsageError, match=env_key):
+        with disposable_postgres_database(admin_url=valid_url, env={env_key: env_val}):
+            pass
+
+
+def test_guard_refuses_loopback_equivalent_dev_url_and_allowlist_wildcards(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_no_connect(monkeypatch)
+
+    # localhost vs 127.0.0.1 on the same port/db is refused even with different username
+    with pytest.raises(pytest.UsageError, match="GV_DATABASE_URL"):
+        validate_test_postgres_admin_url(
+            "postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/postgres",
+            env={"GV_DATABASE_URL": "postgresql+psycopg://other_user:pw@localhost:55432/postgres"},
+        )
+
+    with pytest.raises(pytest.UsageError, match="wildcards"):
+        validate_test_postgres_admin_url(
+            "postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/postgres",
+            env={"GV_TEST_POSTGRES_ALLOWED_HOSTS": "*"},
+        )
+
+
+def test_target_url_validation_and_reset_refuse_overrides_before_connection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_no_connect(monkeypatch)
+
+    with pytest.raises(pytest.UsageError, match="query parameters"):
+        validate_test_postgres_target_url(
+            "postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/gv_test_1_0123456789ab?dbname=grainvision_dev",
+            env={},
+        )
+
+    with pytest.raises(pytest.UsageError, match="gv_test_"):
+        validate_test_postgres_target_url(
+            "postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/grainvision_dev",
+            env={},
+        )
+
+    tampered_db = DisposablePostgresDatabase(
+        db_name="gv_test_1_0123456789ab",
+        token="0" * 32,
+        comment="gv-test-run:" + "0" * 32,
+        url="postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/gv_test_1_0123456789ab?dbname=grainvision_dev",
+        admin_url="postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/postgres",
+    )
+    with pytest.raises(pytest.UsageError, match="query parameters"):
+        reset_owned_test_database_alembic(tampered_db, env={})
+
+
+def test_effective_connection_verification_rejects_mismatched_live_target() -> None:
+    expected = validate_test_postgres_admin_url(
+        "postgresql+psycopg://gv_dev:pw@127.0.0.1:55432/postgres",
+        env={},
+    )
+
+    def _fake_conn(
+        *,
+        host: str = "127.0.0.1",
+        hostaddr: str = "127.0.0.1",
+        port: int = 55432,
+        dbname: str = "postgres",
+        server_db: str = "postgres",
+    ) -> object:
+        info = SimpleNamespace(host=host, hostaddr=hostaddr, port=port, dbname=dbname)
+        raw = SimpleNamespace(info=info)
+        return SimpleNamespace(
+            connection=SimpleNamespace(driver_connection=raw),
+            execute=lambda _stmt: SimpleNamespace(scalar_one=lambda: server_db),
+        )
+
+    # Matching target passes
+    _verify_effective_connection(_fake_conn(), expected)  # type: ignore[arg-type]
+
+    # Redirected IP (non-loopback hostaddr) fails
+    with pytest.raises(RuntimeError, match="loopback"):
+        _verify_effective_connection(_fake_conn(hostaddr="10.0.0.15"), expected)  # type: ignore[arg-type]
+
+    # Redirected Unix socket fails
+    with pytest.raises(RuntimeError, match="non-TCP"):
+        _verify_effective_connection(_fake_conn(host="/var/run/postgresql"), expected)  # type: ignore[arg-type]
+
+    # Redirected port fails
+    with pytest.raises(RuntimeError, match="port"):
+        _verify_effective_connection(_fake_conn(port=5432), expected)  # type: ignore[arg-type]
+
+    # Redirected dbname fails
+    with pytest.raises(RuntimeError, match="dbname"):
+        _verify_effective_connection(_fake_conn(dbname="grainvision_dev"), expected)  # type: ignore[arg-type]
+
+    # Server current_database() mismatch fails
+    with pytest.raises(RuntimeError, match="current_database"):
+        _verify_effective_connection(_fake_conn(server_db="grainvision_dev"), expected)  # type: ignore[arg-type]
 
 
 def _list_databases(admin_url: str) -> set[str]:
