@@ -1,4 +1,8 @@
-"""Secret-hygiene and .gitignore verification tests."""
+"""Limited-pattern repository hygiene sample and .gitignore verification tests (GV-A03).
+
+This test suite is a limited-pattern repository hygiene sample covering Git-tracked
+index blobs and working-tree files. It is not a comprehensive secret-detection guarantee.
+"""
 
 from __future__ import annotations
 
@@ -7,9 +11,6 @@ import subprocess
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-
-SKIP_DIRS = {".git", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", "var"}
-SKIP_SUFFIXES = {".lock", ".pyc", ".db", ".sqlite", ".sqlite3"}
 
 SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("supabase_secret_key", re.compile(r"sb_secret_[A-Za-z0-9_-]{12,}")),
@@ -23,38 +24,113 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
-def _iter_repo_text_files() -> list[Path]:
+def _is_forbidden_tracked_dotenv(rel_path: str) -> bool:
+    name = Path(rel_path).name
+    return name == ".env" or (name.startswith(".env.") and name != ".env.example")
+
+
+def _list_tracked_paths(repo_root: Path) -> list[str]:
     result = subprocess.run(
-        ["git", "-C", str(REPO_ROOT), "ls-files"],
+        ["git", "-C", str(repo_root), "ls-files", "-z"],
         capture_output=True,
-        text=True,
         check=True,
     )
-    files: list[Path] = []
-    for rel_path in sorted(result.stdout.splitlines()):
-        if not rel_path:
+    return [
+        entry.decode("utf-8", errors="surrogateescape")
+        for entry in result.stdout.split(b"\x00")
+        if entry
+    ]
+
+
+def _read_index_blobs(repo_root: Path) -> list[tuple[str, bytes]]:
+    stage_result = subprocess.run(
+        ["git", "-C", str(repo_root), "ls-files", "-s", "-z"],
+        capture_output=True,
+        check=True,
+    )
+    entries: list[tuple[str, str]] = []
+    for raw_entry in stage_result.stdout.split(b"\x00"):
+        if not raw_entry:
             continue
-        path = REPO_ROOT / rel_path
-        if any(part in SKIP_DIRS or part.startswith(".venv") for part in path.parts):
+        meta_bytes, rel_bytes = raw_entry.split(b"\t", 1)
+        meta_parts = meta_bytes.decode("ascii").split()
+        mode, blob_sha = meta_parts[0], meta_parts[1]
+        # Skip gitlink / submodule entries (mode 160000)
+        if mode == "160000":
             continue
-        if not path.is_file() or path.suffix in SKIP_SUFFIXES:
+        rel_path = rel_bytes.decode("utf-8", errors="surrogateescape")
+        entries.append((rel_path, blob_sha))
+
+    if not entries:
+        return []
+
+    batch_input = "".join(f"{sha}\n" for _, sha in entries).encode("ascii")
+    cat_result = subprocess.run(
+        ["git", "-C", str(repo_root), "cat-file", "--batch"],
+        input=batch_input,
+        capture_output=True,
+        check=True,
+    )
+
+    out = cat_result.stdout
+    pos = 0
+    blobs: list[tuple[str, bytes]] = []
+    for rel_path, _sha in entries:
+        newline_idx = out.index(b"\n", pos)
+        header = out[pos:newline_idx].decode("ascii")
+        pos = newline_idx + 1
+        parts = header.split()
+        if len(parts) < 3 or parts[1] == "missing":
             continue
-        # Skip this test file itself because it contains regex pattern literals.
-        if path.resolve() == Path(__file__).resolve():
+        size = int(parts[2])
+        content = out[pos : pos + size]
+        pos += size + 1  # trailing LF after blob payload
+        blobs.append((rel_path, content))
+
+    return blobs
+
+
+def _scan_bytes_for_patterns(rel_path: str, data: bytes, source: str) -> list[str]:
+    if b"\x00" in data:
+        return []
+    text = data.decode("utf-8", errors="ignore")
+    findings: list[str] = []
+    for label, pattern in SECRET_PATTERNS:
+        if pattern.search(text):
+            findings.append(f"{rel_path} ({source}): matched {label}")
+    return findings
+
+
+def scan_repository_hygiene(repo_root: Path) -> list[str]:
+    """Scan Git-tracked index blobs and working-tree files for hygiene violations.
+
+    Returns findings formatted with file path and rule label only (never matched values).
+    """
+    findings: list[str] = []
+    tracked_paths = _list_tracked_paths(repo_root)
+
+    for rel_path in sorted(set(tracked_paths)):
+        if _is_forbidden_tracked_dotenv(rel_path):
+            findings.append(f"{rel_path}: matched tracked_dotenv_file")
+
+    for rel_path, blob_bytes in _read_index_blobs(repo_root):
+        findings.extend(_scan_bytes_for_patterns(rel_path, blob_bytes, "index"))
+
+    for rel_path in sorted(set(tracked_paths)):
+        path = repo_root / rel_path
+        if not path.is_file():
             continue
-        files.append(path)
-    return files
+        findings.extend(_scan_bytes_for_patterns(rel_path, path.read_bytes(), "worktree"))
+
+    return findings
 
 
 def test_no_real_looking_secrets_in_repository_files() -> None:
-    findings: list[str] = []
-    for path in _iter_repo_text_files():
-        content = path.read_text(encoding="utf-8", errors="ignore")
-        for label, pattern in SECRET_PATTERNS:
-            if pattern.search(content):
-                findings.append(f"{path.relative_to(REPO_ROOT)}: matched {label}")
-
-    assert findings == [], "Potential secrets detected:\n" + "\n".join(findings)
+    """Limited-pattern repository hygiene sample across tracked index and worktree files."""
+    findings = scan_repository_hygiene(REPO_ROOT)
+    assert findings == [], "Potential secrets or forbidden tracked files detected:\n" + "\n".join(
+        findings
+    )
 
 
 def test_dotenv_files_are_gitignored() -> None:
@@ -74,3 +150,98 @@ def test_dotenv_files_are_gitignored() -> None:
         check=False,
     )
     assert example_result.returncode != 0, ".env.example must NOT be gitignored"
+
+
+def _init_temp_repo(repo: Path) -> None:
+    subprocess.run(["git", "init", str(repo)], check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "config", "user.email", "test@example.invalid"],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(repo), "config", "user.name", "Test User"],
+        check=True,
+        capture_output=True,
+    )
+
+
+def test_hygiene_scanner_regression_cases(tmp_path: Path) -> None:
+    """Verify non-ASCII paths, staged/worktree mismatch, force-added, lockfile, and .env.local."""
+    repo = tmp_path / "sample_repo"
+    repo.mkdir()
+    _init_temp_repo(repo)
+
+    # Synthetic values assembled at runtime so no literal secret-looking string is committed.
+    synth_supa = "sb_" + "secret_" + "syntheticToken012345"
+    synth_aws = "AKIA" + "0123456789ABCDEF"
+    synth_jwt = "eyJhbGci" + "SyntheticHdr01" + "." + "SyntheticPay01" + "." + "SyntheticSig01"
+
+    (repo / ".gitignore").write_text(".venv/\nvar/\n.env*\n!.env.example\n", encoding="utf-8")
+    (repo / ".env.example").write_text("GV_ENV=dev\n", encoding="utf-8")
+
+    # Untracked virtualenv containing a secret must remain excluded (index-driven).
+    untracked_venv = repo / ".venv" / "untracked_secret.txt"
+    untracked_venv.parent.mkdir(parents=True)
+    untracked_venv.write_text(f"KEY={synth_aws}\n", encoding="utf-8")
+
+    # 1. Non-ASCII tracked filename
+    non_ascii = repo / "café_notes.txt"
+    non_ascii.write_text(f"token={synth_supa}\n", encoding="utf-8")
+
+    # 2. Staged blob differs from working tree (secret only in staged index)
+    mismatch = repo / "staged_mismatch.txt"
+    mismatch.write_text(f"jwt={synth_jwt}\n", encoding="utf-8")
+
+    # 3. Ignored file force-added
+    force_added = repo / "var" / "forced_secret.txt"
+    force_added.parent.mkdir(parents=True)
+    force_added.write_text(f"aws={synth_aws}\n", encoding="utf-8")
+
+    # 4. Secret-like value in a lockfile
+    lockfile = repo / "requirements-sample.lock"
+    lockfile.write_text(f"# leaked {synth_supa}\n", encoding="utf-8")
+
+    # 5. Tracked .env.local (force-added)
+    dotenv_local = repo / ".env.local"
+    dotenv_local.write_text("GV_ENV=dev\n", encoding="utf-8")
+
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "add",
+            ".gitignore",
+            ".env.example",
+            "café_notes.txt",
+            "staged_mismatch.txt",
+            "requirements-sample.lock",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(repo), "add", "-f", "var/forced_secret.txt", ".env.local"],
+        check=True,
+        capture_output=True,
+    )
+
+    # Overwrite working-tree file after staging so the secret exists ONLY in the index blob.
+    mismatch.write_text("clean worktree content\n", encoding="utf-8")
+
+    findings = scan_repository_hygiene(repo)
+    rendered = "\n".join(findings)
+
+    assert any("café_notes.txt" in f and "supabase_secret_key" in f for f in findings)
+    assert any("staged_mismatch.txt (index)" in f and "jwt_token" in f for f in findings)
+    assert any("var/forced_secret.txt" in f and "aws_access_key" in f for f in findings)
+    assert any("requirements-sample.lock" in f and "supabase_secret_key" in f for f in findings)
+    assert any(".env.local" in f and "tracked_dotenv_file" in f for f in findings)
+    assert not any(".venv/untracked_secret.txt" in f for f in findings)
+    assert not any(".env.example" in f for f in findings)
+
+    # Failure output must NEVER contain any matched synthetic secret value.
+    assert synth_supa not in rendered
+    assert synth_aws not in rendered
+    assert synth_jwt not in rendered

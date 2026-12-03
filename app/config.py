@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 _UNSAFE_PROD_CREDENTIAL_MARKERS = (
@@ -24,6 +24,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     # Core runtime settings (WG-1 active)
@@ -136,3 +137,31 @@ def _validate_db_url_scheme(url: str, field_name: str) -> None:
         raise ValueError(
             f"{field_name} must use 'sqlite://...' or 'postgresql+psycopg://...' (psycopg 3)"
         )
+
+
+class SettingsValidationError(RuntimeError):
+    """Sanitized startup settings error exposing only field names and error types."""
+
+    def __init__(self, message: str, *, diagnostics: list[dict[str, str]]) -> None:
+        super().__init__(message)
+        self.diagnostics = diagnostics
+
+
+def extract_safe_validation_diagnostics(exc: ValidationError) -> list[dict[str, str]]:
+    """Return sanitized validation diagnostics containing field names and error types only."""
+    diagnostics: list[dict[str, str]] = []
+    for err in exc.errors(include_input=False, include_context=False, include_url=False):
+        loc_parts = err.get("loc", ())
+        field_name = ".".join(str(part) for part in loc_parts) if loc_parts else "__root__"
+        error_type = str(err.get("type", "validation_error"))
+        diagnostics.append({"field": field_name, "type": error_type})
+    return diagnostics
+
+
+def format_settings_validation_error(exc: ValidationError) -> str:
+    """Format a startup validation failure using field names and error types only."""
+    diagnostics = extract_safe_validation_diagnostics(exc)
+    if not diagnostics:
+        return "Invalid GrainVision settings: validation_error"
+    items = ", ".join(f"{item['field']} ({item['type']})" for item in diagnostics)
+    return f"Invalid GrainVision settings: {items}"

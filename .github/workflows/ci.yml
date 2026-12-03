@@ -47,7 +47,7 @@ jobs:
 
       - name: Run pytest (SQLite WAL and PostgreSQL 17)
         env:
-          GV_TEST_POSTGRES_URL: postgresql+psycopg://gv_dev:gv_dev_local_only_not_for_prod@127.0.0.1:55432/grainvision_dev
+          GV_TEST_POSTGRES_ADMIN_URL: postgresql+psycopg://gv_dev:gv_dev_local_only_not_for_prod@127.0.0.1:55432/postgres
         run: pytest -v
 
   docker-build:
@@ -58,6 +58,12 @@ jobs:
 
       - name: Build slim Python 3.12 image
         run: docker build -t grainvision-api-server:ci .
+
+      - name: Verify container runs as non-root UID
+        run: |
+          uid="$(docker run --rm grainvision-api-server:ci id -u)"
+          echo "container_uid=${uid}"
+          test -n "${uid}" && test "${uid}" -ne 0
 
       - name: Verify torch is absent in built image
         run: |
