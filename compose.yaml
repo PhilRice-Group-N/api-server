@@ -1,8 +1,7 @@
 # Local development and test services for GrainVision api-server (WG-1).
 #
-# PostgreSQL version note: pinned to PostgreSQL 17 for WG-1. Once the hosted
-# Supabase development project's PostgreSQL major version is verified, pin this
-# image to the matching major version.
+# Hosted Supabase dev project confirmed on PostgreSQL 17.12 (2026-12-03);
+# keep the local/CI major version at 17.
 #
 # Credentials below are throwaway LOCAL-ONLY values for development and tests.
 # Never use them in any shared or production environment.

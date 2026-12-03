@@ -33,7 +33,7 @@ pip-compile --generate-hashes --strip-extras --output-file=requirements-dev.lock
 
 ## Local Docker PostgreSQL
 
-Start the local PostgreSQL 17 service on host port `55432` (uses local-only throwaway credentials):
+Start the local PostgreSQL 17 service on host port `55432` (uses local-only throwaway credentials; hosted Supabase dev project confirmed on PostgreSQL 17.12 (2026-12-03); keep the local/CI major version at 17):
 
 ```bash
 docker compose up -d
