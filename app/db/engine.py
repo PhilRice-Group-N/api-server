@@ -7,6 +7,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from psycopg import ProgrammingError
+from psycopg.conninfo import make_conninfo
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
@@ -36,6 +38,21 @@ def _is_valid_ipv6_literal(host_text: str) -> bool:
     except ValueError:
         return False
     return ip_obj.version == 6
+
+
+def _validate_postgres_parameters(url: URL) -> None:
+    try:
+        args, params = url.get_dialect()().create_connect_args(url)
+        # Psycopg consumes these options before forwarding the rest to libpq.
+        for name in ("autocommit", "prepare_threshold", "context", "row_factory", "cursor_factory"):
+            params.pop(name, None)
+        make_conninfo(*args, **params)
+    except (ProgrammingError, ArgumentError, ValueError, TypeError):
+        pass
+    else:
+        return
+
+    raise DatabaseUrlError("database URL options are invalid")
 
 
 def parse_database_url(database_url: str) -> URL:
@@ -82,6 +99,7 @@ def parse_database_url(database_url: str) -> URL:
     if parsed.port is not None and not 1 <= parsed.port <= 65535:
         raise DatabaseUrlError("database URL is malformed")
 
+    _validate_postgres_parameters(parsed)
     return parsed
 
 

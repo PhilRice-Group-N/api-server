@@ -97,14 +97,21 @@ def _safe_validation_message(err: Mapping[str, Any]) -> str:
 
 def _safe_validation_errors(exc: RequestValidationError) -> list[dict[str, Any]]:
     """Field location, error type, and safe message only. Never input, ctx, or url (GV-A04)."""
-    return [
-        {
-            "type": str(err.get("type", "validation_error")),
-            "loc": [p if isinstance(p, (str, int)) else str(p) for p in err.get("loc", ())],
-            "msg": _safe_validation_message(err),
-        }
-        for err in exc.errors()
-    ]
+    errors = []
+    for err in exc.errors():
+        error_type = str(err.get("type", "validation_error"))
+        location = err.get("loc", ())
+        if error_type == "extra_forbidden":
+            # The final segment comes from the request rather than the schema.
+            location = location[:-1]
+        errors.append(
+            {
+                "type": error_type,
+                "loc": [p if isinstance(p, (str, int)) else str(p) for p in location],
+                "msg": _safe_validation_message(err),
+            }
+        )
+    return errors
 
 
 def register_error_handlers(app: FastAPI) -> None:

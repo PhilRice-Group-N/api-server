@@ -40,14 +40,13 @@ def _resolve_database_url() -> str:
 
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode."""
-    url = _resolve_database_url()
-    parse_database_url(url)
+    url = parse_database_url(_resolve_database_url())
     context.configure(
         url=url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
-        render_as_batch=is_sqlite_url(url),
+        render_as_batch=url.drivername == "sqlite",
         include_object=include_object,
     )
 

@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 import pytest
 from fastapi import Header
 from fastapi.testclient import TestClient
-from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from app.config import (
     Settings,
@@ -73,6 +73,16 @@ class _R7Payload(BaseModel):
 
 class _R8Body(BaseModel):
     token_holder: str
+
+
+class _StrictEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    count: int
+
+
+class _StrictPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    entries: list[_StrictEntry]
 
 
 def _assert_no_token_leak(text: str) -> None:
@@ -257,6 +267,64 @@ def test_r6_alembic_cli_omits_secret_in_online_and_offline_modes(
     assert "During handling of the above exception" not in proc.stderr
 
 
+@pytest.mark.parametrize("operation", ["current", "offline", "engine"])
+def test_invalid_postgres_option_is_rejected_before_connection(operation: str) -> None:
+    """The migration URL takes precedence and its invalid option never reaches stderr."""
+    probe = """
+import os
+import sys
+
+import psycopg
+from alembic.config import main
+from app.db.engine import DatabaseUrlError, create_db_engine
+
+def refuse_connection(*args, **kwargs):
+    raise AssertionError("unexpected database connection attempt")
+
+def audit(event, args):
+    if event in ("socket.connect", "socket.getaddrinfo"):
+        refuse_connection()
+
+psycopg.Connection._connect_gen = refuse_connection
+sys.addaudithook(audit)
+if sys.argv[1] == "engine":
+    try:
+        create_db_engine(os.environ["GV_DATABASE_MIGRATION_URL"])
+    except DatabaseUrlError as exc:
+        assert exc.__context__ is None and exc.__cause__ is None
+        assert os.environ["REDACTION_MARKER"].lower() not in repr(exc).lower()
+        raise
+else:
+    main()
+"""
+    args = {
+        "current": ["-c", "alembic.ini", "current"],
+        "offline": ["-c", "alembic.ini", "upgrade", "head", "--sql"],
+        "engine": ["engine"],
+    }
+    sub_env = os.environ | {
+        "GV_DATABASE_URL": "sqlite:///:memory:",
+        "GV_DATABASE_MIGRATION_URL": f"{PG_SCHEME}://gv:p@127.0.0.1:1/gv?{SYNTH_TOKEN}=1",
+        "REDACTION_MARKER": SYNTH_TOKEN,
+    }
+    proc = subprocess.run(
+        [sys.executable, "-c", probe, *args[operation]],
+        cwd=REPO_ROOT,
+        env=sub_env,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+
+    assert proc.returncode != 0
+    _assert_no_token_leak(proc.stdout + proc.stderr)
+    assert "DatabaseUrlError: database URL options are invalid" in proc.stderr
+    assert "unexpected database connection attempt" not in proc.stderr
+    assert "During handling of the above exception" not in proc.stderr
+    assert "The above exception was the direct cause" not in proc.stderr
+
+
 @pytest.mark.parametrize(
     ("case_name", "expected_loc_prefix"),
     [
@@ -389,6 +457,37 @@ def test_r8_http_422_malformed_json_omits_secret_and_ctx(tmp_path: Path) -> None
     assert errors[0]["type"] == "json_invalid"
 
 
+def test_strict_models_omit_unknown_property_names_at_each_level() -> None:
+    app = create_app(Settings(_env_file=None, env="test", database_url="sqlite:///:memory:"))
+
+    @app.post("/_test/strict")
+    def validate(payload: _StrictPayload) -> None:
+        pass
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        resp = client.post(
+            "/_test/strict",
+            json={"entries": [{"count": "invalid", SYNTH_TOKEN: True}], SYNTH_TOKEN: True},
+            headers={"X-Request-ID": "req_strict"},
+        )
+
+    assert resp.status_code == 422
+    _assert_no_token_leak(resp.text)
+    body = resp.json()
+    assert set(body) == {"error", "message", "request_id", "details"}
+    assert body["error"] == "validation_error"
+    assert body["message"] == "Request validation failed."
+    assert body["request_id"] == resp.headers["X-Request-ID"] == "req_strict"
+    assert set(body["details"]) == {"errors"}
+    errors = body["details"]["errors"]
+    assert all(set(item) == {"type", "loc", "msg"} for item in errors)
+    assert {(item["type"], tuple(item["loc"])) for item in errors} == {
+        ("extra_forbidden", ("body",)),
+        ("extra_forbidden", ("body", "entries", 0)),
+        ("int_parsing", ("body", "entries", 0, "count")),
+    }
+
+
 def test_r9_valid_sqlite_and_postgresql_urls_remain_accepted(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -406,6 +505,10 @@ def test_r9_valid_sqlite_and_postgresql_urls_remain_accepted(
             "@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require"
         ),
         f"{PG_SCHEME}://u:x@[::1]:5432/gv",
+        (
+            f"{PG_SCHEME}://gv_app:p%40ss%3Aw0rd@/gv?host=primary.example.org:5432"
+            "&host=replica.example.org:5433&target_session_attrs=read-write&application_name=gv"
+        ),
         f"{PG_SCHEME}://gv_dev:gv_dev_local_only_not_for_prod@127.0.0.1:55432/postgres",
     )
 
