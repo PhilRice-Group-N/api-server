@@ -1,0 +1,78 @@
+name: Backend work package
+description: Propose or track scoped API server work against the GrainVision baseline.
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Objective
+      description: Describe the outcome this work package should deliver.
+    validations:
+      required: true
+  - type: dropdown
+    id: change-type
+    attributes:
+      label: Type of Change
+      multiple: true
+      options:
+        - Bug fix (non-breaking change which fixes an issue)
+        - New feature (non-breaking change which adds functionality)
+        - Breaking change (fix or feature that would cause existing functionality to not work as expected)
+        - Documentation update
+        - Refactor (code cleanup, performance improvements, etc.)
+    validations:
+      required: true
+  - type: textarea
+    id: traceability
+    attributes:
+      label: Requirements and traceability
+      description: Give the stable task ID, milestone, existing GV task and development objective IDs, and links to exact blueprint and technical specification revisions and sections.
+      placeholder: |
+        Stable task ID
+        Milestone
+        Existing GV task and development objectives
+        Approved blueprint revision and section
+        Technical specification revision, section and approval state
+    validations:
+      required: true
+  - type: textarea
+    id: authorization
+    attributes:
+      label: Authorization and required approvals
+      description: Link the recorded decision and identify which design, fixture, implementation and deployment activities are authorized or pending.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and deliverables
+      description: List the included work, out-of-scope items, expected deliverables and owning modules.
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and parallel development
+      description: Link blockers and work this issue blocks. Identify which fixture, design and implementation work can proceed independently, and which dependencies gate integration.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Describe observable behavior and applicable contract or QA evidence.
+    validations:
+      required: true
+  - type: textarea
+    id: testing
+    attributes:
+      label: How Will This Be Tested?
+      description: List required unit, integration and manual checks, including both local database engines where applicable.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Definition of done
+      description: List the evidence, integration, review and approval required to close the issue.
+    validations:
+      required: true
