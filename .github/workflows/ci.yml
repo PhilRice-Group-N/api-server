@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "feat/*"]
+  pull_request:
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: gv_dev
+          POSTGRES_PASSWORD: gv_dev_local_only_not_for_prod
+          POSTGRES_DB: grainvision_dev
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd="pg_isready -U gv_dev -d grainvision_dev"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install hash-pinned dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --require-hashes -r requirements-dev.lock
+
+      - name: Run Ruff lint (including TID251 banned imports)
+        run: ruff check .
+
+      - name: Run pytest (SQLite WAL and PostgreSQL 17)
+        env:
+          GV_TEST_POSTGRES_URL: postgresql+psycopg://gv_dev:gv_dev_local_only_not_for_prod@127.0.0.1:55432/grainvision_dev
+        run: pytest -v
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build slim Python 3.12 image
+        run: docker build -t grainvision-api-server:ci .
+
+      - name: Verify torch is absent in built image
+        run: |
+          docker run --rm grainvision-api-server:ci python -c "
+          import importlib.util, sys
+          assert importlib.util.find_spec('torch') is None, 'torch must not be installed'
+          print('torch_absent=ok')
+          "

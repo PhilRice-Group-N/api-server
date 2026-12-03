@@ -1,0 +1,56 @@
+# Local development and test services for GrainVision api-server (WG-1).
+#
+# PostgreSQL version note: pinned to PostgreSQL 17 for WG-1. Once the hosted
+# Supabase development project's PostgreSQL major version is verified, pin this
+# image to the matching major version.
+#
+# Credentials below are throwaway LOCAL-ONLY values for development and tests.
+# Never use them in any shared or production environment.
+
+name: gv-api
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: gv-api-postgres
+    environment:
+      POSTGRES_USER: gv_dev
+      POSTGRES_PASSWORD: gv_dev_local_only_not_for_prod
+      POSTGRES_DB: grainvision_dev
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - gv-api-pgdata:/var/lib/postgresql/data
+    networks:
+      - gv-api-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gv_dev -d grainvision_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gv-api-server
+    profiles: ["api"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      GV_ENV: dev
+      GV_DATABASE_URL: postgresql+psycopg://gv_dev:gv_dev_local_only_not_for_prod@postgres:5432/grainvision_dev
+      GV_CORS_ALLOWED_ORIGINS: '["http://localhost:5173"]'
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      - gv-api-net
+
+volumes:
+  gv-api-pgdata:
+    name: gv-api-pgdata
+
+networks:
+  gv-api-net:
+    name: gv-api-net

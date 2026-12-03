@@ -1,0 +1,8 @@
+# Direct runtime dependencies for WG-1 (compiled to requirements.lock with hashes)
+alembic>=1.14,<2.0
+fastapi>=0.115,<1.0
+psycopg[binary]>=3.2,<4.0
+pydantic>=2.9,<3.0
+pydantic-settings>=2.6,<3.0
+sqlalchemy>=2.0.35,<2.1
+uvicorn>=0.32,<1.0

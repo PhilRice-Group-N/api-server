@@ -1,0 +1,138 @@
+"""Application settings loaded and validated from GV_* environment variables."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Annotated, Literal
+
+from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+_UNSAFE_PROD_CREDENTIAL_MARKERS = (
+    "change-me",
+    "<project-ref>",
+    "gv_dev_local_only",
+)
+
+
+class Settings(BaseSettings):
+    """Validated runtime configuration for GrainVision api-server (WG-1)."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="GV_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # Core runtime settings (WG-1 active)
+    env: Literal["dev", "test", "prod"] = "dev"
+    debug: bool = False
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+
+    database_url: SecretStr = SecretStr("sqlite:///./var/grainvision_dev.db")
+    database_migration_url: SecretStr | None = None
+
+    blob_backend: Literal["local_fs"] = "local_fs"
+    blob_root: Path = Path("./var/blobs")
+
+    cors_allowed_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost:5173"]
+    )
+
+    # Future Supabase / Auth / Edge placeholders (unused in WG-1)
+    supabase_url: str | None = None
+    supabase_secret_key: SecretStr | None = None
+    supabase_storage_bucket: str = "gv-assets"
+    auth_issuer: str | None = None
+    auth_jwks_url: str | None = None
+    auth_audience: str = "authenticated"
+    device_secret_pepper: SecretStr | None = None
+
+    @field_validator(
+        "database_migration_url",
+        "supabase_url",
+        "supabase_secret_key",
+        "auth_issuer",
+        "auth_jwks_url",
+        "device_secret_pepper",
+        mode="before",
+    )
+    @classmethod
+    def _empty_str_to_none(cls, value: object) -> object:
+        if isinstance(value, str) and value.strip() == "":
+            return None
+        return value
+
+    @field_validator("cors_allowed_origins", mode="before")
+    @classmethod
+    def _parse_cors_origins(cls, value: object) -> list[str]:
+        if isinstance(value, list):
+            return [str(item).strip() for item in value if str(item).strip()]
+        if isinstance(value, str):
+            raw = value.strip()
+            if not raw:
+                return []
+            if raw.startswith("["):
+                parsed = json.loads(raw)
+                if not isinstance(parsed, list):
+                    raise ValueError("GV_CORS_ALLOWED_ORIGINS JSON value must be a list")
+                return [str(item).strip() for item in parsed if str(item).strip()]
+            return [origin.strip() for origin in raw.split(",") if origin.strip()]
+        raise ValueError("GV_CORS_ALLOWED_ORIGINS must be a list or comma-separated string")
+
+    @model_validator(mode="after")
+    def _validate_runtime_safety(self) -> Settings:
+        db_url = self.database_url.get_secret_value()
+        _validate_db_url_scheme(db_url, "GV_DATABASE_URL")
+
+        if self.database_migration_url is not None:
+            _validate_db_url_scheme(
+                self.database_migration_url.get_secret_value(),
+                "GV_DATABASE_MIGRATION_URL",
+            )
+
+        if self.env == "prod":
+            if self.debug or self.log_level == "DEBUG":
+                raise ValueError(
+                    "Unsafe prod configuration: debug mode and DEBUG logs are forbidden"
+                )
+            if not self.cors_allowed_origins or "*" in self.cors_allowed_origins:
+                raise ValueError(
+                    "Unsafe prod configuration: GV_CORS_ALLOWED_ORIGINS must be an "
+                    "explicit non-wildcard list"
+                )
+            if db_url.startswith("sqlite:"):
+                raise ValueError(
+                    "Unsafe prod configuration: SQLite is forbidden as the central prod database"
+                )
+            if self.database_migration_url is not None and (
+                self.database_migration_url.get_secret_value().startswith("sqlite:")
+            ):
+                raise ValueError(
+                    "Unsafe prod configuration: SQLite is forbidden as the prod migration database"
+                )
+            lowered_url = db_url.lower()
+            for marker in _UNSAFE_PROD_CREDENTIAL_MARKERS:
+                if marker in lowered_url:
+                    raise ValueError(
+                        "Unsafe prod configuration: placeholder or dev-only "
+                        "database credentials detected"
+                    )
+
+        return self
+
+    @property
+    def effective_migration_url(self) -> str:
+        """Return GV_DATABASE_MIGRATION_URL if set, otherwise GV_DATABASE_URL."""
+        if self.database_migration_url is not None:
+            return self.database_migration_url.get_secret_value()
+        return self.database_url.get_secret_value()
+
+
+def _validate_db_url_scheme(url: str, field_name: str) -> None:
+    if not (url.startswith("sqlite:") or url.startswith("postgresql+psycopg:")):
+        raise ValueError(
+            f"{field_name} must use 'sqlite://...' or 'postgresql+psycopg://...' (psycopg 3)"
+        )
