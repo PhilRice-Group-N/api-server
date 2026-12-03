@@ -71,8 +71,19 @@ Ensure local Docker PostgreSQL is running (`docker compose up -d`), then run:
 
 ```bash
 ruff check .
+ruff format --check .
 pytest -v
 ```
+
+PostgreSQL tests use `GV_TEST_POSTGRES_ADMIN_URL` (defaulting locally to the Compose server's `postgres` maintenance database on `127.0.0.1:55432`, and set explicitly in CI). The test fixture validates the target before connecting (enforcing strict loopback-only hosts `127.0.0.1`/`::1`/`localhost` resolving exclusively to loopback IPs, refusing URL query overrides, libpq `PG*` routing env vars, any Supabase host, non-maintenance databases, wrong drivers, or URLs matching `GV_DATABASE_URL` / `GV_DATABASE_MIGRATION_URL`), verifies the live effective connection before DDL, creates a per-run disposable `gv_test_*` database, and drops only that database on teardown without modifying `grainvision_dev`.
+
+To run tests without a local PostgreSQL server, deselect the `postgres` marker:
+
+```bash
+pytest -v -m "not postgres"
+```
+
+Note: `tests/test_secret_hygiene.py` is a limited-pattern repository hygiene sample over Git-tracked index blobs and working-tree files, not a comprehensive secret-detection guarantee.
 
 ## Future Supabase Configuration
 

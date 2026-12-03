@@ -9,9 +9,15 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import ValidationError
 
 from app import __version__
-from app.config import Settings
+from app.config import (
+    Settings,
+    SettingsValidationError,
+    extract_safe_validation_diagnostics,
+    format_settings_validation_error,
+)
 from app.db.engine import create_db_engine
 from app.db.session import create_session_factory
 from app.errors import register_error_handlers
@@ -20,7 +26,17 @@ from app.routers.v1.health import router as health_router
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Create and configure the FastAPI application."""
-    cfg = settings if settings is not None else Settings()
+    if settings is not None:
+        cfg = settings
+    else:
+        try:
+            cfg = Settings()
+        except ValidationError as exc:
+            diagnostics = extract_safe_validation_diagnostics(exc)
+            raise SettingsValidationError(
+                format_settings_validation_error(exc),
+                diagnostics=diagnostics,
+            ) from None
 
     logging.basicConfig(level=getattr(logging, cfg.log_level, logging.INFO))
 

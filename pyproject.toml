@@ -31,6 +31,9 @@ include = ["app*"]
 pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-ra"
+markers = [
+    "postgres: tests requiring a local disposable PostgreSQL test server",
+]
 
 [tool.ruff]
 target-version = "py312"

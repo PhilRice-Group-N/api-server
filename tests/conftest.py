@@ -1,23 +1,23 @@
-"""Shared pytest fixtures parametrizing database tests over SQLite and PostgreSQL."""
+"""Shared pytest fixtures parametrizing database tests over SQLite and isolated PostgreSQL."""
 
 from __future__ import annotations
 
-import os
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from alembic.config import Config
-from sqlalchemy import text
 
 from alembic import command
-from app.db.engine import create_db_engine, is_sqlite_url
+from app.db.engine import is_sqlite_url
+from tests.pg_isolation import (
+    DisposablePostgresDatabase,
+    disposable_postgres_database,
+    reset_owned_test_database_alembic,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ALEMBIC_INI = REPO_ROOT / "alembic.ini"
-DEFAULT_TEST_POSTGRES_URL = (
-    "postgresql+psycopg://gv_dev:gv_dev_local_only_not_for_prod@127.0.0.1:55432/grainvision_dev"
-)
 
 
 def make_alembic_config(database_url: str) -> Config:
@@ -28,28 +28,31 @@ def make_alembic_config(database_url: str) -> Config:
     return cfg
 
 
-def _clean_postgres_alembic_version(database_url: str) -> None:
-    engine = create_db_engine(database_url)
-    try:
-        with engine.begin() as conn:
-            conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
-    finally:
-        engine.dispose()
+@pytest.fixture(scope="session")
+def _session_postgres_test_db() -> Iterator[DisposablePostgresDatabase]:
+    """Create one disposable PostgreSQL database owned by this test session."""
+    with disposable_postgres_database() as db_info:
+        yield db_info
 
 
-@pytest.fixture(params=["sqlite", "postgres"])
+@pytest.fixture(
+    params=[
+        "sqlite",
+        pytest.param("postgres", marks=pytest.mark.postgres),
+    ]
+)
 def db_url(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[str]:
-    """Yield a clean database URL for both SQLite (WAL) and Docker PostgreSQL."""
+    """Yield a clean database URL for SQLite (WAL) and an isolated disposable PostgreSQL DB."""
     if request.param == "sqlite":
         yield f"sqlite:///{tmp_path / 'grainvision_test.db'}"
         return
 
-    pg_url = os.environ.get("GV_TEST_POSTGRES_URL", DEFAULT_TEST_POSTGRES_URL)
-    _clean_postgres_alembic_version(pg_url)
+    pg_db: DisposablePostgresDatabase = request.getfixturevalue("_session_postgres_test_db")
+    reset_owned_test_database_alembic(pg_db)
     try:
-        yield pg_url
+        yield pg_db.url
     finally:
-        _clean_postgres_alembic_version(pg_url)
+        reset_owned_test_database_alembic(pg_db)
 
 
 @pytest.fixture()

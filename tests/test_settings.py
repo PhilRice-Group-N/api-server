@@ -2,11 +2,21 @@
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
+
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.config import Settings
+from app.config import (
+    Settings,
+    SettingsValidationError,
+    extract_safe_validation_diagnostics,
+    format_settings_validation_error,
+)
 from app.main import create_app
 
 
@@ -116,3 +126,60 @@ def test_app_factory_error_envelope_and_request_id(tmp_path) -> None:
         assert body["error"] == "not_found"
         assert body["request_id"] == resp.headers["X-Request-ID"]
         assert isinstance(body["details"], dict)
+
+
+def test_settings_validation_diagnostics_never_leak_secret_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify startup stderr, str(exc), and structured diagnostics omit input values (GV-A04)."""
+    synthetic_secret = "synth_" + "secret_val_" + "9f8e7d6c5b4a"
+    bad_db_url = f"mysql://gv_app:{synthetic_secret}@127.0.0.1:3306/gv"
+
+    # 1. Direct Settings ValidationError: str(exc) and structured diagnostics omit secret.
+    with pytest.raises(ValidationError) as exc_info:
+        Settings(
+            _env_file=None,
+            env="invalid_env_mode",
+            database_url=bad_db_url,
+            supabase_secret_key=synthetic_secret,
+        )
+
+    assert synthetic_secret not in str(exc_info.value)
+    diagnostics = extract_safe_validation_diagnostics(exc_info.value)
+    assert diagnostics
+    assert all(set(item.keys()) == {"field", "type"} for item in diagnostics)
+    assert synthetic_secret not in json.dumps(diagnostics)
+    formatted = format_settings_validation_error(exc_info.value)
+    assert "env" in formatted
+    assert synthetic_secret not in formatted
+
+    # 2. Startup create_app() raises sanitized SettingsValidationError.
+    monkeypatch.setenv("GV_ENV", "prod")
+    monkeypatch.setenv("GV_DEBUG", "true")
+    monkeypatch.setenv("GV_DATABASE_URL", bad_db_url)
+    monkeypatch.setenv("GV_SUPABASE_SECRET_KEY", synthetic_secret)
+    with pytest.raises(SettingsValidationError) as startup_exc:
+        create_app()
+
+    assert synthetic_secret not in str(startup_exc.value)
+    assert synthetic_secret not in json.dumps(startup_exc.value.diagnostics)
+    assert all(set(item.keys()) == {"field", "type"} for item in startup_exc.value.diagnostics)
+
+    # 3. Formatted startup stderr in a fresh subprocess omits the synthetic secret.
+    sub_env = os.environ.copy()
+    sub_env["GV_ENV"] = "prod"
+    sub_env["GV_DEBUG"] = "true"
+    sub_env["GV_DATABASE_URL"] = bad_db_url
+    sub_env["GV_SUPABASE_SECRET_KEY"] = synthetic_secret
+    proc = subprocess.run(
+        [sys.executable, "-c", "from app.main import create_app; create_app()"],
+        env=sub_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode != 0
+    assert "SettingsValidationError" in proc.stderr
+    assert "Invalid GrainVision settings:" in proc.stderr
+    assert synthetic_secret not in proc.stderr
+    assert synthetic_secret not in proc.stdout
