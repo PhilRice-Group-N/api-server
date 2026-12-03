@@ -24,9 +24,18 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 
 
 def _iter_repo_text_files() -> list[Path]:
+    result = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "ls-files"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     files: list[Path] = []
-    for path in sorted(REPO_ROOT.rglob("*")):
-        if any(part in SKIP_DIRS for part in path.parts):
+    for rel_path in sorted(result.stdout.splitlines()):
+        if not rel_path:
+            continue
+        path = REPO_ROOT / rel_path
+        if any(part in SKIP_DIRS or part.startswith(".venv") for part in path.parts):
             continue
         if not path.is_file() or path.suffix in SKIP_SUFFIXES:
             continue
