@@ -1,0 +1,168 @@
+name: Backend task
+description: Propose or track scoped API server work against the approved GrainVision baseline.
+title: "<TASK-ID> — <short title>"
+labels: ["status:proposed"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Notice:** Submitting this form does not authorize work. Only the project owner authorizes work; maintainers apply `status:ready` after recording that decision. The approved `project-blueprint` is the requirements baseline, and technical proposals stay proposed until approved.
+
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objective
+      description: State the concrete outcome this task delivers.
+    validations:
+      required: true
+
+  - type: input
+    id: task-id
+    attributes:
+      label: Stable task ID
+      description: Stable task identifier assigned once and never reused across issues.
+      placeholder: BE-GOV-01
+    validations:
+      required: true
+
+  - type: input
+    id: milestone
+    attributes:
+      label: Milestone
+      description: Target milestone or work group (e.g. M1, WG-2, Repository-wide collaboration).
+      placeholder: M1
+    validations:
+      required: true
+
+  - type: textarea
+    id: requirement-refs
+    attributes:
+      label: Requirement references
+      description: List GV task IDs (e.g. GV-API-01), development objectives (DO-x.y), role objectives (BE-OBJ-nn), gates, and links to exact blueprint and technical-specification sections.
+    validations:
+      required: true
+
+  - type: textarea
+    id: source-revisions
+    attributes:
+      label: Applicable source revisions
+      description: Record exact commit SHAs and GitHub permalinks for project-blueprint, documentation-and-architecture, and the api-server base revision.
+      placeholder: |
+        - project-blueprint: <40-char SHA> (<permalink>)
+        - documentation-and-architecture: <40-char SHA> (<permalink>)
+        - api-server base: <40-char SHA> (<permalink>)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: authorization-status
+    attributes:
+      label: Authorization status
+      description: Only select an Authorized option when a recorded owner decision exists and link that decision below.
+      options:
+        - Pending — awaiting owner authorization
+        - Authorized — design or fixtures only
+        - Authorized — implementation
+        - Blocked
+      default: 0
+    validations:
+      required: true
+
+  - type: textarea
+    id: authorization-ref
+    attributes:
+      label: Authorization record
+      description: Link the recorded owner decision or approval record (e.g. documentation-and-architecture api-server/plans/0xx or api-server/APPROVALS.md). Write "None yet" if pending.
+      placeholder: None yet
+    validations:
+      required: true
+
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: Identify upstream blockers, downstream blocked work, and parallel development eligibility.
+      placeholder: |
+        Blocked by:
+        - None
+
+        Blocking:
+        - None
+
+        Parallel development eligibility:
+        - State whether design, fixtures, or implementation can proceed independently and what gates integration.
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: List included work, expected module ownership, and (for schema work) the designated Alembic migration writer.
+    validations:
+      required: true
+
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: List excluded changes, deferred work groups, and operations not authorized by this issue.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: change-type
+    attributes:
+      label: Type of change
+      description: Select every pull-request change category that applies.
+      multiple: true
+      options:
+        - Bug fix (non-breaking change which fixes an issue)
+        - New feature (non-breaking change which adds functionality)
+        - Breaking change (fix or feature that would cause existing functionality to not work as expected)
+        - Documentation update
+        - Refactor (code cleanup, performance improvements, etc.)
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance-criteria
+    attributes:
+      label: Acceptance criteria
+      description: List observable, testable conditions required to accept this work.
+    validations:
+      required: true
+
+  - type: textarea
+    id: testing-requirements
+    attributes:
+      label: Testing requirements
+      description: List required unit, integration, and manual checks. Database work must test against SQLite WAL and local Docker PostgreSQL fixtures—never hosted databases.
+    validations:
+      required: true
+
+  - type: textarea
+    id: deliverables
+    attributes:
+      label: Deliverables
+      description: List concrete code, migrations, tests, or documentation produced by this task.
+    validations:
+      required: true
+
+  - type: textarea
+    id: definition-of-done
+    attributes:
+      label: Definition of done
+      description: List required verification evidence, passing CI checks, independent review, and human approval needed to close this issue.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: I have not included credentials, hosted connection strings, or private research data.
+          required: true
+        - label: I understand this issue is not authorized until the owner records a decision.
+          required: true
