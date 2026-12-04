@@ -10,6 +10,8 @@ from alembic.config import Config
 
 from alembic import command
 from app.db.engine import is_sqlite_url
+from scripts.local_postgres import local_connection
+from scripts.provision_runtime_group import provision_runtime_group
 from tests.pg_isolation import (
     DisposablePostgresDatabase,
     disposable_postgres_database,
@@ -32,6 +34,8 @@ def make_alembic_config(database_url: str) -> Config:
 def _session_postgres_test_db() -> Iterator[DisposablePostgresDatabase]:
     """Create one disposable PostgreSQL database owned by this test session."""
     with disposable_postgres_database() as db_info:
+        with local_connection(db_info.admin_url) as conn:
+            provision_runtime_group(conn)
         yield db_info
 
 

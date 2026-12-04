@@ -13,6 +13,7 @@ RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 COPY alembic.ini ./
 COPY alembic ./alembic
 COPY app ./app
+COPY scripts ./scripts
 
 RUN groupadd --system gvuser && \
     useradd --system --gid gvuser --home-dir /app --shell /usr/sbin/nologin gvuser && \
