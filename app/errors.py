@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from fastapi import FastAPI, Request, status
@@ -77,6 +78,42 @@ def _get_request_id(request: Request) -> str:
     return getattr(request.state, "request_id", "unknown")
 
 
+def _safe_validation_message(err: Mapping[str, Any]) -> str:
+    """Return a safe validation message without echoed discriminator tags.
+
+    Convention: custom Pydantic validators must raise static or schema-derived messages
+    and must never interpolate raw submitted input values into exception messages.
+    """
+    if err.get("type") == "union_tag_invalid":
+        ctx = err.get("ctx")
+        if isinstance(ctx, Mapping) and "discriminator" in ctx and "expected_tags" in ctx:
+            return (
+                f"Input tag found using {ctx['discriminator']} does not match any of the "
+                f"expected tags: {ctx['expected_tags']}"
+            )
+        return "Input tag does not match any of the expected tags"
+    return str(err.get("msg", ""))
+
+
+def _safe_validation_errors(exc: RequestValidationError) -> list[dict[str, Any]]:
+    """Field location, error type, and safe message only. Never input, ctx, or url (GV-A04)."""
+    errors = []
+    for err in exc.errors():
+        error_type = str(err.get("type", "validation_error"))
+        location = err.get("loc", ())
+        if error_type == "extra_forbidden":
+            # The final segment comes from the request rather than the schema.
+            location = location[:-1]
+        errors.append(
+            {
+                "type": error_type,
+                "loc": [p if isinstance(p, (str, int)) else str(p) for p in location],
+                "msg": _safe_validation_message(err),
+            }
+        )
+    return errors
+
+
 def register_error_handlers(app: FastAPI) -> None:
     """Attach structured error handlers to the FastAPI application."""
 
@@ -98,7 +135,7 @@ def register_error_handlers(app: FastAPI) -> None:
             error="validation_error",
             message="Request validation failed.",
             request_id=_get_request_id(request),
-            details={"errors": exc.errors()},
+            details={"errors": _safe_validation_errors(exc)},
         )
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

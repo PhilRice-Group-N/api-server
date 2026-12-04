@@ -9,6 +9,8 @@ from typing import Annotated, Literal
 from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from app.db.engine import DatabaseUrlError, parse_database_url
+
 _UNSAFE_PROD_CREDENTIAL_MARKERS = (
     "change-me",
     "<project-ref>",
@@ -83,16 +85,22 @@ class Settings(BaseSettings):
             return [origin.strip() for origin in raw.split(",") if origin.strip()]
         raise ValueError("GV_CORS_ALLOWED_ORIGINS must be a list or comma-separated string")
 
+    @field_validator("database_url", mode="after")
+    @classmethod
+    def _validate_database_url(cls, value: SecretStr) -> SecretStr:
+        _validate_db_url_scheme(value.get_secret_value(), "GV_DATABASE_URL")
+        return value
+
+    @field_validator("database_migration_url", mode="after")
+    @classmethod
+    def _validate_database_migration_url(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None:
+            _validate_db_url_scheme(value.get_secret_value(), "GV_DATABASE_MIGRATION_URL")
+        return value
+
     @model_validator(mode="after")
     def _validate_runtime_safety(self) -> Settings:
         db_url = self.database_url.get_secret_value()
-        _validate_db_url_scheme(db_url, "GV_DATABASE_URL")
-
-        if self.database_migration_url is not None:
-            _validate_db_url_scheme(
-                self.database_migration_url.get_secret_value(),
-                "GV_DATABASE_MIGRATION_URL",
-            )
 
         if self.env == "prod":
             if self.debug or self.log_level == "DEBUG":
@@ -137,6 +145,13 @@ def _validate_db_url_scheme(url: str, field_name: str) -> None:
         raise ValueError(
             f"{field_name} must use 'sqlite://...' or 'postgresql+psycopg://...' (psycopg 3)"
         )
+    try:
+        parse_database_url(url)
+    except DatabaseUrlError:
+        raise ValueError(
+            f"{field_name} is not a valid database URL; percent-encode reserved "
+            "characters in the password"
+        ) from None
 
 
 class SettingsValidationError(RuntimeError):
