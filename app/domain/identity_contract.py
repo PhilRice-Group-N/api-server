@@ -221,9 +221,22 @@ class UserRepository(Protocol):
     def insert(self, record: UserRecord) -> None: ...
 
     def update_if_version(
-        self, user_id: UUID, expected_version: int, changes: UserChanges, now: datetime
+        self,
+        user_id: UUID,
+        expected_version: int,
+        changes: UserChanges,
+        now: datetime,
+        *,
+        actor_user_id: UUID | None,
     ) -> UserRecord:
-        """Update the matching record and atomically increment its version."""
+        """Update the matching record and atomically increment its version per 022 §9.1.
+
+        When changes.is_active is False, set deactivated_at to now and
+        deactivated_by_user_id to actor_user_id. API callers supply Principal.user_id,
+        the authenticated caller's application users.id. Obtain it from the server-side
+        principal and never from the request body. Authorized system recovery may pass
+        None. When changes.is_active is True, clear both deactivation fields.
+        """
         ...
 
 

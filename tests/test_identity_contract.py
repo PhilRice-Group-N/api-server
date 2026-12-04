@@ -6,8 +6,9 @@ import ast
 import sys
 from dataclasses import is_dataclass, replace
 from datetime import UTC, datetime, timedelta, timezone
+from inspect import Parameter, signature
 from pathlib import Path
-from typing import get_args
+from typing import get_args, get_type_hints
 from uuid import UUID
 
 import pytest
@@ -127,6 +128,24 @@ def test_contract_rejects_non_utc_datetimes(
 )
 def test_contract_literal_values(alias: object, expected: set[str]) -> None:
     assert set(get_args(alias)) == expected
+
+
+def test_user_update_requires_keyword_only_actor_attribution() -> None:
+    update = contract.UserRepository.update_if_version
+    parameters = signature(update).parameters
+
+    assert list(parameters) == [
+        "self",
+        "user_id",
+        "expected_version",
+        "changes",
+        "now",
+        "actor_user_id",
+    ]
+    actor = parameters["actor_user_id"]
+    assert actor.kind is Parameter.KEYWORD_ONLY
+    assert actor.default is Parameter.empty
+    assert get_type_hints(update)["actor_user_id"] == UUID | None
 
 
 def test_contract_imports_only_standard_library() -> None:
