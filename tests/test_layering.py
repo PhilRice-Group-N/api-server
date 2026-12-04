@@ -48,6 +48,26 @@ LAYER_FORBIDDEN_IMPORTS: dict[str, frozenset[str]] = {
             "app.services",
         }
     ),
+    "domain": frozenset(
+        {
+            "sqlalchemy",
+            "alembic",
+            "fastapi",
+            "starlette",
+            "pydantic",
+            "httpx",
+            "jwt",
+            "app.db",
+            "app.routers",
+            "app.services",
+            "app.schemas",
+            "app.security",
+            "app.repositories",
+            "app.models",
+            "app.storage",
+            "app.config",
+        }
+    ),
     "schemas": frozenset(
         {
             "fastapi",
