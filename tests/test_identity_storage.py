@@ -429,6 +429,36 @@ def test_fake_failed_success_audit_rolls_back_mutation() -> None:
     _exercise_audit_failure(FakeIdentityStorage())
 
 
+def _exercise_incomplete_audit_entity(
+    factory: DatabaseUnitOfWorkFactory | FakeIdentityStorage, error: type[Exception]
+) -> None:
+    first, _ = _seed(factory)
+    event = _event(first)
+    for incomplete in (replace(event, entity_id=None), replace(event, entity_type=None)):
+        with pytest.raises(error, match="ck_audit_entity"), factory.write() as scope:
+            scope.acquire_admin_guard()
+            scope.users.update_if_version(
+                first.id, 1, UserChanges(display_name="Renamed"), LATER, actor_user_id=first.id
+            )
+            scope.audit.append(incomplete)
+            scope.commit()
+
+        with factory.read() as scope:
+            assert scope.users.get(first.id) == first
+
+
+def test_m1_incomplete_audit_entity_rolls_back_mutation(owner_engine: Engine) -> None:
+    _exercise_incomplete_audit_entity(DatabaseUnitOfWorkFactory(owner_engine), IntegrityError)
+    with owner_engine.connect() as conn:
+        assert len(conn.execute(select(AuditEvent.id)).all()) == 1
+
+
+def test_fake_incomplete_audit_entity_rolls_back_mutation() -> None:
+    storage = FakeIdentityStorage()
+    _exercise_incomplete_audit_entity(storage, ValueError)
+    assert len(storage.audit_events) == 1
+
+
 def test_m1_admin_guard_serializes_two_writers(owner_engine: Engine) -> None:
     factory = DatabaseUnitOfWorkFactory(owner_engine)
     first, second = _seed(factory)

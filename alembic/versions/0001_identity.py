@@ -122,6 +122,11 @@ def _verify_runtime_role() -> None:
             WHERE rolname = 'gv_runtime'
               AND NOT (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole
                        OR rolreplication OR rolbypassrls);
+            IF runtime_oid IS NOT NULL
+               AND pg_catalog.has_schema_privilege(runtime_oid, 'public', 'CREATE')
+            THEN
+                RAISE EXCEPTION 'gv_runtime has effective CREATE on schema public';
+            END IF;
             IF runtime_oid IS NULL OR EXISTS (
                 SELECT 1 FROM pg_catalog.pg_auth_members AS membership
                 LEFT JOIN pg_catalog.pg_roles AS member ON member.oid = membership.member

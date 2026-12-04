@@ -239,6 +239,8 @@ class FakeAuditRepository:
 
     def append(self, event: AuditEventRecord) -> None:
         self._scope._require_write()
+        if (event.entity_type is None) != (event.entity_id is None):
+            raise ValueError("ck_audit_entity: entity_type and entity_id must be null together.")
         with self._scope._storage._lock:
             if event.id in self._scope._audit or event.id in self._scope._storage._audit:
                 raise ValueError("The audit event ID already exists.")
