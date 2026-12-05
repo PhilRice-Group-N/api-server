@@ -132,6 +132,11 @@ def _verify_runtime_role() -> None:
                 LEFT JOIN pg_catalog.pg_roles AS member ON member.oid = membership.member
                 WHERE membership.member = runtime_oid OR (
                     membership.roleid = runtime_oid
+                    -- PostgreSQL 16+ grants the non-superuser creator this membership.
+                    AND NOT (member.rolname IS NOT DISTINCT FROM current_user
+                             AND membership.grantor = 10
+                             AND membership.admin_option AND NOT membership.inherit_option
+                             AND NOT membership.set_option)
                     AND (membership.admin_option OR NOT membership.inherit_option
                          OR NOT member.rolcanlogin)
                 )

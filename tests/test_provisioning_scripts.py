@@ -13,12 +13,47 @@ import psycopg
 import pytest
 
 from scripts import provision_db_login, provision_runtime_group
-from scripts.local_postgres import _ROUTING_ENV
+from scripts.local_postgres import _ROUTING_ENV, ProvisioningError
 
 _TARGET_HOST = "provisioning.invalid"
 _URL_PASSWORD = "synthetic-admin-credential"
 _LOGIN_PASSWORD = "synthetic-login-credential"
 _URL = f"postgresql+psycopg://operator:{_URL_PASSWORD}@{_TARGET_HOST}/postgres"
+
+
+@pytest.mark.parametrize(
+    ("parameter", "unsafe_value"),
+    [
+        ("log_statement", "ddl"),
+        ("log_min_duration_statement", "0"),
+        ("log_min_duration_sample", "0"),
+        ("log_transaction_sample_rate", "0.5"),
+        ("log_min_error_statement", "error"),
+    ],
+)
+def test_login_checks_all_effective_log_settings_after_successful_sets(parameter, unsafe_value):
+    effective = {
+        "log_statement": "none",
+        "log_min_duration_statement": "-1",
+        "log_min_duration_sample": "-1",
+        "log_transaction_sample_rate": "0",
+        "log_min_error_statement": "panic",
+    }
+    effective[parameter] = unsafe_value
+    conn = MagicMock(spec=psycopg.Connection)
+    conn.pgconn = MagicMock(spec=psycopg.pq.PGconn)
+    role_lookup = MagicMock()
+    role_lookup.fetchone.return_value = None
+    conn.execute.side_effect = [role_lookup, *([None] * 5), list(effective.items())]
+
+    with pytest.raises(ProvisioningError, match=f"unsafe {parameter} setting"):
+        provision_db_login.provision_login(conn, "gv_api", _LOGIN_PASSWORD)
+
+    assert conn.execute.call_count == 7
+    statement, params = conn.execute.call_args.args
+    assert "current_setting(parameter)" in statement
+    assert params == (list(effective),)
+    conn.pgconn.encrypt_password.assert_not_called()
 
 
 @pytest.fixture(params=[provision_db_login, provision_runtime_group], ids=["login", "group"])

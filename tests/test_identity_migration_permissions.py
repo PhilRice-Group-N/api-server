@@ -2,86 +2,20 @@
 
 from __future__ import annotations
 
-import os
 import secrets
-import subprocess
-import time
-from collections.abc import Iterator
 
-import psycopg
 import pytest
 from sqlalchemy import Engine
-from sqlalchemy.engine import URL
 from sqlalchemy.exc import DBAPIError
 
 from alembic import command
 from app.db.engine import create_db_engine
-from scripts.local_postgres import local_connection
+from scripts.local_postgres import ProvisioningError, local_connection
+from scripts.provision_db_login import provision_login
 from scripts.provision_runtime_group import provision_runtime_group
 from tests.conftest import make_alembic_config
 
 pytestmark = pytest.mark.postgres
-
-
-@pytest.fixture
-def isolated_postgres() -> Iterator[Engine]:
-    """Give each case a fresh cluster so it never changes the shared test roles."""
-    if "GV_TEST_POSTGRES_ADMIN_URL" not in os.environ:
-        pytest.skip("Set GV_TEST_POSTGRES_ADMIN_URL to run M1 PostgreSQL acceptance tests.")
-
-    password = secrets.token_urlsafe(24)
-    container = subprocess.check_output(
-        [
-            "docker",
-            "run",
-            "--detach",
-            "--rm",
-            "--publish",
-            "127.0.0.1::5432",
-            "--env",
-            "POSTGRES_PASSWORD",
-            "--env",
-            "POSTGRES_DB=grainvision_test",
-            "postgres:17",
-        ],
-        env={**os.environ, "POSTGRES_PASSWORD": password},
-        text=True,
-        timeout=120,
-    ).strip()
-    try:
-        endpoint = subprocess.check_output(
-            ["docker", "port", container, "5432/tcp"], text=True, timeout=10
-        ).strip()
-        host, port = endpoint.split(":")
-        assert host == "127.0.0.1"
-        url = URL.create(
-            "postgresql+psycopg",
-            username="postgres",
-            password=password,
-            host=host,
-            port=int(port),
-            database="grainvision_test",
-        )
-        deadline = time.monotonic() + 30
-        while True:
-            try:
-                with local_connection(url.render_as_string(hide_password=False)) as conn:
-                    assert conn.info.server_version // 10_000 == 17
-                break
-            except psycopg.OperationalError:
-                if time.monotonic() >= deadline:
-                    pytest.fail(
-                        "The disposable PostgreSQL 17 container did not accept connections."
-                    )
-                time.sleep(0.25)
-
-        engine = create_db_engine(url.render_as_string(hide_password=False))
-        try:
-            yield engine
-        finally:
-            engine.dispose()
-    finally:
-        subprocess.run(["docker", "stop", container], check=True, capture_output=True, timeout=30)
 
 
 def _assert_identity_upgrade_failed(engine: Engine, message: str) -> None:
@@ -112,6 +46,78 @@ def test_m1_upgrade_requires_matching_runtime_group(
     _assert_identity_upgrade_failed(
         isolated_postgres, "gv_runtime is missing or does not match the required policy"
     )
+
+
+@pytest.mark.parametrize(
+    "membership_change",
+    [
+        pytest.param(
+            (
+                "CREATE ROLE extra_admin LOGIN",
+                "GRANT gv_runtime TO extra_admin WITH ADMIN TRUE, INHERIT FALSE, SET FALSE",
+            ),
+            id="extra-admin",
+        ),
+        pytest.param(
+            ("GRANT gv_runtime TO migration_owner WITH INHERIT TRUE",), id="creator-inherit"
+        ),
+        pytest.param(("GRANT gv_runtime TO migration_owner WITH SET TRUE",), id="creator-set"),
+        pytest.param(
+            # An ordinary GRANT from a non-bootstrap grantor requires another admin row.
+            # Change only the grantor in this disposable catalog to isolate the predicate.
+            (
+                "CREATE ROLE other_grantor",
+                "UPDATE pg_catalog.pg_auth_members SET grantor = 'other_grantor'::regrole "
+                "WHERE roleid = 'gv_runtime'::regrole AND member = 'migration_owner'::regrole",
+            ),
+            id="different-grantor",
+        ),
+    ],
+)
+def test_m1_upgrade_refuses_other_runtime_admin_memberships(
+    isolated_postgres: Engine,
+    non_superuser_postgres_url: str,
+    membership_change: tuple[str, ...],
+) -> None:
+    command.upgrade(make_alembic_config(non_superuser_postgres_url), "0000_baseline")
+    with isolated_postgres.begin() as conn:
+        for statement in membership_change:
+            conn.exec_driver_sql(statement)
+
+    owner = create_db_engine(non_superuser_postgres_url)
+    try:
+        _assert_identity_upgrade_failed(
+            owner, "gv_runtime is missing or does not match the required policy"
+        )
+    finally:
+        owner.dispose()
+
+
+@pytest.mark.parametrize("rotate", [False, True], ids=["create", "rotate"])
+def test_non_superuser_login_provisioning_refuses_unsafe_logging(
+    isolated_postgres: Engine, non_superuser_postgres_url: str, rotate: bool
+) -> None:
+    if rotate:
+        original_password = secrets.token_urlsafe(24)
+        with local_connection(non_superuser_postgres_url) as conn:
+            provision_login(conn, "gv_api", original_password)
+
+    with isolated_postgres.begin() as conn:
+        conn.exec_driver_sql("ALTER ROLE migration_owner SET log_min_duration_sample = 0")
+
+    with (
+        pytest.raises(ProvisioningError, match="unsafe log_min_duration_sample setting"),
+        local_connection(non_superuser_postgres_url) as conn,
+    ):
+        provision_login(conn, "gv_api", secrets.token_urlsafe(24))
+
+    if rotate:
+        url = isolated_postgres.url.set(username="gv_api", password=original_password)
+        with local_connection(url.render_as_string(hide_password=False)) as conn:
+            assert conn.execute("SELECT current_user").fetchone() == ("gv_api",)
+    else:
+        with isolated_postgres.connect() as conn:
+            assert conn.exec_driver_sql("SELECT to_regrole('gv_api') IS NULL").scalar_one()
 
 
 def test_m1_upgrade_refuses_runtime_inherited_public_create(isolated_postgres: Engine) -> None:

@@ -113,8 +113,8 @@ def _seed(
 
 
 @contextmanager
-def _runtime_url(owner_url: str) -> Iterator[str]:
-    name = f"gv_api_test_{secrets.token_hex(6)}"
+def _runtime_url(owner_url: str, name: str | None = None) -> Iterator[str]:
+    name = name or f"gv_api_test_{secrets.token_hex(6)}"
     password = secrets.token_urlsafe(24)
     with local_connection(owner_url) as conn:
         provision_login(conn, name, password)
@@ -495,11 +495,15 @@ def test_m1_admin_guard_serializes_two_writers(owner_engine: Engine) -> None:
 
 
 @pytest.mark.postgres
-@pytest.mark.parametrize("db_url", ["postgres"], indirect=True)
-def test_m1_restricted_login_and_runtime_health(migrated_db_url: str) -> None:
+@pytest.mark.parametrize(
+    ("db_url", "role"),
+    [("postgres", None), ("postgres_non_superuser", "gv_api")],
+    indirect=["db_url"],
+)
+def test_m1_restricted_login_and_runtime_health(migrated_db_url: str, role: str | None) -> None:
     owner = create_db_engine(migrated_db_url)
     try:
-        with _runtime_url(migrated_db_url) as url:
+        with _runtime_url(migrated_db_url, role) as url:
             runtime = create_db_engine(url)
             try:
                 _exercise_repository(DatabaseUnitOfWorkFactory(runtime))
