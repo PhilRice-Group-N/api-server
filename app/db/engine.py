@@ -177,7 +177,7 @@ def create_db_engine(database_url: str) -> Engine:
 
         event.listen(engine, "connect", configure_sqlite_connection)
         event.listen(engine, "begin", _on_sqlite_begin)
-        return engine
+        return engine.execution_options(schema_translate_map={"gv": None})
 
     try:
         engine = create_engine(

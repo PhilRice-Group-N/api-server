@@ -28,6 +28,26 @@ services:
       timeout: 3s
       retries: 10
 
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    profiles: ["api"]
+    network_mode: "service:postgres"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      GV_DATABASE_MIGRATION_URL: postgresql+psycopg://gv_dev:gv_dev_local_only_not_for_prod@127.0.0.1:5432/grainvision_dev
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        python -m scripts.provision_runtime_group
+        printf '%s\n' 'gv_api_local_only_not_for_prod' |
+          python -m scripts.provision_db_login --role gv_api --password-fd 0
+        alembic upgrade head
+
   api:
     build:
       context: .
@@ -35,11 +55,11 @@ services:
     container_name: gv-api-server
     profiles: ["api"]
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
       GV_ENV: dev
-      GV_DATABASE_URL: postgresql+psycopg://gv_dev:gv_dev_local_only_not_for_prod@postgres:5432/grainvision_dev
+      GV_DATABASE_URL: postgresql+psycopg://gv_api:gv_api_local_only_not_for_prod@postgres:5432/grainvision_dev
       GV_CORS_ALLOWED_ORIGINS: '["http://localhost:5173"]'
     ports:
       - "127.0.0.1:8000:8000"

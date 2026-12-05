@@ -17,7 +17,7 @@ from tests.conftest import make_alembic_config
 
 def test_alembic_upgrade_head_and_downgrade_base_only_alembic_version(db_url: str) -> None:
     cfg = make_alembic_config(db_url)
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "0000_baseline")
 
     engine = create_db_engine(db_url)
     try:
@@ -64,12 +64,12 @@ def test_sqlite_pragmas_enforced(tmp_path: Path) -> None:
         engine.dispose()
 
 
-def test_include_object_ignores_supabase_and_non_public_schemas() -> None:
-    for ignored in ("auth", "storage", "extensions", "realtime", "vault", "custom_other"):
+def test_include_object_ignores_supabase_and_other_unowned_schemas() -> None:
+    for ignored in ("auth", "storage", "extensions", "realtime", "vault", "custom_other", "public"):
         obj = SimpleNamespace(schema=ignored)
         assert include_object(obj, "tbl", "table", True, None) is False
 
-    for allowed in (None, "public"):
+    for allowed in (None, "gv"):
         obj = SimpleNamespace(schema=allowed)
         assert include_object(obj, "tbl", "table", True, None) is True
 

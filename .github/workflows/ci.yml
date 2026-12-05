@@ -45,6 +45,14 @@ jobs:
       - name: Check Ruff formatting
         run: ruff format --check .
 
+      - name: Provision local runtime group and login
+        env:
+          GV_DATABASE_MIGRATION_URL: postgresql+psycopg://gv_dev:gv_dev_local_only_not_for_prod@127.0.0.1:55432/grainvision_dev
+        run: |
+          python -m scripts.provision_runtime_group
+          printf '%s\n' 'gv_api_local_only_not_for_prod' |
+            python -m scripts.provision_db_login --role gv_api --password-fd 0
+
       - name: Run pytest (SQLite WAL and PostgreSQL 17)
         env:
           GV_TEST_POSTGRES_ADMIN_URL: postgresql+psycopg://gv_dev:gv_dev_local_only_not_for_prod@127.0.0.1:55432/postgres

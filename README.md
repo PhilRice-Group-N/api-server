@@ -54,8 +54,8 @@ Alembic reads `GV_DATABASE_MIGRATION_URL` (if set) or `GV_DATABASE_URL`:
 GV_DATABASE_URL=sqlite:///./var/grainvision_dev.db alembic upgrade head
 GV_DATABASE_URL=sqlite:///./var/grainvision_dev.db alembic downgrade base
 
-# Local Docker PostgreSQL
-GV_DATABASE_URL=postgresql+psycopg://gv_dev:gv_dev_local_only_not_for_prod@127.0.0.1:55432/grainvision_dev alembic upgrade head
+# Local Docker PostgreSQL (provisions the runtime group and login before upgrade)
+docker compose --profile api run --rm migrate
 ```
 
 For PostgreSQL, both migration modes validate URL syntax, connection option names, and the
@@ -83,6 +83,8 @@ pytest -v
 ```
 
 PostgreSQL tests use `GV_TEST_POSTGRES_ADMIN_URL` (defaulting locally to the Compose server's `postgres` maintenance database on `127.0.0.1:55432`, and set explicitly in CI). The test fixture validates the target before connecting (enforcing strict loopback-only hosts `127.0.0.1`/`::1`/`localhost` resolving exclusively to loopback IPs, refusing URL query overrides, libpq `PG*` routing env vars, any Supabase host, non-maintenance databases, wrong drivers, or URLs matching `GV_DATABASE_URL` / `GV_DATABASE_MIGRATION_URL`), verifies the live effective connection before DDL, creates a per-run disposable `gv_test_*` database, and drops only that database on teardown without modifying `grainvision_dev`.
+
+Set `GV_TEST_POSTGRES_ADMIN_URL` explicitly to include the M1 PostgreSQL acceptance tests.
 
 To run tests without a local PostgreSQL server, deselect the `postgres` marker:
 

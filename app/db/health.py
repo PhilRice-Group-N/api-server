@@ -48,7 +48,10 @@ def check_database_health(
     try:
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
-            migration_ctx = MigrationContext.configure(conn)
+            version_schema = "public" if engine.dialect.name == "postgresql" else None
+            migration_ctx = MigrationContext.configure(
+                conn, opts={"version_table_schema": version_schema}
+            )
             current_revision = migration_ctx.get_current_revision()
     except (SQLAlchemyError, OSError):
         return DatabaseHealthStatus(

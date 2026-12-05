@@ -27,18 +27,26 @@ IGNORED_SCHEMAS: frozenset[str] = frozenset(
 )
 
 
+def include_postgres_name(name: str | None, type_: str, parent_names: dict[str, Any]) -> bool:
+    """Reflect owned tables, including unexpected tables in gv."""
+    if type_ == "schema":
+        return name in (None, "gv")
+    if type_ == "table":
+        return parent_names.get("schema_name") == "gv"
+    return True
+
+
 def include_object(
     obj: Any,
-    _name: str | None,
-    _type_: str,
+    name: str | None,
+    type_: str,
     _reflected: bool,
     _compare_to: Any,
 ) -> bool:
-    """Exclude Supabase-managed and other non-GrainVision schemas from Alembic."""
-    schema = getattr(obj, "schema", None)
-    if schema is None:
-        table = getattr(obj, "table", None)
-        schema = getattr(table, "schema", None) if table is not None else None
-    if schema is not None and (schema in IGNORED_SCHEMAS or schema != "public"):
+    """Exclude the version table, SQLite internals, and unrelated PostgreSQL objects."""
+    table = obj if type_ == "table" else getattr(obj, "table", None)
+    table_name = getattr(table, "name", None) or name
+    schema = getattr(table, "schema", None)
+    if table_name and (table_name == "alembic_version" or table_name.startswith("sqlite_")):
         return False
-    return True
+    return schema not in IGNORED_SCHEMAS and schema in (None, "gv")
