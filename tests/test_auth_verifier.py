@@ -23,7 +23,7 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.domain.identity_contract import TokenFailure, UserRecord
 from app.main import create_app
-from app.security.auth import HumanTokenVerifier
+from app.security.auth import HumanTokenVerifier, JwksCache, JwksUnavailable
 
 
 def enc(value: bytes) -> str:
@@ -656,7 +656,7 @@ def test_jwks_download_has_total_deadline_for_trickling_body():
         with pytest.raises(TokenFailure) as error:
             verifier.verify(f"Bearer {mint(key)}")
         assert error.value.reason == "keys_unavailable"
-        assert time.monotonic() - started < 1
+        assert time.monotonic() - started < 0.3
     finally:
         server.shutdown()
         thread.join(timeout=2)
@@ -717,6 +717,157 @@ def test_fresh_known_key_is_not_blocked_by_slow_refresh():
         assert time.monotonic() - started < 1
         finish_refresh.set()
         assert refreshing.result(timeout=1).subject == SUBJECT
+
+
+def test_cold_cache_concurrent_requests_share_successful_fetch():
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    fetch_started = threading.Event()
+    release_fetch = threading.Event()
+    fetch_count = [0]
+
+    def fetch():
+        fetch_count[0] += 1
+        fetch_started.set()
+        assert release_fetch.wait(timeout=2)
+        return {"keys": [rsa_jwk(key)]}
+
+    verifier = make_verifier(fetch=fetch)
+    token = f"Bearer {mint(key)}"
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(verifier.verify, token)
+        assert fetch_started.wait(timeout=1)
+        second = executor.submit(verifier.verify, token)
+        time.sleep(0.03)
+        assert fetch_count[0] == 1
+        release_fetch.set()
+        assert first.result(timeout=1).subject == SUBJECT
+        assert second.result(timeout=1).subject == SUBJECT
+    assert fetch_count[0] == 1
+
+
+def test_rotated_kid_concurrent_requests_share_successful_refresh():
+    clock = [0.0]
+    old = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    new = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    fetch_started = threading.Event()
+    release_fetch = threading.Event()
+    fetch_count = [0]
+
+    def fetch():
+        fetch_count[0] += 1
+        if fetch_count[0] == 1:
+            return {"keys": [rsa_jwk(old, "kid_1")]}
+        fetch_started.set()
+        assert release_fetch.wait(timeout=2)
+        return {"keys": [rsa_jwk(old, "kid_1"), rsa_jwk(new, "kid_2")]}
+
+    verifier = make_verifier(fetch=fetch, clock=lambda: clock[0])
+    assert verifier.verify(f"Bearer {mint(old, kid='kid_1')}").subject == SUBJECT
+    clock[0] = 61
+    rotated_token = f"Bearer {mint(new, kid='kid_2')}"
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(verifier.verify, rotated_token)
+        assert fetch_started.wait(timeout=1)
+        second = executor.submit(verifier.verify, rotated_token)
+        time.sleep(0.03)
+        assert fetch_count[0] == 2
+        release_fetch.set()
+        assert first.result(timeout=1).subject == SUBJECT
+        assert second.result(timeout=1).subject == SUBJECT
+    assert fetch_count[0] == 2
+
+
+def test_concurrent_cold_callers_share_failed_fetch_result():
+    fetch_started = threading.Event()
+    release_fetch = threading.Event()
+    fetch_count = [0]
+
+    def fetch():
+        fetch_count[0] += 1
+        fetch_started.set()
+        assert release_fetch.wait(timeout=2)
+        raise OSError("offline")
+
+    verifier = make_verifier(fetch=fetch)
+    token = f"Bearer {mint(rsa.generate_private_key(public_exponent=65537, key_size=2048))}"
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(verifier.verify, token)
+        assert fetch_started.wait(timeout=1)
+        second = executor.submit(verifier.verify, token)
+        time.sleep(0.03)
+        assert fetch_count[0] == 1
+        release_fetch.set()
+        for result in (first, second):
+            with pytest.raises(TokenFailure) as error:
+                result.result(timeout=1)
+            assert error.value.reason == "keys_unavailable"
+    assert fetch_count[0] == 1
+
+
+@pytest.mark.parametrize("stale_grace", [0, 20])
+def test_expired_cached_key_waits_for_inflight_refresh(stale_grace):
+    clock = [0.0]
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    refresh_started = threading.Event()
+    release_refresh = threading.Event()
+    calls = [0]
+
+    def fetch():
+        calls[0] += 1
+        if calls[0] > 1:
+            refresh_started.set()
+            assert release_refresh.wait(timeout=2)
+        return {"keys": [rsa_jwk(key)]}
+
+    verifier = make_verifier(
+        fetch=fetch,
+        clock=lambda: clock[0],
+        cache_ttl=10,
+        stale_grace=stale_grace,
+        refresh_interval=1,
+        fetch_timeout=1,
+    )
+    token = f"Bearer {mint(key)}"
+    verifier.verify(token)
+    clock[0] = 11
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        refresh = executor.submit(verifier.verify, token)
+        assert refresh_started.wait(timeout=1)
+        concurrent = executor.submit(verifier.verify, token)
+        time.sleep(0.03)
+        assert not concurrent.done()
+        release_refresh.set()
+        assert refresh.result(timeout=1).subject == SUBJECT
+        assert concurrent.result(timeout=1).subject == SUBJECT
+
+
+@pytest.mark.parametrize("refreshing", [False, True])
+@pytest.mark.parametrize("due", [False, True])
+@pytest.mark.parametrize("last_failed", [False, True])
+def test_past_stale_deadline_never_returns_cached_key(refreshing, due, last_failed):
+    clock = [100.0]
+
+    def unavailable():
+        raise OSError("offline")
+
+    cache = JwksCache(
+        unavailable,
+        ttl=10,
+        stale_grace=20,
+        refresh_interval=60,
+        clock=lambda: clock[0],
+        fetch_timeout=0.03,
+    )
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048).public_key()
+    cache.keys = {"kid": ("RS256", key)}
+    cache.last_success = 0
+    cache.last_attempt = 0 if due else 100
+    cache.last_failed = last_failed
+    if refreshing:
+        cache._inflight_event = threading.Event()
+        cache._inflight_deadline = time.monotonic() + 0.03
+    with pytest.raises(JwksUnavailable):
+        cache.get("kid", "RS256")
 
 
 def test_failed_refresh_rechecks_stale_deadline_after_fetch():
