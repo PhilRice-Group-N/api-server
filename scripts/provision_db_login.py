@@ -14,6 +14,42 @@ from psycopg import sql
 from scripts.local_postgres import ProvisioningError, local_connection
 
 _LOGIN_NAME = re.compile(r"gv_api(?:_test_[a-z0-9_]{1,51})?")
+_SAFE_LOG_SETTINGS = (
+    ("log_statement", "none"),
+    ("log_min_duration_statement", "-1"),
+    ("log_min_duration_sample", "-1"),
+    ("log_transaction_sample_rate", "0"),
+    ("log_min_error_statement", "panic"),
+)
+
+
+def _verify_log_settings(conn: psycopg.Connection, expected: tuple[tuple[str, str], ...]) -> None:
+    effective = dict(
+        conn.execute(
+            "SELECT parameter, pg_catalog.current_setting(parameter) "
+            "FROM pg_catalog.unnest(%s::pg_catalog.text[]) AS settings(parameter)",
+            ([parameter for parameter, _ in expected],),
+        )
+    )
+    for parameter, safe_value in expected:
+        if effective.get(parameter) != safe_value:
+            raise ProvisioningError(
+                f"Cannot provision the database login with an unsafe {parameter} setting."
+            ) from None
+
+
+def _set_safe_log_settings(conn: psycopg.Connection) -> None:
+    for parameter, safe_value in _SAFE_LOG_SETTINGS:
+        statement = sql.SQL("SET LOCAL {} = {}").format(
+            sql.Identifier(parameter), sql.Literal(safe_value)
+        )
+        try:
+            # Roll back a denied SET without discarding earlier logging settings.
+            with conn.transaction():
+                conn.execute(statement)
+        except psycopg.errors.InsufficientPrivilege:
+            _verify_log_settings(conn, ((parameter, safe_value),))
+    _verify_log_settings(conn, _SAFE_LOG_SETTINGS)
 
 
 def provision_login(conn: psycopg.Connection, role: str, password: str) -> None:
@@ -52,22 +88,19 @@ def provision_login(conn: psycopg.Connection, role: str, password: str) -> None:
         raise ProvisioningError("The existing database login does not match the runtime policy.")
 
     # Send a SCRAM verifier without putting the cleartext password into a SQL statement.
-    conn.execute("SET LOCAL log_statement = 'none'")
-    conn.execute("SET LOCAL log_min_duration_statement = -1")
-    conn.execute("SET LOCAL log_min_duration_sample = -1")
-    conn.execute("SET LOCAL log_transaction_sample_rate = 0")
-    conn.execute("SET LOCAL log_min_error_statement = 'panic'")
-    verifier = conn.pgconn.encrypt_password(password.encode(), role.encode(), b"scram-sha-256")
-    identifier = sql.Identifier(role)
-    password_literal = sql.Literal(verifier.decode())
-    if existing is None:
-        statement = sql.SQL(
-            "CREATE ROLE {} LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE "
-            "NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 20 IN ROLE gv_runtime PASSWORD {}"
-        ).format(identifier, password_literal)
-    else:
-        statement = sql.SQL("ALTER ROLE {} PASSWORD {}").format(identifier, password_literal)
-    conn.execute(statement)
+    with conn.transaction():
+        _set_safe_log_settings(conn)
+        verifier = conn.pgconn.encrypt_password(password.encode(), role.encode(), b"scram-sha-256")
+        identifier = sql.Identifier(role)
+        password_literal = sql.Literal(verifier.decode())
+        if existing is None:
+            statement = sql.SQL(
+                "CREATE ROLE {} LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE "
+                "NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 20 IN ROLE gv_runtime PASSWORD {}"
+            ).format(identifier, password_literal)
+        else:
+            statement = sql.SQL("ALTER ROLE {} PASSWORD {}").format(identifier, password_literal)
+        conn.execute(statement)
 
 
 def _read_password(fd: int | None) -> str:
