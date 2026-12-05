@@ -20,9 +20,12 @@ from app.config import (
 )
 from app.db.engine import create_db_engine
 from app.db.identity import DatabaseUnitOfWorkFactory
+from app.db.session import create_session_factory
+from app.integrations.fake_auth_admin import FakeAuthAdmin
 from app.errors import register_error_handlers
 from app.routers.v1.auth import router as auth_router
 from app.routers.v1.health import router as health_router
+from app.routers.v1.users import router as users_router
 from app.security.auth import HumanTokenVerifier
 
 
@@ -44,6 +47,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     engine = create_db_engine(cfg.database_url.get_secret_value())
     identity_uow_factory = DatabaseUnitOfWorkFactory(engine)
+    session_factory = create_session_factory(engine)
+    auth_admin = FakeAuthAdmin(issuer=cfg.auth_issuer)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -61,7 +66,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.state.settings = cfg
     app.state.db_engine = engine
+    app.state.session_factory = session_factory
     app.state.identity_uow_factory = identity_uow_factory
+    app.state.auth_admin = auth_admin
     app.state.token_verifier = HumanTokenVerifier(
         issuer=cfg.auth_issuer,
         audience=cfg.auth_audience,
@@ -86,7 +93,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def assign_request_id(request: Request, call_next) -> Response:  # type: ignore[no-untyped-def]
-        request_id = f"req_{uuid.uuid4().hex}"
+        request_id = uuid.uuid4().hex
         request.state.request_id = request_id
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
@@ -95,4 +102,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_error_handlers(app)
     app.include_router(health_router)
     app.include_router(auth_router)
+    app.include_router(users_router)
     return app

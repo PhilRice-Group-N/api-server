@@ -157,6 +157,8 @@ class ProviderIdentity:
     email_confirmed: bool
     banned: bool
     anonymous: bool
+    deleted: bool = False
+    marker: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
