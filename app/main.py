@@ -86,7 +86,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def assign_request_id(request: Request, call_next) -> Response:  # type: ignore[no-untyped-def]
-        request_id = f"req_{uuid.uuid4().hex[:16]}"
+        request_id = f"req_{uuid.uuid4().hex}"
         request.state.request_id = request_id
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -124,12 +125,14 @@ def test_app_factory_error_envelope_and_request_id(tmp_path) -> None:
     )
     app = create_app(settings)
     with TestClient(app) as client:
-        resp = client.get("/v1/nonexistent")
+        resp = client.get("/v1/nonexistent", headers={"X-Request-ID": "req_client_supplied"})
         assert resp.status_code == 404
         assert "X-Request-ID" in resp.headers
         body = resp.json()
         assert body["error"] == "not_found"
         assert body["request_id"] == resp.headers["X-Request-ID"]
+        assert body["request_id"] != "req_client_supplied"
+        assert re.fullmatch(r"req_[0-9a-f]{32}", body["request_id"])
         assert isinstance(body["details"], dict)
 
 

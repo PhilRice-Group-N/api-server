@@ -2,8 +2,16 @@ from __future__ import annotations
 
 import base64
 import json
+import re
+import threading
+import time
+import tomllib
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.metadata import PackageNotFoundError, requires
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -86,8 +94,9 @@ USER = UserRecord(
 
 
 class FakeUow:
-    def __init__(self, user):
-        self.users, self.user = self, user
+    def __init__(self, factory):
+        self.users, self.user = self, factory.user
+        self.audit = factory.audit
 
     def __enter__(self):
         return self
@@ -98,13 +107,27 @@ class FakeUow:
     def by_auth_uid(self, subject):
         return self.user if subject == SUBJECT else None
 
+    def commit(self):
+        return None
+
 
 class FakeFactory:
-    def __init__(self, user=USER):
+    def __init__(self, user=USER, *, fail_audit=False):
         self.user = user
+        self.events = []
+        self.fail_audit = fail_audit
+        self.audit = self
+
+    def append(self, event):
+        if self.fail_audit:
+            raise RuntimeError("audit unavailable")
+        self.events.append(event)
 
     def read(self):
-        return FakeUow(self.user)
+        return FakeUow(self)
+
+    def write(self):
+        return FakeUow(self)
 
 
 class UnavailableFactory:
@@ -193,6 +216,8 @@ def test_missing_or_malformed_authorization_is_401(header, expected):
     assert response.json()["error"] == "not_authenticated"
     assert response.json()["message"] == "Authentication required."
     assert response.headers["www-authenticate"] == "Bearer"
+    assert re.fullmatch(r"req_[0-9a-f]{32}", response.headers["x-request-id"])
+    assert response.json()["request_id"] == response.headers["x-request-id"]
 
 
 @pytest.mark.parametrize(
@@ -338,6 +363,76 @@ def test_unprovisioned_inactive_and_role_denial():
     assert response.status_code == 403 and response.json()["error"] == "account_inactive"
 
 
+@pytest.mark.parametrize(
+    "user,error,action,fail_audit",
+    [
+        (None, "account_not_provisioned", "auth.account_not_provisioned", False),
+        (
+            replace(USER, is_active=False, deactivated_at=datetime.now(UTC)),
+            "account_inactive",
+            "auth.account_inactive",
+            False,
+        ),
+        (None, "account_not_provisioned", "auth.account_not_provisioned", True),
+        (
+            replace(USER, is_active=False, deactivated_at=datetime.now(UTC)),
+            "account_inactive",
+            "auth.account_inactive",
+            True,
+        ),
+    ],
+)
+def test_authenticated_denials_are_best_effort_audited(user, error, action, fail_audit):
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    factory = FakeFactory(user, fail_audit=fail_audit)
+    app = create_app(Settings(_env_file=None, env="test", database_url="sqlite://"))
+    app.state.token_verifier = make_verifier(key=key)
+    app.state.identity_uow_factory = factory
+    with TestClient(app) as client:
+        response = client.get("/v1/auth/me", headers={"Authorization": f"Bearer {mint(key)}"})
+    assert response.status_code == 403 and response.json()["error"] == error
+    if fail_audit:
+        assert factory.events == []
+    else:
+        assert len(factory.events) == 1
+        event = factory.events[0]
+        assert event.action == action and event.outcome == "denied"
+        assert event.request_id == response.headers["x-request-id"]
+
+
+def test_role_denial_is_best_effort_audited_and_invalid_token_is_not():
+    from fastapi import Depends
+
+    from app.domain.identity_contract import Principal
+    from app.security.dependencies import require_roles
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    factory = FakeFactory()
+    app = create_app(Settings(_env_file=None, env="test", database_url="sqlite://"))
+    app.state.token_verifier = make_verifier(key=key)
+    app.state.identity_uow_factory = factory
+
+    @app.get("/test/admin")
+    def admin_only(principal: Principal = Depends(require_roles("admin"))):  # noqa: B008
+        return {"role": principal.role}
+
+    with TestClient(app) as client:
+        denied = client.get("/test/admin", headers={"Authorization": f"Bearer {mint(key)}"})
+        factory.fail_audit = True
+        denied_with_audit_failure = client.get(
+            "/test/admin", headers={"Authorization": f"Bearer {mint(key)}"}
+        )
+        invalid = client.get("/test/admin", headers={"Authorization": "Bearer bad.token.value"})
+        malformed = client.get("/test/admin", headers={"Authorization": "Basic malformed"})
+    assert denied.status_code == 403
+    assert factory.events[0].action == "authz.forbidden"
+    assert factory.events[0].request_id == denied.headers["x-request-id"]
+    assert invalid.status_code == 401
+    assert malformed.status_code == 401
+    assert denied_with_audit_failure.status_code == 403
+    assert len(factory.events) == 1
+
+
 def test_role_gate_and_registered_route_inventory():
     from fastapi import Depends
 
@@ -427,3 +522,223 @@ def test_preflight_does_not_require_auth():
             headers={"Origin": "http://localhost:5173", "Authorization": f"Bearer {mint(key)}"},
         )
     assert actual.headers["access-control-expose-headers"] == "X-Request-ID, Retry-After, Location"
+
+
+def test_openapi_documents_bearer_security_and_denial_contracts():
+    app = create_app(Settings(_env_file=None, env="test", database_url="sqlite://"))
+    schema = app.openapi()
+    operation = schema["paths"]["/v1/auth/me"]["get"]
+    assert "HTTPBearer" in schema["components"]["securitySchemes"]
+    assert operation["security"] == [{"HTTPBearer": []}]
+    for status, header in (("401", "WWW-Authenticate"), ("503", "Retry-After")):
+        response = operation["responses"][status]
+        assert "schema" in response["content"]["application/json"]
+        assert header in response["headers"]
+    assert "schema" in operation["responses"]["403"]["content"]["application/json"]
+
+
+def test_dev_compose_environment_without_auth_starts_and_serves_health(monkeypatch):
+    for name in (
+        "GV_SUPABASE_URL",
+        "GV_AUTH_ISSUER",
+        "GV_AUTH_JWKS_URL",
+        "GV_AUTH_PUBLIC_KEY",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    settings = Settings(
+        _env_file=None,
+        env="dev",
+        database_url="postgresql+psycopg://gv_api:local@localhost:5432/grainvision_dev",
+    )
+    from app.schemas.health import HealthResponse
+
+    monkeypatch.setattr(
+        "app.routers.v1.health.get_health_status",
+        lambda *_args, **_kwargs: HealthResponse(
+            status="ok",
+            app_version="test",
+            database_reachable=True,
+            alembic_current_revision="test",
+            alembic_head_revision="test",
+            alembic_up_to_date=True,
+        ),
+    )
+    app = create_app(settings)
+    with TestClient(app) as client:
+        assert client.get("/v1/health").status_code == 200
+        protected = client.get("/v1/auth/me")
+    assert protected.status_code == 401
+    assert protected.json()["details"] == {"reason": "missing"}
+
+
+def test_cryptography_is_declared_as_runtime_dependency():
+    project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+    assert "cryptography>=43,<46" in project["project"]["dependencies"]
+    try:
+        metadata_requires = requires("grainvision-api-server")
+    except PackageNotFoundError:
+        metadata_requires = None
+    if metadata_requires is not None:
+        assert any(item.startswith("cryptography>=43,<46") for item in metadata_requires)
+
+
+def _serve_response(handler_type, callback):
+    handler_type.do_GET = callback
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler_type)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, thread
+
+
+def test_jwks_redirect_is_rejected_without_following_location():
+    redirected = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+    def endpoint(self):
+        if self.path == "/jwks":
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/redirected")
+            self.end_headers()
+        else:
+            redirected.append(True)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"keys": []}')
+
+    server, thread = _serve_response(Handler, endpoint)
+    try:
+        verifier = HumanTokenVerifier(
+            issuer="https://issuer.test/auth/v1",
+            audience="authenticated",
+            jwks_url=f"http://127.0.0.1:{server.server_port}/jwks",
+        )
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        with pytest.raises(TokenFailure) as error:
+            verifier.verify(f"Bearer {mint(key)}")
+        assert error.value.reason == "keys_unavailable"
+        assert redirected == []
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()
+
+
+def test_jwks_download_has_total_deadline_for_trickling_body():
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+    def slow_endpoint(self):
+        self.send_response(200)
+        self.send_header("Content-Length", "32")
+        self.end_headers()
+        try:
+            for _ in range(32):
+                self.wfile.write(b" ")
+                self.wfile.flush()
+                time.sleep(0.03)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    server, thread = _serve_response(Handler, slow_endpoint)
+    try:
+        verifier = HumanTokenVerifier(
+            issuer="https://issuer.test/auth/v1",
+            audience="authenticated",
+            jwks_url=f"http://127.0.0.1:{server.server_port}/jwks",
+            fetch_timeout=0.15,
+        )
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        started = time.monotonic()
+        with pytest.raises(TokenFailure) as error:
+            verifier.verify(f"Bearer {mint(key)}")
+        assert error.value.reason == "keys_unavailable"
+        assert time.monotonic() - started < 1
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()
+
+
+def test_failed_refresh_cooldown_keeps_unknown_kid_as_503():
+    clock = [0.0]
+    old = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    new = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    online = [True]
+
+    def fetch():
+        if not online[0]:
+            raise OSError("offline")
+        return {"keys": [rsa_jwk(old, "old")]}
+
+    verifier = make_verifier(fetch=fetch, clock=lambda: clock[0])
+    verifier.verify(f"Bearer {mint(old, kid='old')}")
+    clock[0], online[0] = 61, False
+    for now in (61, 62):
+        clock[0] = now
+        with pytest.raises(TokenFailure) as error:
+            verifier.verify(f"Bearer {mint(new, kid='new')}")
+        assert error.value.reason == "keys_unavailable"
+
+
+def test_fresh_known_key_is_not_blocked_by_slow_refresh():
+    clock = [0.0]
+    old = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    new = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    refresh_started = threading.Event()
+    finish_refresh = threading.Event()
+    fetch_count = [0]
+
+    def fetch():
+        fetch_count[0] += 1
+        if fetch_count[0] > 1:
+            refresh_started.set()
+            finish_refresh.wait(timeout=3)
+            return {"keys": [rsa_jwk(new, "new")]}
+        return {"keys": [rsa_jwk(old, "old")]}
+
+    verifier = make_verifier(
+        fetch=fetch,
+        clock=lambda: clock[0],
+        cache_ttl=600,
+        refresh_interval=60,
+    )
+    old_token = mint(old, kid="old")
+    verifier.verify(f"Bearer {old_token}")
+    clock[0] = 61
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        refreshing = executor.submit(verifier.verify, f"Bearer {mint(new, kid='new')}")
+        assert refresh_started.wait(timeout=1)
+        started = time.monotonic()
+        assert verifier.verify(f"Bearer {old_token}").subject == SUBJECT
+        assert time.monotonic() - started < 1
+        finish_refresh.set()
+        assert refreshing.result(timeout=1).subject == SUBJECT
+
+
+def test_failed_refresh_rechecks_stale_deadline_after_fetch():
+    clock = [0.0]
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    online = [True]
+
+    def fetch():
+        if not online[0]:
+            clock[0] = 2401
+            raise OSError("offline")
+        return {"keys": [rsa_jwk(key)]}
+
+    verifier = make_verifier(
+        fetch=fetch,
+        clock=lambda: clock[0],
+        cache_ttl=600,
+        stale_grace=1800,
+        refresh_interval=1,
+    )
+    verifier.verify(f"Bearer {mint(key)}")
+    clock[0], online[0] = 2399, False
+    with pytest.raises(TokenFailure) as error:
+        verifier.verify(f"Bearer {mint(key)}")
+    assert error.value.reason == "keys_unavailable"

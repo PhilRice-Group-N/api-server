@@ -7,8 +7,9 @@ import json
 import time
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
-from threading import Lock
-from urllib.request import Request, urlopen
+from threading import Event, Lock, Timer
+from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler, OpenerDirector, Request, build_opener
 from uuid import UUID
 
 from cryptography.exceptions import InvalidSignature
@@ -22,6 +23,46 @@ from app.domain.identity_contract import TokenFailure, VerifiedToken
 
 class JwksUnavailable(Exception):
     """No usable signing keys are available."""
+
+
+class _RejectRedirects(HTTPRedirectHandler):
+    """Reject every redirect so issuer-pinned JWKS retrieval cannot change origin."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        raise HTTPError(req.full_url, code, "JWKS redirects are not permitted", headers, fp)
+
+
+def _http_fetch_jwks(url: str, *, timeout: float, clock: Callable[[], float]):
+    opener: OpenerDirector = build_opener(_RejectRedirects())
+    request = Request(url, headers={"Accept": "application/json"})
+    finished = Event()
+    response_holder = []
+    deadline = clock() + timeout
+
+    def abort_read() -> None:
+        finished.set()
+        if response_holder:
+            response_holder[0].close()
+
+    timer = Timer(timeout, abort_read)
+    timer.daemon = True
+    timer.start()
+    response = None
+    try:
+        response = opener.open(request, timeout=timeout)
+        response_holder.append(response)
+        if finished.is_set() or clock() >= deadline:
+            raise TimeoutError("JWKS fetch exceeded its deadline")
+        body = response.read(65537)
+        if finished.is_set() or clock() >= deadline:
+            raise TimeoutError("JWKS body download exceeded its deadline")
+    finally:
+        timer.cancel()
+        if response is not None:
+            response.close()
+    if len(body) > 65536:
+        raise ValueError("JWKS response is too large")
+    return json.loads(body)
 
 
 def _b64(value: str) -> bytes:
@@ -78,58 +119,73 @@ class JwksCache:
         self.last_attempt: float | None = None
         self.last_failed = False
         self.lock = Lock()
+        self.refreshing = False
 
     def get(self, kid: str, algorithm: str):
         with self.lock:
             now = self.clock()
             fresh = self.last_success is not None and now - self.last_success < self.ttl
             known = self.keys.get(kid)
+            if known is None and self.refreshing:
+                raise JwksUnavailable
+            if known is not None and fresh:
+                if known[0] != algorithm:
+                    raise TokenFailure("invalid") from None
+                return known[1], self.last_failed
+            if known is None and self.last_failed and self.last_attempt is not None:
+                if now - self.last_attempt < self.refresh_interval:
+                    raise JwksUnavailable
             due = self.last_attempt is None or now - self.last_attempt >= self.refresh_interval
-            must_refresh = not fresh or (known is None and due)
-            if must_refresh:
-                if not due:
-                    if self.last_failed:
-                        if known and now - self.last_success < self.ttl + self.stale_grace:
-                            pass
-                        else:
-                            raise JwksUnavailable
-                    elif fresh and known is None:
-                        raise TokenFailure("invalid")
-                    elif not fresh:
+            if not due or self.refreshing:
+                if known is not None and self.last_success is not None:
+                    if self.last_failed and now - self.last_success >= self.ttl + self.stale_grace:
                         raise JwksUnavailable
-                else:
-                    self.last_attempt = now
-                    try:
-                        doc = self.fetch()
-                        raw_keys = doc.get("keys")
-                        if not isinstance(raw_keys, list):
-                            raise ValueError("Invalid JWKS")
-                        candidate = {}
-                        for item in raw_keys:
-                            if not isinstance(item, dict) or not item.get("kid"):
-                                continue
-                            alg = item.get("alg") or (
-                                "RS256" if item.get("kty") == "RSA" else "ES256"
-                            )
-                            if alg not in ("ES256", "RS256") or item.get("use", "sig") != "sig":
-                                continue
-                            candidate[str(item["kid"])] = (str(alg), _jwk_key(item, str(alg)))
-                        if not candidate:
-                            raise ValueError("Empty JWKS")
-                        self.keys = candidate
-                        self.last_success = self.clock()
-                        self.last_failed = False
-                        known = self.keys.get(kid)
-                    except Exception:
-                        self.last_failed = True
-                        if (
-                            self.last_success is None
-                            or now - self.last_success >= self.ttl + self.stale_grace
-                        ):
-                            raise JwksUnavailable from None
-                        known = self.keys.get(kid)
-                        if known is None:
-                            raise JwksUnavailable from None
+                    if known[0] != algorithm:
+                        raise TokenFailure("invalid")
+                    return known[1], self.last_failed
+                if fresh and not self.last_failed:
+                    raise TokenFailure("invalid")
+                raise JwksUnavailable
+            self.last_attempt = now
+            self.refreshing = True
+
+        try:
+            doc = self.fetch()
+            raw_keys = doc.get("keys")
+            if not isinstance(raw_keys, list):
+                raise ValueError("Invalid JWKS")
+            candidate = {}
+            for item in raw_keys:
+                if not isinstance(item, dict) or not item.get("kid"):
+                    continue
+                alg = item.get("alg") or ("RS256" if item.get("kty") == "RSA" else "ES256")
+                if alg not in ("ES256", "RS256") or item.get("use", "sig") != "sig":
+                    continue
+                candidate[str(item["kid"])] = (str(alg), _jwk_key(item, str(alg)))
+            if not candidate:
+                raise ValueError("Empty JWKS")
+        except Exception:
+            # Sample after network I/O: the fetch itself may have crossed the stale-key deadline.
+            failed_at = self.clock()
+            with self.lock:
+                self.refreshing = False
+                self.last_failed = True
+                known = self.keys.get(kid)
+                if (
+                    self.last_success is None
+                    or failed_at - self.last_success >= self.ttl + self.stale_grace
+                    or known is None
+                ):
+                    raise JwksUnavailable from None
+                if known[0] != algorithm:
+                    raise TokenFailure("invalid") from None
+                return known[1], True
+        with self.lock:
+            self.refreshing = False
+            self.keys = candidate
+            self.last_success = self.clock()
+            self.last_failed = False
+            known = self.keys.get(kid)
             if known is None:
                 raise TokenFailure("invalid")
             if known[0] != algorithm:
@@ -154,6 +210,7 @@ class HumanTokenVerifier:
         leeway: int = 30,
         fetch_jwks: Callable[[], Mapping[str, object]] | None = None,
         clock: Callable[[], float] = time.monotonic,
+        fetch_timeout: float = 3,
     ) -> None:
         self.issuer, self.audience, self.algorithms, self.leeway = (
             issuer,
@@ -168,13 +225,7 @@ class HumanTokenVerifier:
                 return fetch_jwks()
             if not jwks_url:
                 raise OSError("JWKS is not configured")
-            with urlopen(
-                Request(jwks_url, headers={"Accept": "application/json"}), timeout=3
-            ) as response:
-                body = response.read(65537)
-                if len(body) > 65536:
-                    raise ValueError("JWKS response is too large")
-                return json.loads(body)
+            return _http_fetch_jwks(jwks_url, timeout=fetch_timeout, clock=clock)
 
         self._cache = JwksCache(fetch, cache_ttl, stale_grace, refresh_interval, clock)
 

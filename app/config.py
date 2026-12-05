@@ -116,7 +116,13 @@ class Settings(BaseSettings):
     def _validate_runtime_safety(self) -> Settings:
         db_url = self.database_url.get_secret_value()
 
-        if self.env != "test":
+        local_auth_disabled = (
+            self.env == "dev"
+            and self.auth_issuer is None
+            and self.auth_jwks_url is None
+            and self.auth_public_key is None
+        )
+        if self.env != "test" and not local_auth_disabled:
             expected_issuer = f"{self.supabase_url}/auth/v1" if self.supabase_url else None
             if (
                 not self.supabase_url
