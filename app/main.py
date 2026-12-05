@@ -19,9 +19,11 @@ from app.config import (
     format_settings_validation_error,
 )
 from app.db.engine import create_db_engine
-from app.db.session import create_session_factory
+from app.db.identity import DatabaseUnitOfWorkFactory
 from app.errors import register_error_handlers
+from app.routers.v1.auth import router as auth_router
 from app.routers.v1.health import router as health_router
+from app.security.auth import HumanTokenVerifier
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -41,7 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     logging.basicConfig(level=getattr(logging, cfg.log_level, logging.INFO))
 
     engine = create_db_engine(cfg.database_url.get_secret_value())
-    session_factory = create_session_factory(engine)
+    identity_uow_factory = DatabaseUnitOfWorkFactory(engine)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -59,25 +61,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.state.settings = cfg
     app.state.db_engine = engine
-    app.state.session_factory = session_factory
+    app.state.identity_uow_factory = identity_uow_factory
+    app.state.token_verifier = HumanTokenVerifier(
+        issuer=cfg.auth_issuer,
+        audience=cfg.auth_audience,
+        jwks_url=cfg.auth_jwks_url,
+        public_key_pem=cfg.auth_public_key.get_secret_value() if cfg.auth_public_key else None,
+        algorithms=tuple(cfg.auth_allowed_algorithms),
+        cache_ttl=cfg.auth_jwks_cache_ttl_seconds,
+        stale_grace=cfg.auth_jwks_stale_grace_seconds,
+        refresh_interval=cfg.auth_jwks_refresh_interval_seconds,
+        leeway=cfg.auth_clock_skew_seconds,
+    )
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.cors_allowed_origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=[
-            "Authorization",
-            "Content-Type",
-            "X-Device-ID",
-            "X-Device-Token",
-            "X-Request-ID",
-        ],
+        allow_methods=["GET", "POST", "PATCH"],
+        allow_headers=["Authorization", "Content-Type"],
+        expose_headers=["X-Request-ID", "Retry-After", "Location"],
+        max_age=600,
     )
 
     @app.middleware("http")
     async def assign_request_id(request: Request, call_next) -> Response:  # type: ignore[no-untyped-def]
-        request_id = request.headers.get("X-Request-ID") or f"req_{uuid.uuid4().hex[:16]}"
+        request_id = f"req_{uuid.uuid4().hex[:16]}"
         request.state.request_id = request_id
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
@@ -85,4 +94,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_error_handlers(app)
     app.include_router(health_router)
+    app.include_router(auth_router)
     return app

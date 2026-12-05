@@ -44,13 +44,19 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:5173"]
     )
 
-    # Future Supabase / Auth / Edge placeholders (unused in WG-1)
+    # Supabase Auth issuer and JWKS binding for human-token verification.
     supabase_url: str | None = None
     supabase_secret_key: SecretStr | None = None
     supabase_storage_bucket: str = "gv-assets"
     auth_issuer: str | None = None
     auth_jwks_url: str | None = None
+    auth_public_key: SecretStr | None = None
     auth_audience: str = "authenticated"
+    auth_allowed_algorithms: list[Literal["ES256", "RS256"]] = ["ES256", "RS256"]
+    auth_jwks_cache_ttl_seconds: int = Field(default=600, ge=1)
+    auth_jwks_stale_grace_seconds: int = Field(default=1800, ge=0, le=1800)
+    auth_jwks_refresh_interval_seconds: int = Field(default=60, ge=1)
+    auth_clock_skew_seconds: int = Field(default=30, ge=0, le=60)
     device_secret_pepper: SecretStr | None = None
 
     @field_validator(
@@ -59,6 +65,7 @@ class Settings(BaseSettings):
         "supabase_secret_key",
         "auth_issuer",
         "auth_jwks_url",
+        "auth_public_key",
         "device_secret_pepper",
         mode="before",
     )
@@ -85,6 +92,13 @@ class Settings(BaseSettings):
             return [origin.strip() for origin in raw.split(",") if origin.strip()]
         raise ValueError("GV_CORS_ALLOWED_ORIGINS must be a list or comma-separated string")
 
+    @field_validator("auth_allowed_algorithms")
+    @classmethod
+    def _validate_auth_algorithms(cls, value: list[str]) -> list[str]:
+        if not value or len(value) != len(set(value)):
+            raise ValueError("GV_AUTH_ALLOWED_ALGORITHMS must be a non-empty unique list")
+        return value
+
     @field_validator("database_url", mode="after")
     @classmethod
     def _validate_database_url(cls, value: SecretStr) -> SecretStr:
@@ -101,6 +115,20 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _validate_runtime_safety(self) -> Settings:
         db_url = self.database_url.get_secret_value()
+
+        if self.env != "test":
+            expected_issuer = f"{self.supabase_url}/auth/v1" if self.supabase_url else None
+            if (
+                not self.supabase_url
+                or not self.auth_issuer
+                or self.auth_issuer != expected_issuer
+                or not self.auth_issuer.startswith("https://")
+                or self.auth_jwks_url != f"{self.auth_issuer}/.well-known/jwks.json"
+                or self.auth_audience != "authenticated"
+            ):
+                raise ValueError(
+                    "Unsafe auth configuration: issuer, JWKS URL and audience mismatch"
+                )
 
         if self.env == "prod":
             if self.debug or self.log_level == "DEBUG":

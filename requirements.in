@@ -1,6 +1,7 @@
 # Direct runtime dependencies for WG-1 (compiled to requirements.lock with hashes)
 alembic>=1.14,<2.0
 fastapi>=0.115,<1.0
+cryptography>=43,<46
 psycopg[binary]>=3.2,<4.0
 pydantic>=2.9,<3.0
 pydantic-settings>=2.6,<3.0

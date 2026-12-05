@@ -40,12 +40,14 @@ def test_settings_default_starts_without_supabase(monkeypatch: pytest.MonkeyPatc
 def test_settings_parses_comma_and_json_cors_origins() -> None:
     s_csv = Settings(
         _env_file=None,
+        env="test",
         cors_allowed_origins="http://localhost:5173, http://127.0.0.1:5173",
     )
     assert s_csv.cors_allowed_origins == ["http://localhost:5173", "http://127.0.0.1:5173"]
 
     s_json = Settings(
         _env_file=None,
+        env="test",
         cors_allowed_origins='["https://dashboard.example.org"]',
     )
     assert s_json.cors_allowed_origins == ["https://dashboard.example.org"]
@@ -88,6 +90,9 @@ def test_settings_accepts_valid_prod_configuration() -> None:
         log_level="INFO",
         database_url="postgresql+psycopg://gv_app:s3cure_r0tated_val@db.example.org:5432/gv",
         cors_allowed_origins=["https://grainvision.example.org"],
+        supabase_url="https://project.supabase.co",
+        auth_issuer="https://project.supabase.co/auth/v1",
+        auth_jwks_url="https://project.supabase.co/auth/v1/.well-known/jwks.json",
     )
     assert settings.env == "prod"
 
