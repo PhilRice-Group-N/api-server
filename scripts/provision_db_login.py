@@ -14,12 +14,15 @@ from psycopg import sql
 from scripts.local_postgres import ProvisioningError, local_connection
 
 _LOGIN_NAME = re.compile(r"gv_api(?:_test_[a-z0-9_]{1,51})?")
+_TRANSACTION_SAMPLE_SETTING = ("log_transaction_sample_rate", "0")
 _SAFE_LOG_SETTINGS = (
     ("log_statement", "none"),
     ("log_min_duration_statement", "-1"),
     ("log_min_duration_sample", "-1"),
-    ("log_transaction_sample_rate", "0"),
+    _TRANSACTION_SAMPLE_SETTING,
     ("log_min_error_statement", "panic"),
+    ("debug_print_parse", "off"),
+    ("debug_print_rewritten", "off"),
 )
 
 
@@ -36,6 +39,23 @@ def _verify_log_settings(conn: psycopg.Connection, expected: tuple[tuple[str, st
             raise ProvisioningError(
                 f"Cannot provision the database login with an unsafe {parameter} setting."
             ) from None
+
+
+def _disable_transaction_sampling(conn: psycopg.Connection) -> None:
+    if conn.info.transaction_status != psycopg.pq.TransactionStatus.IDLE:
+        raise ProvisioningError("Database login provisioning requires an idle connection.")
+
+    # PostgreSQL decides whether to sample at the start of the top-level transaction.
+    autocommit = conn.autocommit
+    conn.autocommit = True
+    try:
+        try:
+            conn.execute("SET log_transaction_sample_rate = 0")
+        except psycopg.errors.InsufficientPrivilege:
+            pass
+        _verify_log_settings(conn, (_TRANSACTION_SAMPLE_SETTING,))
+    finally:
+        conn.autocommit = autocommit
 
 
 def _set_safe_log_settings(conn: psycopg.Connection) -> None:
@@ -59,8 +79,10 @@ def provision_login(conn: psycopg.Connection, role: str, password: str) -> None:
     if not password:
         raise ProvisioningError("A non-empty login password is required.")
 
-    existing = conn.execute(
-        """
+    _disable_transaction_sampling(conn)
+    with conn.transaction():
+        existing = conn.execute(
+            """
         SELECT rolcanlogin AND rolinherit AND NOT (
             rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls
         ) AND rolconnlimit = 20
@@ -82,13 +104,14 @@ def provision_login(conn: psycopg.Connection, role: str, password: str) -> None:
         )
         FROM pg_catalog.pg_roles AS login WHERE rolname = %s
         """,
-        (role,),
-    ).fetchone()
-    if existing is not None and not existing[0]:
-        raise ProvisioningError("The existing database login does not match the runtime policy.")
+            (role,),
+        ).fetchone()
+        if existing is not None and not existing[0]:
+            raise ProvisioningError(
+                "The existing database login does not match the runtime policy."
+            )
 
-    # Send a SCRAM verifier without putting the cleartext password into a SQL statement.
-    with conn.transaction():
+        # Send a SCRAM verifier without putting the cleartext password into a SQL statement.
         _set_safe_log_settings(conn)
         verifier = conn.pgconn.encrypt_password(password.encode(), role.encode(), b"scram-sha-256")
         identifier = sql.Identifier(role)

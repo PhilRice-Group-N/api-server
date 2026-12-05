@@ -29,6 +29,8 @@ _URL = f"postgresql+psycopg://operator:{_URL_PASSWORD}@{_TARGET_HOST}/postgres"
         ("log_min_duration_sample", "0"),
         ("log_transaction_sample_rate", "0.5"),
         ("log_min_error_statement", "error"),
+        ("debug_print_parse", "on"),
+        ("debug_print_rewritten", "on"),
     ],
 )
 def test_login_checks_all_effective_log_settings_after_successful_sets(parameter, unsafe_value):
@@ -38,18 +40,28 @@ def test_login_checks_all_effective_log_settings_after_successful_sets(parameter
         "log_min_duration_sample": "-1",
         "log_transaction_sample_rate": "0",
         "log_min_error_statement": "panic",
+        "debug_print_parse": "off",
+        "debug_print_rewritten": "off",
     }
     effective[parameter] = unsafe_value
     conn = MagicMock(spec=psycopg.Connection)
+    conn.info.transaction_status = psycopg.pq.TransactionStatus.IDLE
+    conn.autocommit = False
     conn.pgconn = MagicMock(spec=psycopg.pq.PGconn)
     role_lookup = MagicMock()
     role_lookup.fetchone.return_value = None
-    conn.execute.side_effect = [role_lookup, *([None] * 5), list(effective.items())]
+    conn.execute.side_effect = [
+        None,
+        [("log_transaction_sample_rate", "0")],
+        role_lookup,
+        *([None] * 7),
+        list(effective.items()),
+    ]
 
     with pytest.raises(ProvisioningError, match=f"unsafe {parameter} setting"):
         provision_db_login.provision_login(conn, "gv_api", _LOGIN_PASSWORD)
 
-    assert conn.execute.call_count == 7
+    assert conn.execute.call_count == 11
     statement, params = conn.execute.call_args.args
     assert "current_setting(parameter)" in statement
     assert params == (list(effective),)

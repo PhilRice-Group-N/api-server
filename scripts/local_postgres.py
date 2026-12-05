@@ -121,4 +121,6 @@ def local_connection(
             raise ProvisioningError(
                 f"The live database connection does not match the {target} target."
             )
+        # Close the read-only endpoint check before any provisioning transaction.
+        conn.rollback()
         yield conn

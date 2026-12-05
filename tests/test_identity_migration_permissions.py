@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import secrets
 
+import psycopg
 import pytest
+from psycopg import sql
 from sqlalchemy import Engine
 from sqlalchemy.exc import DBAPIError
 
@@ -94,8 +96,22 @@ def test_m1_upgrade_refuses_other_runtime_admin_memberships(
 
 
 @pytest.mark.parametrize("rotate", [False, True], ids=["create", "rotate"])
+@pytest.mark.parametrize(
+    ("parameter", "unsafe_value"),
+    [
+        ("log_min_duration_sample", "0"),
+        ("log_transaction_sample_rate", "1"),
+        ("debug_print_parse", "on"),
+        ("debug_print_rewritten", "on"),
+    ],
+)
 def test_non_superuser_login_provisioning_refuses_unsafe_logging(
-    isolated_postgres: Engine, non_superuser_postgres_url: str, rotate: bool
+    isolated_postgres: Engine,
+    non_superuser_postgres_url: str,
+    rotate: bool,
+    parameter: str,
+    unsafe_value: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     if rotate:
         original_password = secrets.token_urlsafe(24)
@@ -103,13 +119,38 @@ def test_non_superuser_login_provisioning_refuses_unsafe_logging(
             provision_login(conn, "gv_api", original_password)
 
     with isolated_postgres.begin() as conn:
-        conn.exec_driver_sql("ALTER ROLE migration_owner SET log_min_duration_sample = 0")
+        conn.exec_driver_sql(
+            sql.SQL("ALTER ROLE migration_owner SET {} = {}")
+            .format(sql.Identifier(parameter), sql.Literal(unsafe_value))
+            .as_string()
+        )
 
-    with (
-        pytest.raises(ProvisioningError, match="unsafe log_min_duration_sample setting"),
-        local_connection(non_superuser_postgres_url) as conn,
-    ):
-        provision_login(conn, "gv_api", secrets.token_urlsafe(24))
+    with local_connection(non_superuser_postgres_url) as conn:
+        if parameter.startswith("debug_print_"):
+            # These settings are user-settable. Inject a server-side 42501 to exercise
+            # the savepoint and effective-value check against the live server.
+            execute = conn.execute
+
+            def deny_debug_setting(query, *args, **kwargs):
+                if isinstance(query, sql.Composed) and query.as_string(conn).startswith(
+                    f'SET LOCAL "{parameter}"'
+                ):
+                    return execute("DO $$ BEGIN RAISE insufficient_privilege; END $$")
+                return execute(query, *args, **kwargs)
+
+            monkeypatch.setattr(conn, "execute", deny_debug_setting)
+
+        if parameter == "log_transaction_sample_rate":
+
+            def unexpected_transaction(*args, **kwargs):
+                pytest.fail("Provisioning started a transaction with an unsafe sample rate.")
+
+            monkeypatch.setattr(conn, "transaction", unexpected_transaction)
+
+        with pytest.raises(ProvisioningError, match=f"unsafe {parameter} setting"):
+            provision_login(conn, "gv_api", secrets.token_urlsafe(24))
+
+        assert conn.info.transaction_status == psycopg.pq.TransactionStatus.IDLE
 
     if rotate:
         url = isolated_postgres.url.set(username="gv_api", password=original_password)
@@ -118,6 +159,28 @@ def test_non_superuser_login_provisioning_refuses_unsafe_logging(
     else:
         with isolated_postgres.connect() as conn:
             assert conn.exec_driver_sql("SELECT to_regrole('gv_api') IS NULL").scalar_one()
+
+
+def test_superuser_provisions_login_with_unsafe_session_defaults(isolated_postgres: Engine) -> None:
+    url = isolated_postgres.url.render_as_string(hide_password=False)
+    with local_connection(url) as conn:
+        provision_runtime_group(conn)
+        conn.execute("ALTER ROLE postgres SET log_transaction_sample_rate = 1")
+        conn.execute("ALTER ROLE postgres SET debug_print_parse = on")
+        conn.execute("ALTER ROLE postgres SET debug_print_rewritten = on")
+
+    for _ in range(2):
+        password = secrets.token_urlsafe(24)
+        with local_connection(url) as conn:
+            provision_login(conn, "gv_api", password)
+            assert conn.execute(
+                "SELECT current_setting('log_transaction_sample_rate'), "
+                "current_setting('debug_print_parse'), current_setting('debug_print_rewritten')"
+            ).fetchone() == ("0", "on", "on")
+
+        login_url = isolated_postgres.url.set(username="gv_api", password=password)
+        with local_connection(login_url.render_as_string(hide_password=False)) as conn:
+            assert conn.execute("SELECT current_user").fetchone() == ("gv_api",)
 
 
 def test_m1_upgrade_refuses_runtime_inherited_public_create(isolated_postgres: Engine) -> None:
