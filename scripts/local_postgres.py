@@ -54,11 +54,14 @@ def local_connection(
     if hosted and (not authorization_ref or not authorization_ref.strip()):
         raise ProvisioningError("Hosted provisioning requires a non-empty --authorization-ref.")
     routing_env = _ROUTING_ENV | {"PGLOADBALANCEHOSTS"} if hosted else _ROUTING_ENV
-    if any(
+    if (hosted and "PGSERVICE" in os.environ) or any(
         value if hosted else value.strip()
         for value in (os.environ.get(name, "") for name in routing_env)
     ):
         raise ProvisioningError("Unset libpq connection override variables before provisioning.")
+    if hosted and "%00" in database_url:
+        # A URL-encoded NUL can truncate the connection string passed to libpq.
+        raise ProvisioningError("Hosted provisioning refuses NUL bytes in the database URL.")
     url = parse_database_url(database_url)
     port = url.port or 5432
     if hosted:

@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from types import ModuleType
 from unittest.mock import MagicMock
-from urllib.parse import urlencode
+from urllib.parse import quote_plus, urlencode
 
 import psycopg
 import pytest
@@ -117,12 +117,20 @@ def test_hosted_tls_and_query_restrictions(
     assert "/no-such-file/synthetic-root" not in output.err
 
 
-@pytest.mark.parametrize("variable", ["PGHOSTADDR", "PGSERVICE", "PGLOADBALANCEHOSTS"])
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("PGHOSTADDR", "synthetic-override"),
+        ("PGSERVICE", "synthetic-override"),
+        ("PGLOADBALANCEHOSTS", "synthetic-override"),
+        pytest.param("PGSERVICE", "", id="empty-service"),
+    ],
+)
 def test_hosted_refuses_routing_environment(
-    provisioning_cli, root_cert, capsys, monkeypatch, variable
+    provisioning_cli, root_cert, capsys, monkeypatch, variable, value
 ):
     run, connect, _, _ = provisioning_cli
-    monkeypatch.setenv(variable, "synthetic-override")
+    monkeypatch.setenv(variable, value)
     query = urlencode({"sslmode": "verify-full", "sslrootcert": str(root_cert)})
     with pytest.raises(SystemExit, match="1"):
         run(f"{_URL}?{query}", "--hosted", "--authorization-ref", "OPS-8")
@@ -131,6 +139,31 @@ def test_hosted_refuses_routing_environment(
     output = capsys.readouterr()
     assert "Unset libpq connection override variables" in output.err
     assert "synthetic-override" not in output.err
+
+
+@pytest.mark.parametrize(
+    "component",
+    ["operator", _URL_PASSWORD, _TARGET_HOST, "postgres?", "sslrootcert"],
+    ids=["user", "password", "host", "database", "option"],
+)
+def test_hosted_refuses_encoded_nul_before_connecting(
+    provisioning_cli, root_cert, capsys, component
+):
+    run, connect, provision, _ = provisioning_cli
+    query = urlencode({"sslmode": "verify-full", "sslrootcert": str(root_cert)})
+    value = quote_plus(str(root_cert)) if component == "sslrootcert" else component
+    url = f"{_URL}?{query}".replace(value, f"{value[0]}%00{value[1:]}", 1)
+    with pytest.raises(SystemExit, match="1") as exc:
+        run(url, "--hosted", "--authorization-ref", "OPS-8")
+
+    connect.assert_not_called()
+    provision.assert_not_called()
+    assert exc.value.__context__ is None
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "refuses NUL bytes" in output.err
+    for secret in (_URL_PASSWORD, _LOGIN_PASSWORD, _TARGET_HOST, url):
+        assert secret not in output.err
 
 
 def test_hosted_validates_target_and_confirms_success(provisioning_cli, root_cert, capsys):
