@@ -289,6 +289,49 @@ def test_unknown_kid_returns_401_after_successful_refresh():
         verifier.verify(f"Bearer {mint(key, kid='unknown')}")
 
 
+def test_unknown_kid_successful_refresh_does_not_refetch_when_interval_elapsed():
+    clock = [0.0]
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    fetches = [0]
+
+    def fetch():
+        fetches[0] += 1
+        clock[0] += 1
+        return {"keys": [rsa_jwk(key)]}
+
+    verifier = make_verifier(fetch=fetch, clock=lambda: clock[0], refresh_interval=1)
+    with pytest.raises(TokenFailure) as error:
+        verifier.verify(f"Bearer {mint(key, kid='unknown')}")
+    assert error.value.reason == "invalid"
+    assert fetches[0] == 1
+
+
+def test_waiter_allows_owner_to_publish_after_fetch_deadline(monkeypatch):
+    import app.security.auth as auth_module
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    validation_started = threading.Event()
+    release_validation = threading.Event()
+    original_jwk_key = auth_module._jwk_key
+
+    def delayed_jwk_key(jwk, algorithm):
+        validation_started.set()
+        assert release_validation.wait(timeout=2)
+        return original_jwk_key(jwk, algorithm)
+
+    monkeypatch.setattr(auth_module, "_jwk_key", delayed_jwk_key)
+    verifier = make_verifier(fetch=lambda: {"keys": [rsa_jwk(key)]}, fetch_timeout=0.1)
+    token = f"Bearer {mint(key)}"
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        owner = executor.submit(verifier.verify, token)
+        assert validation_started.wait(timeout=1)
+        waiter = executor.submit(verifier.verify, token)
+        time.sleep(0.15)
+        release_validation.set()
+        assert owner.result(timeout=1).subject == SUBJECT
+        assert waiter.result(timeout=1).subject == SUBJECT
+
+
 def test_unknown_kid_during_outage_returns_503():
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     verifier = make_verifier(fetch=lambda: (_ for _ in ()).throw(OSError("offline")))

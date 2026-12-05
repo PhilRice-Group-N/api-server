@@ -231,7 +231,9 @@ class JwksCache:
                     should_fetch = True
 
             if not should_fetch:
-                remaining = max(0.0, deadline - time.monotonic())
+                # Fetch I/O is bounded by deadline; waiters also need time for the
+                # owner to validate and publish the bounded JWKS document.
+                remaining = max(0.0, deadline - time.monotonic()) + 1.0
                 if not inflight.wait(timeout=remaining):
                     raise JwksUnavailable
                 # The fetch owner publishes cache/failure state before setting this event.
@@ -278,6 +280,7 @@ class JwksCache:
                 with self.lock:
                     self.keys = candidate
                     self.last_success = self.clock()
+                    self.last_attempt = self.last_success
                     self.last_failed = False
                     self._inflight_event = None
                     self._inflight_deadline = None
