@@ -1,0 +1,14 @@
+{
+  "algorithm": "SHA-256",
+  "canonicalization": "UTF-8 JSON, object keys sorted lexicographically, no insignificant whitespace; assets sorted by role then sha256",
+  "input_fields": ["event_type", "payload", "assets", "image_pair_id", "run_id"],
+  "maturity": "provisional-draft",
+  "vectors": [
+    {
+      "name": "empty-capture-envelope",
+      "value": {"event_type": "capture_pair_upload", "payload": {}, "assets": [], "image_pair_id": null, "run_id": null},
+      "canonical_json": "{\"assets\":[],\"event_type\":\"capture_pair_upload\",\"image_pair_id\":null,\"payload\":{},\"run_id\":null}",
+      "sha256": "b776a48237766820d543bb0b493ef275691b5a81270f62fe58ffb3c5906f1e4f"
+    }
+  ]
+}

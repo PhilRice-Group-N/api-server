@@ -1,0 +1,30 @@
+{
+  "contract_version": "wg3-consumer-draft/0.1.0",
+  "maturity": "provisional-draft",
+  "gate0": "pending",
+  "canonical_routes": [
+    {"method": "POST", "path": "/v1/sessions", "gate": 1},
+    {"method": "POST", "path": "/v1/sessions/{session_id}/pairs", "gate": 1},
+    {"method": "POST", "path": "/v1/runs", "gate": 1},
+    {"method": "GET", "path": "/v1/runs/{run_id}", "gate": 1},
+    {"method": "GET", "path": "/v1/runs/{run_id}/kernels", "gate": 1},
+    {"method": "GET", "path": "/v1/runs/{run_id}/sweep", "gate": 1},
+    {"method": "GET", "path": "/v1/evaluator/tasks/{pair_id}/blinded", "gate": "3A"},
+    {"method": "POST", "path": "/v1/evaluator/submissions", "gate": "3A"},
+    {"method": "POST", "path": "/v1/edge/sync", "gate": 1},
+    {"method": "GET", "path": "/v1/benchmarks", "gate": "3A"},
+    {"method": "GET", "path": "/v1/runs/{run_id}/export", "gate": 1}
+  ],
+  "identity_routes": {
+    "maturity": "provisional-draft-disputed",
+    "source_contract": "m1-identity/0.3.0-proposed",
+    "routes": [
+      {"method": "GET", "path": "/v1/auth/me"},
+      {"method": "GET", "path": "/v1/users"},
+      {"method": "GET", "path": "/v1/users/{user_id}"},
+      {"method": "POST", "path": "/v1/users"},
+      {"method": "PATCH", "path": "/v1/users/{user_id}"}
+    ]
+  },
+  "note": "Catalog entries are not executable routes and do not approve OD-B01 or pass Gate 0."
+}

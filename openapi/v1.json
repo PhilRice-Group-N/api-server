@@ -1,0 +1,98 @@
+{
+  "components": {
+    "schemas": {
+      "HealthResponse": {
+        "description": "Response payload for GET /v1/health (contains no secrets or local paths).",
+        "properties": {
+          "alembic_current_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alembic Current Revision"
+          },
+          "alembic_head_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alembic Head Revision"
+          },
+          "alembic_up_to_date": {
+            "title": "Alembic Up To Date",
+            "type": "boolean"
+          },
+          "app_version": {
+            "title": "App Version",
+            "type": "string"
+          },
+          "database_reachable": {
+            "title": "Database Reachable",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "app_version",
+          "database_reachable",
+          "alembic_current_revision",
+          "alembic_head_revision",
+          "alembic_up_to_date"
+        ],
+        "title": "HealthResponse",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "GrainVision API Server",
+    "version": "0.1.0",
+    "x-contract-version": "v1-foundation/0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/health": {
+      "get": {
+        "description": "Return service version, database reachability, and Alembic migration status.",
+        "operationId": "read_health_v1_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Service and database health check",
+        "tags": [
+          "health"
+        ],
+        "x-contract-maturity": "approved-foundation"
+      }
+    }
+  },
+  "x-contract-scope": {
+    "maturity": "partial-foundation",
+    "notice": "Contains only routes implemented in this repository. The WG-3 canonical route catalog and identity proposals are provisional; this is not the Gate 0 freeze."
+  }
+}
