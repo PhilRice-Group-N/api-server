@@ -1,12 +1,14 @@
-"""Connection guard for local PostgreSQL provisioning commands."""
+"""Connection guard for PostgreSQL provisioning commands."""
 
 from __future__ import annotations
 
 import ipaddress
+import logging
 import os
 import socket
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import Iterator, Mapping
+from contextlib import ExitStack, contextmanager
+from pathlib import Path
 
 import psycopg
 
@@ -30,13 +32,46 @@ class ProvisioningError(RuntimeError):
     """Safe provisioning diagnostic that contains no user input or secrets."""
 
 
+def _hosted_tls_options(query: Mapping[str, str | tuple[str, ...]]) -> dict[str, str]:
+    if query.keys() - {"sslmode", "sslrootcert"}:
+        raise ProvisioningError("Hosted provisioning only accepts sslmode and sslrootcert options.")
+    if query.get("sslmode") != "verify-full":
+        raise ProvisioningError("Hosted provisioning requires sslmode=verify-full.")
+    root_cert = query.get("sslrootcert")
+    if isinstance(root_cert, str) and root_cert:
+        path = Path(root_cert).absolute()
+        if path.is_file() and os.access(path, os.R_OK):
+            # libpq can prefer GSS encryption even with sslmode=verify-full.
+            return {"sslmode": "verify-full", "sslrootcert": str(path), "gssencmode": "disable"}
+    raise ProvisioningError("Hosted provisioning requires a readable sslrootcert file in the URL.")
+
+
 @contextmanager
-def local_connection(database_url: str) -> Iterator[psycopg.Connection]:
+def local_connection(
+    database_url: str, *, hosted: bool = False, authorization_ref: str | None = None
+) -> Iterator[psycopg.Connection]:
     """Validate the URL and live endpoint before any operator statement."""
-    if any(os.environ.get(name, "").strip() for name in _ROUTING_ENV):
+    if hosted and (not authorization_ref or not authorization_ref.strip()):
+        raise ProvisioningError("Hosted provisioning requires a non-empty --authorization-ref.")
+    routing_env = _ROUTING_ENV | {"PGLOADBALANCEHOSTS"} if hosted else _ROUTING_ENV
+    if any(
+        value if hosted else value.strip()
+        for value in (os.environ.get(name, "") for name in routing_env)
+    ):
         raise ProvisioningError("Unset libpq connection override variables before provisioning.")
     url = parse_database_url(database_url)
-    if (
+    port = url.port or 5432
+    if hosted:
+        if (
+            url.drivername != "postgresql+psycopg"
+            or not url.host
+            or "," in url.host
+            or not url.database
+            or not url.username
+        ):
+            raise ProvisioningError("Supply an explicit PostgreSQL URL with a single host.")
+        options = _hosted_tls_options(url.query)
+    elif (
         url.drivername != "postgresql+psycopg"
         or url.query
         or url.host not in _LOOPBACK_HOSTS
@@ -44,31 +79,43 @@ def local_connection(database_url: str) -> Iterator[psycopg.Connection]:
         or not url.username
     ):
         raise ProvisioningError("Supply an explicit loopback PostgreSQL URL without query options.")
-
-    port = url.port or 5432
-    addresses = {
-        ipaddress.ip_address(info[4][0])
-        for info in socket.getaddrinfo(url.host, port, type=socket.SOCK_STREAM)
-    }
-    if not addresses or not all(address.is_loopback for address in addresses):
-        raise ProvisioningError("The database host must resolve exclusively to loopback addresses.")
-
-    # Pin a verified address to prevent another resolution when libpq connects.
-    address = min(addresses, key=lambda address: (address.version, int(address)))
-    with psycopg.connect(
-        host=url.host,
-        hostaddr=str(address),
-        port=port,
-        dbname=url.database,
-        user=url.username,
-        password=url.password or "",
-        connect_timeout=3,
-    ) as conn:
+    else:
+        addresses = {
+            ipaddress.ip_address(info[4][0])
+            for info in socket.getaddrinfo(url.host, port, type=socket.SOCK_STREAM)
+        }
+        if not addresses or not all(address.is_loopback for address in addresses):
+            raise ProvisioningError(
+                "The database host must resolve exclusively to loopback addresses."
+            )
+        # Pin a verified address to prevent another resolution when libpq connects.
+        address = min(addresses, key=lambda address: (address.version, int(address)))
+        options = {"hostaddr": str(address)}
+    with ExitStack() as stack:
+        if hosted:
+            # The driver can log the endpoint and server-supplied diagnostic text.
+            logger = logging.getLogger("psycopg")
+            stack.callback(setattr, logger, "disabled", logger.disabled)
+            logger.disabled = True
+        conn = stack.enter_context(
+            psycopg.connect(
+                host=url.host,
+                port=port,
+                dbname=url.database,
+                user=url.username,
+                password=url.password or "",
+                connect_timeout=3,
+                **options,
+            )
+        )
         if (
-            not ipaddress.ip_address(conn.info.hostaddr).is_loopback
+            (not hosted and not ipaddress.ip_address(conn.info.hostaddr).is_loopback)
             or conn.info.port != port
             or conn.info.dbname != url.database
             or conn.execute("SELECT current_database()").fetchone() != (url.database,)
         ):
-            raise ProvisioningError("The live database connection does not match the local target.")
+            target = "hosted" if hosted else "local"
+            raise ProvisioningError(
+                f"The live database connection does not match the {target} target."
+            )
         yield conn
