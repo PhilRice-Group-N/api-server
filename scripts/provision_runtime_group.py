@@ -1,4 +1,4 @@
-"""Pre-provision the operator-owned gv_runtime group on a local PostgreSQL cluster."""
+"""Pre-provision the operator-owned gv_runtime group on a PostgreSQL cluster."""
 
 from __future__ import annotations
 
@@ -31,14 +31,30 @@ def provision_runtime_group(conn: psycopg.Connection) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database-url-env", default="GV_DATABASE_MIGRATION_URL")
+    parser.add_argument("--hosted", action="store_true", help="Use an authorized hosted target.")
+    parser.add_argument(
+        "--authorization-ref", help="Non-secret reference to written authorization."
+    )
     args = parser.parse_args()
     try:
-        with local_connection(os.environ.get(args.database_url_env, "")) as conn:
+        with local_connection(
+            os.environ.get(args.database_url_env, ""),
+            hosted=args.hosted,
+            authorization_ref=args.authorization_ref,
+        ) as conn:
             provision_runtime_group(conn)
     except ProvisioningError as exc:
-        parser.exit(1, f"{exc}\n")
+        failure = str(exc)
     except (ValueError, OSError, psycopg.Error):
-        parser.exit(1, "Local runtime group provisioning failed.\n")
+        mode = "Hosted" if args.hosted else "Local"
+        failure = f"{mode} runtime group provisioning failed."
+    else:
+        if args.hosted:
+            print(
+                f"Hosted runtime group provisioned (authorization ref {args.authorization_ref!a})."
+            )
+        return
+    parser.exit(1, f"{failure}\n")
 
 
 if __name__ == "__main__":
