@@ -3147,6 +3147,11 @@
             "description": "Standard safe API error envelope."
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Users",
         "tags": [
           "users"
@@ -3260,6 +3265,11 @@
             "description": "Standard safe API error envelope."
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Link User",
         "tags": [
           "users"
@@ -3370,6 +3380,11 @@
             "description": "Standard safe API error envelope."
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get User",
         "tags": [
           "users"
@@ -3502,6 +3517,11 @@
             "description": "Standard safe API error envelope."
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Patch User",
         "tags": [
           "users"

@@ -60,9 +60,11 @@ def test_openapi_document_is_structurally_valid_and_has_complete_route_tiers() -
         ("/v1/users/{user_id}", "get"),
         ("/v1/users/{user_id}", "patch"),
     ]:
-        assert document["paths"][path][method].get("security") == raw["paths"][path][method].get(
-            "security"
-        )
+        expected_security = raw["paths"][path][method].get("security")
+        if expected_security is not None:
+            assert document["paths"][path][method]["security"] == expected_security
+        else:
+            assert document["paths"][path][method]["security"] == [{"HTTPBearer": []}]
     schemas = document["components"]["schemas"]
     assert "HTTPBearer" in document["components"]["securitySchemes"]
     assert {"DeviceID", "DeviceToken"} <= document["components"]["securitySchemes"].keys()
