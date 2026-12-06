@@ -1,0 +1,11 @@
+{
+  "contract_status": "provisional-draft",
+  "error_envelopes": [
+    {"status": 401, "body": {"error": "not_authenticated", "message": "Authentication required.", "request_id": "req_00000000000000000000000000000001", "details": {}}},
+    {"status": 403, "body": {"error": "forbidden", "message": "This action is not permitted.", "request_id": "req_00000000000000000000000000000002", "details": {}}},
+    {"status": 409, "body": {"error": "conflict", "message": "The request conflicts with current state.", "request_id": "req_00000000000000000000000000000003", "details": {}}},
+    {"status": 422, "body": {"error": "validation_error", "message": "Request validation failed.", "request_id": "req_00000000000000000000000000000004", "details": {"errors": []}}},
+    {"status": 501, "body": {"error": "not_available_until_gate", "message": "This operation is not available until its gate opens.", "request_id": "req_00000000000000000000000000000005", "details": {}}},
+    {"status": 503, "body": {"error": "service_unavailable", "message": "The service is temporarily unavailable.", "request_id": "req_00000000000000000000000000000006", "details": {}}}
+  ]
+}

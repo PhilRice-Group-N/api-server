@@ -9,6 +9,12 @@
       "value": {"event_type": "capture_pair_upload", "payload": {}, "assets": [], "image_pair_id": null, "run_id": null},
       "canonical_json": "{\"assets\":[],\"event_type\":\"capture_pair_upload\",\"image_pair_id\":null,\"payload\":{},\"run_id\":null}",
       "sha256": "b776a48237766820d543bb0b493ef275691b5a81270f62fe58ffb3c5906f1e4f"
+    },
+    {
+      "name": "asset-order-independent",
+      "value": {"event_type": "capture_pair_upload", "payload": {}, "assets": [{"role": "rgb", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {"role": "nir", "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}], "image_pair_id": null, "run_id": null},
+      "canonical_json": "{\"assets\":[{\"role\":\"nir\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"role\":\"rgb\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"event_type\":\"capture_pair_upload\",\"image_pair_id\":null,\"payload\":{},\"run_id\":null}",
+      "sha256": "b28bb65554e3587d6d674293de048321082f7be5f0909fd2304be58550f05205"
     }
   ]
 }
