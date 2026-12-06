@@ -49,10 +49,10 @@ def append_event(
 def _validate_detail(action: AuditAction, detail: dict[str, object] | None) -> None:
     allowed_keys = {
         "user.created": frozenset(),
-        "user.updated": frozenset(),
-        "user.role_changed": frozenset(),
-        "user.deactivated": frozenset(),
-        "user.reactivated": frozenset(),
+        "user.updated": frozenset({"version"}),
+        "user.role_changed": frozenset({"version"}),
+        "user.deactivated": frozenset({"version"}),
+        "user.reactivated": frozenset({"version"}),
         "user.link_failed": frozenset({"reason"}),
         "system.bootstrap_admin": frozenset({"authorization_ref"}),
         "system.admin_recovered": frozenset({"authorization_ref", "method"}),
@@ -66,6 +66,12 @@ def _validate_detail(action: AuditAction, detail: dict[str, object] | None) -> N
         return
     if not isinstance(detail, dict) or not set(detail).issubset(fields):
         raise ValueError("Audit detail contains a non-allowlisted field.")
+    if "version" in detail and (
+        isinstance(detail["version"], bool)
+        or not isinstance(detail["version"], int)
+        or detail["version"] < 1
+    ):
+        raise ValueError("Audit version must be a positive integer.")
     if "authorization_ref" in detail and not re.fullmatch(
         r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}", str(detail["authorization_ref"])
     ):
