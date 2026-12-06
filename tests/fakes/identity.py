@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
@@ -192,6 +192,14 @@ class FakeUserRepository:
 
     def bootstrap_exists(self) -> bool:
         return any(user.bootstrap_slot == 1 for user in self._scope._read_users().values())
+
+    def linked_auth_uids(self, uids: Collection[UUID]) -> set[UUID]:
+        wanted = set(uids)
+        return {
+            user.auth_user_id
+            for user in self._scope._read_users().values()
+            if user.auth_user_id in wanted
+        }
 
     def insert(self, record: UserRecord) -> None:
         self._scope._require_user_write()

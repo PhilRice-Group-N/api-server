@@ -1,0 +1,31 @@
+{
+  "fixture_id": "auth-me-403-not-provisioned",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "common",
+  "covers": [
+    "unprovisioned identity"
+  ],
+  "description": "Denies a cryptographically valid provider token whose subject has no GrainVision users row.",
+  "request": {
+    "method": "GET",
+    "path": "/v1/auth/me",
+    "headers": {
+      "Authorization": "Bearer <synthetic-access-token:unprovisioned>"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_265c20737b06a4fdc51d656a7c376be1"
+    },
+    "body": {
+      "error": "account_not_provisioned",
+      "message": "Your login works, but no GrainVision account is set up.",
+      "request_id": "req_265c20737b06a4fdc51d656a7c376be1",
+      "details": {}
+    }
+  }
+}

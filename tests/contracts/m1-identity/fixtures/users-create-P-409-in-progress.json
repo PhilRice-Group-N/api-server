@@ -1,0 +1,39 @@
+{
+  "fixture_id": "users-create-P-409-in-progress",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "P",
+  "covers": [
+    "concurrent same email"
+  ],
+  "description": "Returns 409 provisioning_in_progress with the existing open operation_id when a concurrent request targets the same normalized email.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/users",
+    "headers": {
+      "Authorization": "Bearer <synthetic-access-token:admin-b>",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "idempotency_key": "7a9c1e3f-5b7d-4e9a-8b1c-3d5f7a9c1e2d",
+      "email": "new.operator@example.invalid",
+      "display_name": "New Operator N",
+      "role": "operator"
+    }
+  },
+  "response": {
+    "status": 409,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_359d6ba28fdca848c9bbc6234876003c"
+    },
+    "body": {
+      "error": "provisioning_in_progress",
+      "message": "An account provisioning operation is already in progress for this email.",
+      "request_id": "req_359d6ba28fdca848c9bbc6234876003c",
+      "details": {
+        "operation_id": "6e8a0c2d-4f6b-4a8c-9e0a-1c3e5a7b9d4f"
+      }
+    }
+  }
+}

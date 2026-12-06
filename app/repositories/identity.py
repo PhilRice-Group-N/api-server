@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import asdict
 from datetime import datetime
 from uuid import UUID
@@ -88,6 +88,12 @@ class SqlUserRepository:
     def bootstrap_exists(self) -> bool:
         query = select(select(_USERS.c.id).where(_USERS.c.bootstrap_slot == 1).exists())
         return self._read_connection().execute(query).scalar_one()
+
+    def linked_auth_uids(self, uids: Collection[UUID]) -> set[UUID]:
+        if not uids:
+            return set()
+        query = select(_USERS.c.auth_user_id).where(_USERS.c.auth_user_id.in_(list(uids)))
+        return set(self._read_connection().execute(query).scalars())
 
     def insert(self, record: UserRecord) -> None:
         try:

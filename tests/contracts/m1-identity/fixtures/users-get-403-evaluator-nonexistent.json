@@ -1,0 +1,31 @@
+{
+  "fixture_id": "users-get-403-evaluator-nonexistent",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "common",
+  "covers": [
+    "generic denial (zero disclosure)"
+  ],
+  "description": "Denies Evaluator E on GET /v1/users/{id} for a nonexistent UUID with a status and body identical to an existing user except for request_id.",
+  "request": {
+    "method": "GET",
+    "path": "/v1/users/0f1e2d3c-4b5a-4968-8796-a5b4c3d2e1f0",
+    "headers": {
+      "Authorization": "Bearer <synthetic-access-token:evaluator-e>"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_d6089ece8c0cfc40d770b1dd8d2a5f9f"
+    },
+    "body": {
+      "error": "forbidden",
+      "message": "You do not have permission to perform this action.",
+      "request_id": "req_d6089ece8c0cfc40d770b1dd8d2a5f9f",
+      "details": {}
+    }
+  }
+}

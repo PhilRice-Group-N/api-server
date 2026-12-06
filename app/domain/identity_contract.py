@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -169,6 +170,32 @@ class ProviderLookup:
     identity: ProviderIdentity | None
 
 
+@dataclass(frozen=True, slots=True)
+class ProviderIdentitySummary:
+    """Listing fields from 022 §11.10 needed for the pending-account membership test."""
+
+    auth_user_id: UUID
+    email: str
+    provider: str
+    created_at: datetime
+    email_confirmed: bool
+    banned: bool
+    anonymous: bool
+    deleted: bool
+
+    def __post_init__(self) -> None:
+        _require_utc(self.created_at)
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderUserPage:
+    """One read-only provider listing page, or a typed unavailable outcome (022 §11.10)."""
+
+    outcome: Literal["listed", "unavailable"]
+    identities: tuple[ProviderIdentitySummary, ...] = ()
+    has_more: bool = False
+
+
 class IdentityContractError(Exception):
     """Base class for the typed failures in 024's Neutral records and failures."""
 
@@ -219,6 +246,10 @@ class UserRepository(Protocol):
     def active_admin_versions(self) -> Mapping[UUID, int]: ...
 
     def bootstrap_exists(self) -> bool: ...
+
+    def linked_auth_uids(self, uids: Collection[UUID]) -> set[UUID]:
+        """Return the subset of provider IDs that have a users row, active or inactive."""
+        ...
 
     def insert(self, record: UserRecord) -> None: ...
 
@@ -299,6 +330,10 @@ class AuthAdminPort(Protocol):
         ...
 
     def get_user(self, auth_user_id: UUID) -> ProviderLookup: ...
+
+    def list_users(self, page: int, per_page: int) -> ProviderUserPage:
+        """Read-only provider listing (022 §11.10); 1-based page, same key and timeout."""
+        ...
 
 
 class JwksPort(Protocol):

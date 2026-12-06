@@ -1,0 +1,31 @@
+{
+  "fixture_id": "users-get-403-invalid-query",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "common",
+  "covers": [
+    "The wrong role is denied before path or query validation."
+  ],
+  "description": "The wrong role is denied before path or query validation.",
+  "request": {
+    "method": "GET",
+    "path": "/v1/users?limit=synthetic-invalid-limit",
+    "headers": {
+      "Authorization": "Bearer <synthetic-access-token:evaluator-e>"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_23a9673dc740407b6eb2748ee4845b41"
+    },
+    "body": {
+      "error": "forbidden",
+      "message": "You do not have permission to perform this action.",
+      "request_id": "req_23a9673dc740407b6eb2748ee4845b41",
+      "details": {}
+    }
+  }
+}

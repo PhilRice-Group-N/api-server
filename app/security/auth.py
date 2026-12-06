@@ -125,6 +125,16 @@ def _b64(value: str) -> bytes:
     return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
 
 
+def _b64_token_segment(value: str, *, allow_empty: bool = False) -> bytes:
+    if not value:
+        if allow_empty:
+            return b""
+        raise ValueError("Empty JWT segment")
+    if "=" in value or len(value) % 4 == 1:
+        raise ValueError("Invalid base64url segment")
+    return base64.b64decode(value + "=" * (-len(value) % 4), altchars=b"-_", validate=True)
+
+
 def _jwk_key(item: Mapping[str, object], algorithm: str):
     if item.get("use", "sig") != "sig":
         raise ValueError("Not a signing key")
@@ -342,9 +352,19 @@ class HumanTokenVerifier:
         parts = authorization.split()
         if len(parts) != 2 or parts[0].lower() != "bearer":
             raise TokenFailure("malformed")
+        segments = parts[1].split(".")
+        if len(segments) != 3:
+            raise TokenFailure("malformed")
+        h, p, s = segments
         try:
-            h, p, s = parts[1].split(".")
-            header, claims = json.loads(_b64(h)), json.loads(_b64(p))
+            header = json.loads(_b64_token_segment(h))
+            claims = json.loads(_b64_token_segment(p))
+            signature = _b64_token_segment(s, allow_empty=True)
+        except Exception:
+            raise TokenFailure("malformed") from None
+        if not isinstance(header, dict) or not isinstance(claims, dict):
+            raise TokenFailure("malformed")
+        try:
             algorithm, kid = header.get("alg"), header.get("kid")
             if (
                 algorithm not in self.algorithms
@@ -357,7 +377,7 @@ class HumanTokenVerifier:
                 key, stale = self._static_key, False
             else:
                 key, stale = self._cache.get(kid, algorithm)
-            _verify_signature(key, algorithm, f"{h}.{p}".encode(), _b64(s))
+            _verify_signature(key, algorithm, f"{h}.{p}".encode(), signature)
             required = ("iss", "aud", "exp", "iat", "sub", "role", "session_id", "is_anonymous")
             if any(name not in claims for name in required):
                 raise TokenFailure("invalid")
