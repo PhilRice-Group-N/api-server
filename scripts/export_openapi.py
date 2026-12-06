@@ -213,6 +213,7 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
     }
     for (path, method), roles in identity_roles.items():
         operation = paths[path][method]
+        operation["security"] = [{"HTTPBearer": []}]
         operation["x-required-roles"] = roles
         operation["x-contract-status"] = "approved-m1-identity"
         identity_errors = {
