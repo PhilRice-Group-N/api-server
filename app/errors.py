@@ -76,6 +76,11 @@ class DatabaseUnavailableError(GrainVisionError):
     error_code = "database_unavailable"
 
 
+class ServiceUnavailableError(GrainVisionError):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    error_code = "service_unavailable"
+
+
 def _get_request_id(request: Request) -> str:
     return getattr(request.state, "request_id", "unknown")
 

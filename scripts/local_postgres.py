@@ -25,6 +25,7 @@ _ROUTING_ENV = {
     "PGSYSCONFDIR",
     "PGOPTIONS",
     "PGTARGETSESSIONATTRS",
+    "PGLOADBALANCEHOSTS",
 }
 
 
@@ -46,6 +47,26 @@ def _hosted_tls_options(query: Mapping[str, str | tuple[str, ...]]) -> dict[str,
     raise ProvisioningError("Hosted provisioning requires a readable sslrootcert file in the URL.")
 
 
+def validate_local_target(database_url: str):
+    """Reject libpq overrides and prove a PostgreSQL URL resolves only to loopback."""
+    if any(os.environ.get(name, "").strip() for name in _ROUTING_ENV):
+        raise ProvisioningError("Unset libpq connection override variables before provisioning.")
+    url = parse_database_url(database_url)
+    port = url.port or 5432
+    if url.drivername != "postgresql+psycopg" or url.query or url.host not in _LOOPBACK_HOSTS:
+        raise ProvisioningError("Supply an explicit loopback PostgreSQL URL without query options.")
+    if not url.database or not url.username:
+        raise ProvisioningError("Supply an explicit loopback PostgreSQL URL without query options.")
+    addresses = {
+        ipaddress.ip_address(info[4][0])
+        for info in socket.getaddrinfo(url.host, port, type=socket.SOCK_STREAM)
+    }
+    if not addresses or not all(address.is_loopback for address in addresses):
+        raise ProvisioningError("The database host must resolve exclusively to loopback addresses.")
+    address = min(addresses, key=lambda item: (item.version, int(item)))
+    return url, port, address
+
+
 @contextmanager
 def local_connection(
     database_url: str, *, hosted: bool = False, authorization_ref: str | None = None
@@ -62,9 +83,9 @@ def local_connection(
     if hosted and "%00" in database_url:
         # A URL-encoded NUL can truncate the connection string passed to libpq.
         raise ProvisioningError("Hosted provisioning refuses NUL bytes in the database URL.")
-    url = parse_database_url(database_url)
-    port = url.port or 5432
     if hosted:
+        url = parse_database_url(database_url)
+        port = url.port or 5432
         if (
             url.drivername != "postgresql+psycopg"
             or not url.host
@@ -74,25 +95,9 @@ def local_connection(
         ):
             raise ProvisioningError("Supply an explicit PostgreSQL URL with a single host.")
         options = _hosted_tls_options(url.query)
-    elif (
-        url.drivername != "postgresql+psycopg"
-        or url.query
-        or url.host not in _LOOPBACK_HOSTS
-        or not url.database
-        or not url.username
-    ):
-        raise ProvisioningError("Supply an explicit loopback PostgreSQL URL without query options.")
     else:
-        addresses = {
-            ipaddress.ip_address(info[4][0])
-            for info in socket.getaddrinfo(url.host, port, type=socket.SOCK_STREAM)
-        }
-        if not addresses or not all(address.is_loopback for address in addresses):
-            raise ProvisioningError(
-                "The database host must resolve exclusively to loopback addresses."
-            )
+        url, port, address = validate_local_target(database_url)
         # Pin a verified address to prevent another resolution when libpq connects.
-        address = min(addresses, key=lambda address: (address.version, int(address)))
         options = {"hostaddr": str(address)}
     with ExitStack() as stack:
         if hosted:
