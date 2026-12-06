@@ -329,6 +329,101 @@ def test_ac3_jwt_non_uuid_sub_unlisted_alg_and_ttl_key_revocation() -> None:
     assert verifier.verify(f"Bearer {mint(active_key, kid='active-kid')}").subject == SUBJECT
 
 
+def test_malformed_json_user_link_has_safe_validation_error() -> None:
+    app = create_app(Settings(_env_file=None, env="test", database_url="sqlite:///:memory:"))
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.post(
+            "/v1/users",
+            content=b'{"display_name":',
+            headers={"Content-Type": "application/json"},
+        )
+
+    assert response.status_code == 422
+    body = response.json()
+    assert set(body) == {"error", "message", "request_id", "details"}
+    assert body["error"] == "validation_error"
+    assert body["message"] == "Request validation failed."
+    assert body["request_id"] == response.headers["X-Request-ID"]
+    assert body["details"] == {
+        "errors": [{"type": "json_invalid", "loc": ["body"], "msg": "Malformed JSON."}]
+    }
+
+
+def test_link_rejects_name_expanded_by_nfc_and_accepts_decomposed_name(
+    migrated_db_url: str,
+) -> None:
+    key = ec.generate_private_key(ec.SECP256R1())
+    pub_pem = (
+        key.public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo).decode()
+    )
+    admin_sub, invalid_sub, valid_sub = uuid4(), uuid4(), uuid4()
+
+    with _runtime_db_url(migrated_db_url) as (runtime_url, _):
+        app = create_app(
+            Settings(
+                _env_file=None,
+                env="test",
+                database_url=runtime_url,
+                auth_issuer=ISSUER,
+                auth_public_key=pub_pem,
+            )
+        )
+        for sub, email in (
+            (admin_sub, "admin@example.test"),
+            (invalid_sub, "invalid@example.test"),
+            (valid_sub, "valid@example.test"),
+        ):
+            app.state.auth_admin.add(ProviderIdentity(sub, email, True, False, False))
+        bootstrap_admin(
+            app.state.identity_uow_factory,
+            app.state.auth_admin,
+            auth_user_id=admin_sub,
+            expected_email="admin@example.test",
+            display_name="Admin",
+            authorization_ref="OPS-M1-06",
+        )
+        token = mint(key, alg="ES256", claims={"sub": str(admin_sub)})
+        headers = {"Authorization": f"Bearer {token}"}
+
+        with TestClient(app, raise_server_exceptions=False) as client:
+            invalid = client.post(
+                "/v1/users",
+                headers=headers,
+                json={
+                    "auth_user_id": str(invalid_sub),
+                    "expected_email": "invalid@example.test",
+                    "display_name": "̈́" * 61,
+                    "role": "operator",
+                },
+            )
+            assert invalid.status_code == 422
+            assert invalid.json()["error"] == "validation_error"
+            assert invalid.json()["details"] == {
+                "errors": [
+                    {
+                        "type": "value_error",
+                        "loc": ["body", "display_name"],
+                        "msg": "Display name must be 1 to 120 characters after normalization.",
+                    }
+                ]
+            }
+            with app.state.identity_uow_factory.read() as scope:
+                assert scope.users.by_auth_uid(invalid_sub) is None
+
+            valid = client.post(
+                "/v1/users",
+                headers=headers,
+                json={
+                    "auth_user_id": str(valid_sub),
+                    "expected_email": "valid@example.test",
+                    "display_name": "Jose\u0301",
+                    "role": "operator",
+                },
+            )
+            assert valid.status_code == 201
+            assert valid.json()["user"]["display_name"] == "Jos\u00e9"
+
+
 def test_ac4_ac5_ac7_ac8_cross_slice_lifecycle_and_roles_end_to_end(
     migrated_db_url: str,
     monkeypatch: pytest.MonkeyPatch,

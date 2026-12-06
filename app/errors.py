@@ -108,6 +108,9 @@ def _safe_validation_errors(exc: RequestValidationError) -> list[dict[str, Any]]
     for err in exc.errors():
         error_type = str(err.get("type", "validation_error"))
         location = err.get("loc", ())
+        if error_type == "json_invalid":
+            errors.append({"type": error_type, "loc": ["body"], "msg": "Malformed JSON."})
+            continue
         if error_type == "extra_forbidden":
             # The final segment comes from the request rather than the schema.
             location = location[:-1]
