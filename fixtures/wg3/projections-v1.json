@@ -1,0 +1,19 @@
+{
+  "contract_status": "provisional-draft-with-unapproved-consumer-proposal",
+  "schemas": {
+    "KernelSummaryProjection": {
+      "kernel_id": "6f1c2a9e-0000-4000-8000-000000000001:k0",
+      "kernel_index": 0,
+      "r_chalk": 0.5,
+      "is_chalky_at_050": true
+    },
+    "DashboardRunProjectionS1": {
+      "count_chalky_pct": 12.5,
+      "mean_r_chalk": 0.125,
+      "estimated_pns_grade": "synthetic estimate",
+      "estimated": true,
+      "contract_status": "proposed-unapproved-ADR-007-S-1"
+    }
+  },
+  "notice": "Projection schema names and field sets are distinct from CanonicalKernelRecordV1Draft."
+}

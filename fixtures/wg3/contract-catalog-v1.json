@@ -1,0 +1,73 @@
+{
+  "contract_version": "wg3-consumer-draft/0.2.0",
+  "maturity": "provisional-draft",
+  "issue_status": "proposed",
+  "gate0": "pending",
+  "canonical_routes": [
+    {"method": "POST", "path": "/v1/sessions", "operation_id": "draft_create_session", "summary": "Create capture session", "gate": 1, "auth": "human_or_device", "roles": ["admin", "researcher", "operator", "device"]},
+    {"method": "POST", "path": "/v1/sessions/{session_id}/pairs", "operation_id": "draft_upload_pair", "summary": "Upload paired RGB and NIR images", "gate": 1, "auth": "human", "roles": ["admin", "researcher", "operator"]},
+    {"method": "POST", "path": "/v1/runs", "operation_id": "draft_enqueue_run", "summary": "Enqueue inference run", "gate": 1, "auth": "human", "roles": ["admin", "researcher", "operator"]},
+    {"method": "GET", "path": "/v1/runs/{run_id}", "operation_id": "draft_get_run", "summary": "Get run status or result", "gate": 1, "auth": "human", "roles": ["admin", "researcher", "operator"]},
+    {"method": "GET", "path": "/v1/runs/{run_id}/kernels", "operation_id": "draft_list_run_kernels", "summary": "List canonical kernel records", "gate": 1, "auth": "human", "roles": ["admin", "researcher", "operator"]},
+    {"method": "GET", "path": "/v1/runs/{run_id}/sweep", "operation_id": "draft_run_sweep", "summary": "Explore read-only threshold sweep", "gate": 1, "auth": "human", "roles": ["admin", "researcher", "operator"]},
+    {"method": "GET", "path": "/v1/evaluator/tasks/{pair_id}/blinded", "operation_id": "draft_get_blinded_task", "summary": "Get assigned blinded task", "gate": "3A", "auth": "human", "roles": ["evaluator"]},
+    {"method": "POST", "path": "/v1/evaluator/submissions", "operation_id": "draft_submit_evaluation", "summary": "Submit immutable evaluation", "gate": "3A", "auth": "human", "roles": ["evaluator"]},
+    {"method": "POST", "path": "/v1/edge/sync", "operation_id": "draft_edge_sync", "summary": "Synchronize edge events", "gate": 1, "auth": "device", "roles": ["device"]},
+    {"method": "GET", "path": "/v1/benchmarks", "operation_id": "draft_list_benchmarks", "summary": "List evaluation benchmarks", "gate": "3A", "auth": "human", "roles": ["admin", "researcher", "operator"]},
+    {"method": "GET", "path": "/v1/runs/{run_id}/export", "operation_id": "draft_export_run", "summary": "Export sealed run data", "gate": 1, "auth": "human", "roles": ["admin", "researcher", "operator"]}
+  ],
+  "identity_routes": {
+    "maturity": "approved-m1-identity",
+    "source_contract": "M1 implementation merged to origin/main (PRs #28, #29, #33, #34)",
+    "routes": [
+      {"method": "GET", "path": "/v1/auth/me"},
+      {"method": "GET", "path": "/v1/users"},
+      {"method": "GET", "path": "/v1/users/{user_id}"},
+      {"method": "POST", "path": "/v1/users"},
+      {"method": "PATCH", "path": "/v1/users/{user_id}"}
+    ]
+  },
+  "proposed_unapproved": {
+    "od_b01_routes": [
+      {"method": "POST", "path": "/v1/samples", "roles": ["admin", "researcher", "operator"]},
+      {"method": "GET", "path": "/v1/samples", "roles": ["admin", "researcher", "operator"]},
+      {"method": "GET", "path": "/v1/samples/{sample_id}", "roles": ["admin", "researcher", "operator"]},
+      {"method": "GET", "path": "/v1/cultivars", "roles": ["admin", "researcher", "operator"]},
+      {"method": "POST", "path": "/v1/cultivars", "roles": ["admin", "researcher"]},
+      {"method": "GET", "path": "/v1/sessions/{session_id}", "roles": ["admin", "researcher", "operator"]},
+      {"method": "GET", "path": "/v1/image-pairs/{image_pair_id}", "roles": ["admin", "researcher", "operator"]},
+      {"method": "GET", "path": "/v1/runs", "roles": ["admin", "researcher", "operator"]},
+      {"method": "GET", "path": "/v1/runs/{run_id}/manifest", "roles": ["admin", "researcher", "operator"]},
+      {"method": "GET", "path": "/v1/assets/{sha256}", "roles": ["admin", "researcher", "operator"]},
+      {"method": "GET", "path": "/v1/model-artifacts", "roles": ["admin", "researcher", "operator"]},
+      {"method": "POST", "path": "/v1/model-artifacts", "roles": ["admin"]},
+      {"method": "POST", "path": "/v1/devices", "roles": ["admin"]},
+      {"method": "GET", "path": "/v1/devices", "roles": ["admin"]},
+      {"method": "DELETE", "path": "/v1/devices/{device_id}/credentials/{credential_id}", "roles": ["admin"]},
+      {"method": "GET", "path": "/v1/edge/samples", "roles": ["device"]},
+      {"method": "PUT", "path": "/v1/edge/assets/{sha256}", "roles": ["device"]},
+      {"method": "GET", "path": "/v1/sync/conflicts", "roles": ["admin"]},
+      {"method": "POST", "path": "/v1/sync/conflicts/{conflict_id}/resolve", "roles": ["admin"]},
+      {"method": "POST", "path": "/v1/calibration-profiles", "roles": ["admin", "researcher", "device"]},
+      {"method": "GET", "path": "/v1/calibration-profiles", "roles": ["admin", "researcher", "operator"]},
+      {"method": "POST", "path": "/v1/edge/runs", "roles": ["device"]},
+      {"method": "GET", "path": "/v1/edge/runs/{run_id}", "roles": ["device"]},
+      {"method": "GET", "path": "/v1/evaluator/assets/{assignment_id}/{asset_type}", "roles": ["evaluator"]},
+      {"method": "POST", "path": "/v1/evaluation/assignments", "roles": ["admin", "researcher"]},
+      {"method": "POST", "path": "/v1/evaluation/reference-kernels", "roles": ["admin", "researcher"]},
+      {"method": "GET", "path": "/v1/evaluator/adjudications/{assignment_id}/{reference_kernel_id}", "roles": ["evaluator"]},
+      {"method": "POST", "path": "/v1/evaluator/adjudications", "roles": ["evaluator"]},
+      {"method": "GET", "path": "/v1/evaluation/agreement", "roles": ["admin", "researcher"]},
+      {"method": "POST", "path": "/v1/evaluation-reports", "roles": ["admin", "researcher"]},
+      {"method": "POST", "path": "/v1/evaluation/matches:import", "roles": ["admin", "researcher"]}
+    ],
+    "adr007_routes": [
+      {"method": "GET", "path": "/v1/pending-accounts", "operation_id": "proposal_list_pending_accounts", "summary": "List pending provider identities", "gate": 1, "auth": "human", "roles": ["admin"]},
+      {"method": "POST", "path": "/v1/pending-accounts/{auth_user_id}/deny", "operation_id": "proposal_deny_pending_account", "summary": "Deny pending provider identity", "gate": 1, "auth": "human", "roles": ["admin"]}
+    ],
+    "adr": "ADR-007 (documentation-and-architecture PR #15, open proposal)",
+    "web_dashboard_issue": "web-dashboard#3 S-1: chalkiness-first display and estimated PNS grade",
+    "status": "proposed-unapproved"
+  },
+  "note": "Draft route entries are not executable app routes and do not pass Gate 0."
+}
