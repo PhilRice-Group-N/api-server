@@ -21,9 +21,11 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi.testclient import TestClient
 
 from app.config import Settings
-from app.domain.identity_contract import TokenFailure, UserRecord
+from app.domain.identity_contract import Principal, ProviderIdentity, TokenFailure, UserRecord
+from app.integrations.fake_auth_admin import FakeAuthAdmin
 from app.main import create_app
 from app.security.auth import HumanTokenVerifier, JwksCache, JwksUnavailable
+from tests.fakes.identity import FakeIdentityStorage
 
 
 def enc(value: bytes) -> str:
@@ -157,6 +159,20 @@ def make_client(verifier, user=USER):
     app.state.token_verifier = verifier
     app.state.identity_uow_factory = FakeFactory(user)
     return TestClient(app)
+
+
+def make_configured_app(key, storage):
+    public_key = key.public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo)
+    settings = Settings(
+        _env_file=None,
+        env="test",
+        database_url="sqlite:///:memory:",
+        auth_issuer="https://issuer.test/auth/v1",
+        auth_public_key=public_key.decode(),
+    )
+    app = create_app(settings)
+    app.state.identity_uow_factory = storage
+    return app
 
 
 def test_local_rs256_and_me_contract_and_spoofed_role_is_ignored():
@@ -446,7 +462,6 @@ def test_authenticated_denials_are_best_effort_audited(user, error, action, fail
 def test_role_denial_is_best_effort_audited_and_invalid_token_is_not():
     from fastapi import Depends
 
-    from app.domain.identity_contract import Principal
     from app.security.dependencies import require_roles
 
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -479,7 +494,6 @@ def test_role_denial_is_best_effort_audited_and_invalid_token_is_not():
 def test_role_gate_and_registered_route_inventory():
     from fastapi import Depends
 
-    from app.domain.identity_contract import Principal
     from app.security.dependencies import require_roles
 
     app = create_app(Settings(_env_file=None, env="test", database_url="sqlite://"))
@@ -488,8 +502,14 @@ def test_role_gate_and_registered_route_inventory():
         for path, operations in app.openapi()["paths"].items()
         for method in operations
     }
-    assert routes == {("GET", "/v1/health"), ("GET", "/v1/auth/me")}
-    # `/v1/auth/me` is this issue's D6 route; `/v1/users*` belongs to issue #6.
+    assert routes == {
+        ("GET", "/v1/health"),
+        ("GET", "/v1/auth/me"),
+        ("GET", "/v1/users"),
+        ("POST", "/v1/users"),
+        ("GET", "/v1/users/{user_id}"),
+        ("PATCH", "/v1/users/{user_id}"),
+    }
 
     app = create_app(Settings(_env_file=None, env="test", database_url="sqlite://"))
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -511,6 +531,98 @@ def test_role_gate_and_registered_route_inventory():
         allowed = client.get("/test/researcher", headers={"Authorization": f"Bearer {mint(key)}"})
     assert response.status_code == 403
     assert allowed.status_code == 200 and allowed.json() == {"role": "researcher"}
+
+
+def test_signed_bearer_token_exercises_all_users_routes_and_shared_role_audit():
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    researcher_auth_id, researcher_id = uuid4(), uuid4()
+    researcher = replace(
+        USER,
+        id=researcher_id,
+        auth_user_id=researcher_auth_id,
+        display_name="Synthetic Researcher",
+    )
+    admin = replace(USER, role="admin", creation_source="bootstrap", bootstrap_slot=1)
+    storage = FakeIdentityStorage()
+    with storage.write() as scope:
+        scope.acquire_admin_guard()
+        scope.users.insert(admin)
+        scope.users.insert(researcher)
+        scope.commit()
+    app = make_configured_app(key, storage)
+    assert isinstance(app.state.auth_admin, FakeAuthAdmin)
+    provider_id = uuid4()
+    app.state.auth_admin.add(
+        ProviderIdentity(
+            auth_user_id=provider_id,
+            email_normalized="new@example.test",
+            email_confirmed=True,
+            banned=False,
+            anonymous=False,
+        )
+    )
+    admin_token = mint(key)
+    researcher_token = mint(key, claims={"sub": str(researcher_auth_id)})
+
+    with TestClient(app) as client:
+        linked = client.post(
+            "/v1/users",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={
+                "auth_user_id": str(provider_id),
+                "expected_email": "new@example.test",
+                "display_name": "Synthetic New User",
+                "role": "operator",
+            },
+        )
+        assert linked.status_code == 201
+        user_id = linked.json()["user"]["id"]
+        listed = client.get("/v1/users", headers={"Authorization": f"Bearer {admin_token}"})
+        fetched = client.get(
+            f"/v1/users/{user_id}", headers={"Authorization": f"Bearer {admin_token}"}
+        )
+        patched = client.patch(
+            f"/v1/users/{user_id}",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={"expected_version": 1, "display_name": "Renamed Synthetic User"},
+        )
+        denied = client.get("/v1/users", headers={"Authorization": f"Bearer {researcher_token}"})
+
+    assert linked.json()["user"]["id"] == user_id
+    assert any(item["id"] == user_id for item in listed.json()["items"])
+    assert fetched.json()["id"] == user_id
+    assert patched.json()["display_name"] == "Renamed Synthetic User"
+    assert denied.status_code == 403
+    assert storage.audit_events[-1].action == "authz.forbidden"
+    assert re.fullmatch(r"req_[0-9a-f]{32}", linked.headers["x-request-id"])
+
+
+def test_users_provider_outage_returns_retry_after_with_signed_token():
+    from app.integrations.fake_auth_admin import ProviderFault
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    admin = replace(USER, role="admin", creation_source="bootstrap", bootstrap_slot=1)
+    storage = FakeIdentityStorage()
+    with storage.write() as scope:
+        scope.acquire_admin_guard()
+        scope.users.insert(admin)
+        scope.commit()
+    app = make_configured_app(key, storage)
+    assert isinstance(app.state.auth_admin, FakeAuthAdmin)
+    app.state.auth_admin.inject(ProviderFault("unavailable"))
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/users",
+            headers={"Authorization": f"Bearer {mint(key)}"},
+            json={
+                "auth_user_id": str(uuid4()),
+                "expected_email": "unavailable@example.test",
+                "display_name": "Synthetic Unavailable User",
+                "role": "operator",
+            },
+        )
+    assert response.status_code == 503
+    assert response.headers["retry-after"] == "30"
 
 
 def test_database_outage_has_contract_503_envelope():

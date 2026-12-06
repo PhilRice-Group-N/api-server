@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import logging
 import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -26,6 +27,8 @@ from app.domain.identity_contract import (
     VersionConflict,
 )
 from app.services.account_audit import append_event, best_effort_denial
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(slots=True)
@@ -109,6 +112,10 @@ class AccountLifecycleService:
         try:
             lookup = self.provider.get_user(auth_user_id)
         except Exception:
+            logger.warning(
+                "Account provider identity lookup failed",
+                extra={"event_code": "account_lifecycle.provider_lookup_failed"},
+            )
             self._link_failure(actor, request_id, auth_user_id, "provider_unavailable", "error")
             raise LifecycleError(
                 503,
@@ -119,6 +126,11 @@ class AccountLifecycleService:
 
         reason = _verification_failure(lookup, expected_email)
         if reason is not None:
+            if reason == "provider_unavailable":
+                logger.warning(
+                    "Account provider identity lookup failed",
+                    extra={"event_code": "account_lifecycle.provider_lookup_failed"},
+                )
             outcome = "error" if reason == "provider_unavailable" else "denied"
             self._link_failure(actor, request_id, auth_user_id, reason, outcome)
             if reason == "provider_unavailable":
@@ -357,6 +369,10 @@ class AccountLifecycleService:
                 )
                 scope.commit()
         except Exception:
+            logger.warning(
+                "Best-effort provider failure audit failed",
+                extra={"event_code": "account_lifecycle.link_failure_audit_failed"},
+            )
             return
 
 

@@ -24,7 +24,13 @@ class ProviderFault:
 class FakeAuthAdmin:
     """Thread-safe fake provider. Package L only performs read-only lookups."""
 
-    def __init__(self, identities: tuple[ProviderIdentity, ...] = ()) -> None:
+    def __init__(
+        self,
+        identities: tuple[ProviderIdentity, ...] = (),
+        *,
+        issuer: str | None = None,
+    ) -> None:
+        self.issuer = issuer
         self._identities = {identity.auth_user_id: identity for identity in identities}
         self._faults: deque[ProviderFault] = deque()
         self._lock = Lock()

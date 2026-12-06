@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 import logging
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from threading import Barrier
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from app.config import Settings
 from app.domain.identity_contract import Principal, ProviderIdentity, UserChanges, UserRecord
 from app.integrations.fake_auth_admin import FakeAuthAdmin, ProviderFault
 from app.main import create_app
+from app.security.dependencies import get_principal
 from app.services.account_lifecycle import AccountLifecycleService, LifecycleError
 from scripts.account_admin import AdminOperationError, bootstrap_admin, recover_admin
 from tests.fakes.identity import FakeAuditRepository, FakeIdentityStorage, FakeUnitOfWork
@@ -141,6 +145,7 @@ def test_success_audit_failure_rolls_back_account_mutation(monkeypatch) -> None:
 
 def test_denied_last_admin_and_stale_version_do_not_mutate_even_if_denial_audit_fails(
     monkeypatch,
+    caplog,
 ) -> None:
     storage = _storage(_record(ADMIN_ID, ADMIN_AUTH_ID, bootstrap_slot=1))
     actor = Principal(ADMIN_ID, "admin", "Synthetic Administrator")
@@ -149,6 +154,7 @@ def test_denied_last_admin_and_stale_version_do_not_mutate_even_if_denial_audit_
         raise OSError("synthetic-audit-sink-failure")
 
     monkeypatch.setattr(FakeAuditRepository, "append", fail_append)
+    caplog.set_level(logging.WARNING)
     service = _service(storage, FakeAuthAdmin())
     for changes, version, expected_code in (
         (UserChanges(role="operator"), 1, "last_admin"),
@@ -166,6 +172,12 @@ def test_denied_last_admin_and_stale_version_do_not_mutate_even_if_denial_audit_
                 request_id=None,
             )
         assert exc.value.code == expected_code
+        assert exc.value.status_code == 409
+    assert any(
+        getattr(record, "event_code", None) == "account_audit.best_effort_write_failed"
+        for record in caplog.records
+    )
+    assert "synthetic-audit-sink-failure" not in caplog.text
     with storage.read() as scope:
         assert scope.users.get(ADMIN_ID).role == "admin"
         assert scope.users.get(ADMIN_ID).version == 1
@@ -219,6 +231,10 @@ def test_provider_failure_is_best_effort_audited_without_partial_link(
             request_id=None,
         )
     assert (exc.value.status_code, exc.value.code) == (expected_status, expected_code)
+    assert any(
+        getattr(record, "event_code", None) == "account_lifecycle.provider_lookup_failed"
+        for record in caplog.records
+    )
     assert storage.audit_events[-1].action == "user.link_failed"
     assert "synthetic@example.test" not in caplog.text
     assert "Synthetic Sensitive Person" not in repr(storage.audit_events)
@@ -472,7 +488,6 @@ def test_users_routes_cover_link_list_get_patch_and_safe_validation() -> None:
     from app.routers.v1.users import (
         get_account_service,
         get_admin_principal,
-        get_verified_principal,
     )
 
     app.dependency_overrides[get_account_service] = lambda: service
@@ -548,7 +563,7 @@ def test_users_routes_cover_link_list_get_patch_and_safe_validation() -> None:
         assert "SECRET-SYNTHETIC" not in bad_body.text
 
         app.dependency_overrides.pop(get_admin_principal)
-        app.dependency_overrides[get_verified_principal] = lambda: Principal(
+        app.dependency_overrides[get_principal] = lambda: Principal(
             UUID(int=101), "researcher", "Synthetic Researcher"
         )
         forbidden = client.get("/v1/users")
@@ -562,3 +577,141 @@ def test_cursor_rejects_bad_data_without_echoing_supplied_value() -> None:
 
     with pytest.raises(ValueError, match="Invalid pagination cursor"):
         decode_cursor("SECRET-SYNTHETIC-CURSOR")
+
+
+def test_provider_lookup_exception_diagnostic_is_fixed_and_preserves_503(caplog) -> None:
+    class SensitiveProviderFailure:
+        issuer = "https://issuer.test/auth/v1"
+
+        def get_user(self, _auth_user_id):
+            raise RuntimeError("SECRET-PROVIDER-PAYLOAD")
+
+    storage = _storage(_record(ADMIN_ID, ADMIN_AUTH_ID, bootstrap_slot=1))
+    caplog.set_level(logging.WARNING)
+    with pytest.raises(LifecycleError) as exc:
+        _service(storage, SensitiveProviderFailure()).link(
+            auth_user_id=uuid4(),
+            expected_email="synthetic@example.test",
+            display_name="Synthetic User",
+            role="operator",
+            actor=Principal(ADMIN_ID, "admin", "Synthetic Administrator"),
+            request_id=None,
+        )
+    assert exc.value.status_code == 503
+    assert any(
+        getattr(record, "event_code", None) == "account_lifecycle.provider_lookup_failed"
+        for record in caplog.records
+    )
+    assert "SECRET-PROVIDER-PAYLOAD" not in caplog.text
+
+
+@pytest.mark.parametrize("entrypoint", ["bootstrap", "recovery"])
+def test_admin_clis_reject_mismatched_provider_issuer_before_lookup_or_write(
+    entrypoint, monkeypatch
+) -> None:
+    from scripts import _account_cli
+    from scripts import bootstrap_admin as bootstrap_cli
+    from scripts import recover_admin as recover_cli
+
+    class Provider:
+        issuer = "https://different.test/auth/v1"
+
+        def __init__(self):
+            self.calls = []
+
+        def get_user(self, auth_user_id):
+            self.calls.append(auth_user_id)
+            raise AssertionError("Provider lookup must not run before issuer validation.")
+
+    provider = Provider()
+    settings = SimpleNamespace(
+        database_url=SecretStr("sqlite:///:memory:"),
+        auth_issuer="https://issuer.test/auth/v1",
+    )
+    monkeypatch.setattr(_account_cli, "Settings", lambda: settings)
+    monkeypatch.setattr(
+        _account_cli.importlib,
+        "import_module",
+        lambda _name: SimpleNamespace(build=lambda: provider),
+    )
+    monkeypatch.setattr(
+        _account_cli,
+        "create_db_engine",
+        lambda _url: pytest.fail("No database engine should be created."),
+    )
+    common = [entrypoint, "--provider-factory", "fake:build"]
+    if entrypoint == "bootstrap":
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            common
+            + [
+                "--auth-user-id",
+                str(uuid4()),
+                "--expected-email",
+                "synthetic@example.test",
+                "--display-name",
+                "Synthetic Admin",
+                "--authorization-ref",
+                "OPS-001",
+            ],
+        )
+        main = bootstrap_cli.main
+    else:
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            common
+            + ["--promote", "--target-user-id", str(uuid4()), "--authorization-ref", "OPS-001"],
+        )
+        monkeypatch.setattr("builtins.input", lambda _prompt: "RECOVER")
+        main = recover_cli.main
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 1
+    assert provider.calls == []
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["host=https%3A%2F%2Fexample.com", "hostaddr=203.0.113.7"],
+)
+def test_account_cli_rejects_libpq_endpoint_overrides_without_network(query, monkeypatch) -> None:
+    from scripts import _account_cli, local_postgres
+
+    for name in (
+        "PGHOST",
+        "PGHOSTADDR",
+        "PGPORT",
+        "PGDATABASE",
+        "PGSERVICE",
+        "PGSERVICEFILE",
+        "PGSYSCONFDIR",
+        "PGOPTIONS",
+        "PGTARGETSESSIONATTRS",
+        "PGLOADBALANCEHOSTS",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(
+        _account_cli,
+        "Settings",
+        lambda: SimpleNamespace(
+            database_url=SecretStr(
+                f"postgresql+psycopg://local:synthetic@localhost:5432/grainvision?{query}"
+            ),
+            auth_issuer="https://issuer.test/auth/v1",
+        ),
+    )
+    monkeypatch.setattr(_account_cli, "create_db_engine", lambda _url: pytest.fail("network"))
+    monkeypatch.setattr(
+        local_postgres.socket,
+        "getaddrinfo",
+        lambda *_args, **_kwargs: pytest.fail("endpoint override validation must precede DNS"),
+    )
+    monkeypatch.setattr(
+        _account_cli.importlib,
+        "import_module",
+        lambda _name: pytest.fail("provider resolution must follow endpoint validation"),
+    )
+    with pytest.raises(ValueError, match="loopback PostgreSQL"):
+        _account_cli.local_dependencies("fake:build")

@@ -293,6 +293,11 @@ class UnitOfWorkFactory(Protocol):
 class AuthAdminPort(Protocol):
     """Provider lookup for Package L from 024's Transaction and repository ports."""
 
+    @property
+    def issuer(self) -> str | None:
+        """Configured issuer used to bind identity lookups to verified API tokens."""
+        ...
+
     def get_user(self, auth_user_id: UUID) -> ProviderLookup: ...
 
 

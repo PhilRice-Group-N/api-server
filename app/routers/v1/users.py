@@ -17,6 +17,7 @@ from app.schemas.users import (
     UserResponse,
     user_response,
 )
+from app.security.dependencies import require_roles
 from app.services.account_lifecycle import (
     AccountLifecycleService,
     LifecycleError,
@@ -24,8 +25,6 @@ from app.services.account_lifecycle import (
 )
 
 router = APIRouter(prefix="/v1/users", tags=["users"])
-
-from app.security.dependencies import require_roles
 
 get_admin_principal = require_roles("admin")
 
@@ -51,7 +50,7 @@ def _raise_http(exc: LifecycleError) -> None:
 @router.get("", response_model=UserPageResponse)
 def list_users(
     service: Annotated[AccountLifecycleService, Depends(get_account_service)],
-    _principal: Annotated[object, Depends(get_admin_principal)],
+    _principal: Annotated[Principal, Depends(get_admin_principal)],
     after: str | None = None,
     limit: Annotated[int, Query(ge=1, le=1000)] = 100,
     role: str | None = None,
@@ -100,8 +99,6 @@ def link_user(
             request_id=getattr(request.state, "request_id", None),
         )
     except LifecycleError as exc:
-        if exc.code == "auth_provider_unavailable":
-            response.headers["Retry-After"] = "30"
         _raise_http(exc)
     if replayed:
         response.status_code = 200
@@ -114,7 +111,7 @@ def link_user(
 def get_user(
     user_id: UUID,
     service: Annotated[AccountLifecycleService, Depends(get_account_service)],
-    _principal: Annotated[object, Depends(get_admin_principal)],
+    _principal: Annotated[Principal, Depends(get_admin_principal)],
 ) -> UserResponse:
     try:
         return user_response(service.get(user_id))
@@ -128,7 +125,7 @@ def patch_user(
     body: UpdateUserRequest,
     request: Request,
     service: Annotated[AccountLifecycleService, Depends(get_account_service)],
-    principal: Annotated[object, Depends(get_admin_principal)],
+    principal: Annotated[Principal, Depends(get_admin_principal)],
 ) -> UserResponse:
     try:
         record = service.patch(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from uuid import UUID, uuid4
 
@@ -14,6 +15,8 @@ from app.domain.identity_contract import (
     UnitOfWork,
     UnitOfWorkFactory,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def append_event(
@@ -113,4 +116,8 @@ def best_effort_denial(
             )
             scope.commit()
     except Exception:
+        logger.warning(
+            "Best-effort account denial audit failed",
+            extra={"event_code": "account_audit.best_effort_write_failed"},
+        )
         return

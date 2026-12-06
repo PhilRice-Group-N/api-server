@@ -21,8 +21,8 @@ from app.config import (
 from app.db.engine import create_db_engine
 from app.db.identity import DatabaseUnitOfWorkFactory
 from app.db.session import create_session_factory
-from app.integrations.fake_auth_admin import FakeAuthAdmin
 from app.errors import register_error_handlers
+from app.integrations.fake_auth_admin import FakeAuthAdmin
 from app.routers.v1.auth import router as auth_router
 from app.routers.v1.health import router as health_router
 from app.routers.v1.users import router as users_router
@@ -93,7 +93,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def assign_request_id(request: Request, call_next) -> Response:  # type: ignore[no-untyped-def]
-        request_id = uuid.uuid4().hex
+        request_id = f"req_{uuid.uuid4().hex}"
         request.state.request_id = request_id
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
