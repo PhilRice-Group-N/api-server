@@ -259,7 +259,23 @@ class AccountLifecycleService:
         actor: Principal,
         request_id: str | None,
     ) -> UserRecord:
-        changes = UserChanges(display_name=display_name, role=role, is_active=is_active)  # type: ignore[arg-type]
+        normalized_name = _normalize_name(display_name) if display_name is not None else None
+        if normalized_name is not None and not 1 <= len(normalized_name) <= 120:
+            raise LifecycleError(
+                422,
+                "validation_error",
+                "Request validation failed.",
+                {
+                    "errors": [
+                        {
+                            "type": "value_error",
+                            "loc": ["body", "display_name"],
+                            "msg": "Display name must be 1 to 120 characters after normalization.",
+                        }
+                    ]
+                },
+            )
+        changes = UserChanges(display_name=normalized_name, role=role, is_active=is_active)  # type: ignore[arg-type]
         try:
             with self.factory.write() as scope:
                 scope.acquire_admin_guard()
@@ -331,7 +347,7 @@ class AccountLifecycleService:
         except VersionConflict as exc:
             best_effort_denial(
                 self.factory,
-                action="user.updated",
+                action="authz.forbidden",
                 actor=actor,
                 entity_id=user_id,
                 request_id=request_id,

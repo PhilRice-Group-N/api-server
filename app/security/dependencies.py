@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
+from typing import get_args
 from uuid import UUID, uuid4
 
 from fastapi import Depends, Request
@@ -12,6 +13,7 @@ from app.domain.identity_contract import (
     AuditAction,
     AuditEventRecord,
     Principal,
+    Role,
     StorageUnavailable,
     TokenFailure,
 )
@@ -93,6 +95,9 @@ def get_principal(request: Request) -> Principal:
     return principal
 
 
+get_principal.allowed_roles = frozenset(get_args(Role))  # type: ignore[attr-defined]
+
+
 def require_roles(*roles: str):
     allowed = frozenset(roles)
 
@@ -105,4 +110,5 @@ def require_roles(*roles: str):
             raise ForbiddenError("This action is not permitted.")
         return principal
 
+    dependency.allowed_roles = allowed  # type: ignore[attr-defined]
     return dependency

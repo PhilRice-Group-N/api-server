@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response, Security
+from fastapi.security import HTTPBearer
 
 from app.domain.identity_contract import Principal
 from app.errors import GrainVisionError, ServiceUnavailableError
@@ -24,7 +25,12 @@ from app.services.account_lifecycle import (
     encode_cursor,
 )
 
-router = APIRouter(prefix="/v1/users", tags=["users"])
+bearer_scheme = HTTPBearer(auto_error=False)
+router = APIRouter(
+    prefix="/v1/users",
+    tags=["users"],
+    dependencies=[Security(bearer_scheme)],
+)
 
 get_admin_principal = require_roles("admin")
 
