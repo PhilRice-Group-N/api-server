@@ -510,6 +510,13 @@ def test_role_gate_and_registered_route_inventory():
         ("POST", "/v1/users"),
         ("GET", "/v1/users/{user_id}"),
         ("PATCH", "/v1/users/{user_id}"),
+        ("POST", "/v1/cultivars"),
+        ("GET", "/v1/cultivars"),
+        ("POST", "/v1/samples"),
+        ("GET", "/v1/samples"),
+        ("GET", "/v1/samples/{sample_id}"),
+        ("POST", "/v1/sessions"),
+        ("GET", "/v1/sessions/{session_id}"),
     }
 
     app = create_app(Settings(_env_file=None, env="test", database_url="sqlite://"))
