@@ -15,7 +15,34 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "openapi" / "v1.json"
 CATALOG = ROOT / "fixtures" / "wg3" / "contract-catalog-v1.json"
 
-ERROR_CODES = ("401", "403", "409", "422", "501", "503")
+ERROR_CODES = ("400", "401", "403", "404", "409", "413", "415", "422", "501", "503")
+
+DRAFT_SUCCESSES = {
+    "draft_create_session": ("201",),
+    "draft_upload_pair": ("201",),
+    "draft_enqueue_run": ("202",),
+    "draft_get_run": ("200",),
+    "draft_list_run_kernels": ("200",),
+    "draft_run_sweep": ("200",),
+    "draft_get_blinded_task": ("200",),
+    "draft_submit_evaluation": ("201",),
+    "draft_edge_sync": ("200", "201"),
+    "draft_list_benchmarks": ("200",),
+    "draft_export_run": ("200",),
+}
+DRAFT_ERRORS = {
+    "draft_create_session": ("400", "401", "403", "409", "422", "501", "503"),
+    "draft_upload_pair": ("400", "401", "403", "404", "409", "413", "415", "422", "501", "503"),
+    "draft_enqueue_run": ("400", "401", "403", "404", "409", "422", "501", "503"),
+    "draft_get_run": ("401", "403", "404", "501", "503"),
+    "draft_list_run_kernels": ("400", "401", "403", "404", "501", "503"),
+    "draft_run_sweep": ("400", "401", "403", "404", "422", "501", "503"),
+    "draft_get_blinded_task": ("401", "403", "404", "501", "503"),
+    "draft_submit_evaluation": ("400", "401", "403", "404", "409", "422", "501", "503"),
+    "draft_edge_sync": ("400", "401", "403", "409", "422", "501", "503"),
+    "draft_list_benchmarks": ("401", "403", "501", "503"),
+    "draft_export_run": ("400", "401", "403", "404", "422", "501", "503"),
+}
 
 
 def _add_draft_contract(document: dict[str, Any]) -> None:
@@ -72,7 +99,12 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
         security = [{"HTTPBearer": []}]
         if route.get("auth") == "device":
             security = [{"DeviceID": [], "DeviceToken": []}]
-        response_codes = {"200", "201", "202", *ERROR_CODES}
+        operation_id = route["operation_id"]
+        default_success = ("200",) if operation_id.startswith("proposal_list") else ("201",)
+        response_codes = {
+            *DRAFT_SUCCESSES.get(operation_id, default_success),
+            *DRAFT_ERRORS.get(operation_id, ("401", "403", "404", "422", "501", "503")),
+        }
         responses: dict[str, Any] = {}
         for code in sorted(response_codes, key=int):
             if code in ERROR_CODES:
@@ -112,11 +144,22 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
             "x-auth-before-gate": True,
         }
         if method in {"post", "put", "patch"}:
+            body_schema = {"type": "object", "additionalProperties": True}
+            body_type = "application/json"
+            if operation_id == "draft_upload_pair":
+                body_type = "multipart/form-data"
+                body_schema = {
+                    "type": "object",
+                    "required": ["rgb", "nir", "metadata"],
+                    "properties": {
+                        "rgb": {"type": "string", "format": "binary"},
+                        "nir": {"type": "string", "format": "binary"},
+                        "metadata": {"type": "string", "contentMediaType": "application/json"},
+                    },
+                }
             operation["requestBody"] = {
                 "required": True,
-                "content": {
-                    "application/json": {"schema": {"type": "object", "additionalProperties": True}}
-                },
+                "content": {body_type: {"schema": body_schema}},
             }
         path_parameters = re.findall(r"\{([^}]+)}", route["path"])
         if path_parameters:
@@ -129,6 +172,25 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
                 }
                 for name in path_parameters
             ]
+        query_parameters = {
+            "draft_run_sweep": [("min", "number"), ("max", "number"), ("step", "number")],
+            "draft_export_run": [("format", "string")],
+            "draft_list_run_kernels": [("after", "string"), ("view", "string")],
+        }.get(operation_id, [])
+        for name, kind in query_parameters:
+            parameter = {
+                "name": name,
+                "in": "query",
+                "required": name != "after",
+                "schema": {"type": kind},
+            }
+            if name == "format":
+                parameter["schema"]["enum"] = ["json", "csv"]
+            if name == "view":
+                parameter["schema"]["enum"] = ["full", "summary"]
+            operation.setdefault("parameters", []).append(parameter)
+        if operation_id == "draft_export_run":
+            responses["200"]["content"]["text/csv"] = {"schema": {"type": "string"}}
         path_item[method] = operation
 
     for path_item in paths.values():
@@ -151,10 +213,16 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
     }
     for (path, method), roles in identity_roles.items():
         operation = paths[path][method]
-        operation["security"] = [{"HTTPBearer": []}]
         operation["x-required-roles"] = roles
         operation["x-contract-status"] = "approved-m1-identity"
-        for code in ERROR_CODES:
+        identity_errors = {
+            ("/v1/auth/me", "get"): ("401", "403", "503"),
+            ("/v1/users", "get"): ("401", "403", "422", "503"),
+            ("/v1/users", "post"): ("400", "401", "403", "409", "422", "503"),
+            ("/v1/users/{user_id}", "get"): ("401", "403", "404", "503"),
+            ("/v1/users/{user_id}", "patch"): ("400", "401", "403", "404", "409", "422", "503"),
+        }[(path, method)]
+        for code in identity_errors:
             operation.setdefault("responses", {}).setdefault(
                 code,
                 {
@@ -212,36 +280,50 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
             ),
             "RunQueued": {
                 "type": "object",
-                "required": ["status", "run_id", "job_id"],
+                "required": ["job_status", "run_id", "job_id"],
                 "properties": {
-                    "status": {"const": "queued"},
+                    "job_status": {"const": "queued"},
                     "run_id": {"type": "string", "format": "uuid"},
                     "job_id": {"type": "string", "format": "uuid"},
                 },
             },
             "RunRunning": {
                 "type": "object",
-                "required": ["status", "run_id", "attempt_count"],
+                "required": ["job_status", "run_id", "attempt_count"],
                 "properties": {
-                    "status": {"const": "running"},
+                    "job_status": {"const": "running"},
                     "run_id": {"type": "string", "format": "uuid"},
                     "attempt_count": {"type": "integer", "minimum": 1},
                 },
             },
             "RunSucceeded": {
                 "type": "object",
-                "required": ["status", "run_id", "kernel_schema_version"],
+                "required": [
+                    "job_status",
+                    "run_id",
+                    "kernel_schema_version",
+                    "provenance",
+                    "count_chalky_pct",
+                    "mean_r_chalk",
+                    "area_weighted_chalky_pct",
+                    "official_gravimetric_chalky_pct",
+                ],
                 "properties": {
-                    "status": {"const": "succeeded"},
+                    "job_status": {"const": "succeeded"},
                     "run_id": {"type": "string", "format": "uuid"},
                     "kernel_schema_version": {"const": "gv-kernel-v1.0"},
+                    "provenance": {"type": "object"},
+                    "count_chalky_pct": {"type": ["number", "null"]},
+                    "mean_r_chalk": {"type": ["number", "null"]},
+                    "area_weighted_chalky_pct": {"type": ["number", "null"]},
+                    "official_gravimetric_chalky_pct": {"type": "null"},
                 },
             },
             "RunFailed": {
                 "type": "object",
-                "required": ["status", "run_id", "last_error_class", "last_error"],
+                "required": ["job_status", "run_id", "last_error_class", "last_error"],
                 "properties": {
-                    "status": {"const": "failed"},
+                    "job_status": {"const": "failed"},
                     "run_id": {"type": "string", "format": "uuid"},
                     "last_error_class": {"type": "string"},
                     "last_error": {"type": "string"},
@@ -277,12 +359,57 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
             },
             "KernelSummaryProjection": {
                 "type": "object",
-                "required": ["kernel_id", "kernel_index", "r_chalk", "is_chalky_at_050"],
+                "required": [
+                    "kernel_id",
+                    "kernel_index",
+                    "r_chalk",
+                    "is_chalky_at_050",
+                    "is_exact_zero",
+                    "is_borderline_040_060",
+                    "exploratory_severity_band",
+                    "grain_pixels",
+                    "chalky_pixels",
+                    "chalky_component_count",
+                    "measurement_validity",
+                    "invalid_reason",
+                    "grain_class",
+                    "is_eligible_for_chalkiness",
+                    "registration_status",
+                    "registration_residual_px",
+                    "residual_measurement_source",
+                    "ecc_correlation",
+                    "calibration_valid",
+                    "px_per_mm",
+                    "length_mm",
+                    "width_mm",
+                    "confidence_grain",
+                    "confidence_chalky",
+                ],
                 "properties": {
                     "kernel_id": {"type": "string", "pattern": ".+:k[0-9]+$"},
                     "kernel_index": {"type": "integer", "minimum": 0},
                     "r_chalk": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
                     "is_chalky_at_050": {"type": ["boolean", "null"]},
+                    "is_exact_zero": {"type": ["boolean", "null"]},
+                    "is_borderline_040_060": {"type": ["boolean", "null"]},
+                    "exploratory_severity_band": {"type": ["string", "null"]},
+                    "grain_pixels": {"type": ["integer", "null"]},
+                    "chalky_pixels": {"type": ["integer", "null"]},
+                    "chalky_component_count": {"type": ["integer", "null"]},
+                    "measurement_validity": {"type": "string"},
+                    "invalid_reason": {"type": ["string", "null"]},
+                    "grain_class": {"type": "string"},
+                    "is_eligible_for_chalkiness": {"type": "boolean"},
+                    "registration_status": {"type": "string"},
+                    "registration_residual_px": {"type": ["number", "null"]},
+                    "residual_measurement_source": {"type": ["string", "null"]},
+                    "ecc_correlation": {"type": ["number", "null"], "minimum": -1, "maximum": 1},
+                    "calibration_valid": {"type": "boolean"},
+                    "px_per_mm": {"type": ["number", "null"]},
+                    "length_mm": {"type": ["number", "null"]},
+                    "width_mm": {"type": ["number", "null"]},
+                    "confidence_grain": {"type": ["number", "null"]},
+                    "confidence_chalky": {"type": ["number", "null"]},
                 },
                 "additionalProperties": False,
                 "x-contract-status": "canonical-blueprint-draft-projection",
@@ -326,6 +453,13 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
     document["paths"]["/v1/runs/{run_id}/kernels"]["get"]["responses"]["200"]["content"][
         "application/json"
     ]["schema"] = {"$ref": "#/components/schemas/RunKernelsPageDraft"}
+    kernel_operation = document["paths"]["/v1/runs/{run_id}/kernels"]["get"]
+    kernel_operation["responses"]["200"]["content"]["application/json"]["schema"] = {
+        "oneOf": [
+            {"$ref": "#/components/schemas/RunKernelsPageDraft"},
+            {"type": "array", "items": {"$ref": "#/components/schemas/KernelSummaryProjection"}},
+        ]
+    }
 
 
 def build_document() -> dict[str, Any]:

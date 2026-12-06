@@ -52,6 +52,17 @@ def test_openapi_document_is_structurally_valid_and_has_complete_route_tiers() -
     assert document["openapi"].startswith("3.1.")
     assert document["x-contract-scope"]["maturity"] == "proposed"
     assert document["x-wg3-route-catalog"]["gate0"] == "pending"
+    raw = create_app(Settings(database_url="sqlite:///:memory:")).openapi()
+    for path, method in [
+        ("/v1/auth/me", "get"),
+        ("/v1/users", "get"),
+        ("/v1/users", "post"),
+        ("/v1/users/{user_id}", "get"),
+        ("/v1/users/{user_id}", "patch"),
+    ]:
+        assert document["paths"][path][method].get("security") == raw["paths"][path][method].get(
+            "security"
+        )
     schemas = document["components"]["schemas"]
     assert "HTTPBearer" in document["components"]["securitySchemes"]
     assert {"DeviceID", "DeviceToken"} <= document["components"]["securitySchemes"].keys()
@@ -74,9 +85,8 @@ def test_openapi_document_is_structurally_valid_and_has_complete_route_tiers() -
             }
             assert path_names <= declared
             if path != "/v1/health":
-                assert set(("401", "403", "409", "422", "501", "503")) <= set(
-                    operation["responses"]
-                )
+                assert {"401", "403", "503"} <= set(operation["responses"])
+        assert not ({"409", "501"} & set(document["paths"]["/v1/auth/me"]["get"]["responses"]))
 
     for path, method in [
         ("/v1/auth/me", "get"),
@@ -144,21 +154,26 @@ def test_canonical_route_and_run_fixtures_match_draft_schemas() -> None:
         assert operation["x-consumer-response-examples"] == expected_responses
         request = route.get("request")
         if request is not None:
-            request_schema = operation["requestBody"]["content"]["application/json"]["schema"]
+            content = operation["requestBody"]["content"]
+            request_schema = next(iter(content.values()))["schema"]
             Draft202012Validator(request_schema).validate(request)
         for response in route.get("responses", [route.get("response", {})]):
             assert isinstance(response, dict)
-            if response.get("status") in {"queued", "running", "succeeded", "failed"}:
-                Draft202012Validator(run_schemas[f"Run{response['status'].title()}"]).validate(
-                    response
-                )
+            state = response.get("job_status", response.get("status"))
+            if state in {"queued", "running", "succeeded", "failed"}:
+                Draft202012Validator(
+                    run_schemas[f"Run{state.title()}"],
+                    format_checker=Draft202012Validator.FORMAT_CHECKER,
+                ).validate(response)
         if path.endswith("/kernels"):
             assert route["response"] == {"items": [], "next_after": None}
     run_request = fixtures["routes"][2]["request"]
     assert UUID(run_request["image_pair_id"])
     for response in fixtures["routes"][2]["responses"]:
-        schema = run_schemas[f"Run{response['status'].title()}"]
-        Draft202012Validator(schema).validate(response)
+        schema = run_schemas[f"Run{response.get('job_status', response.get('status')).title()}"]
+        Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER).validate(
+            response
+        )
 
 
 def test_errors_match_safe_envelope_schema_and_request_id_format() -> None:
@@ -191,7 +206,24 @@ def test_48_field_golden_fixture_and_projection_isolation() -> None:
     golden = _json("fixtures/wg3/kernel-v1-golden-provisional.json")["record"]
     assert len(schema["properties"]) == 48
     assert set(golden) == set(schema["properties"])
-    Draft202012Validator(schema).validate(golden)
+    Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER).validate(
+        golden
+    )
+    invalid_uuid = dict(golden, run_id="not-a-uuid")
+    with pytest.raises(ValidationError):
+        Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER).validate(
+            invalid_uuid
+        )
+    nullable_missing = dict(golden)
+    del nullable_missing["r_chalk"]
+    with pytest.raises(ValidationError):
+        Draft202012Validator(schema).validate(nullable_missing)
+    document = json.loads(OUTPUT.read_text(encoding="utf-8"))
+    page_schema = document["components"]["schemas"]["RunKernelsPageDraft"]
+    page_schema["properties"]["items"]["items"] = schema
+    Draft202012Validator(page_schema, format_checker=Draft202012Validator.FORMAT_CHECKER).validate(
+        {"items": [golden], "next_after": None}
+    )
     projections = _json("fixtures/wg3/projections-v1.json")["schemas"]
     openapi_schemas = json.loads(OUTPUT.read_text(encoding="utf-8"))["components"]["schemas"]
     assert "CanonicalKernelRecordV1Draft" not in projections
