@@ -1,0 +1,69 @@
+"""Provisional D7 session routes; frontend contract agreement is pending."""
+
+from __future__ import annotations
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request, Response, Security
+from fastapi.security import HTTPBearer
+
+from app.domain.capture_contract import UserCreator
+from app.domain.identity_contract import Principal
+from app.errors import GrainVisionError, ServiceUnavailableError
+from app.schemas.capture import CreateSessionRequest, SessionResponse, session_response
+from app.security.dependencies import require_roles
+from app.services.capture_registry import CaptureError, CaptureSessionService
+
+bearer_scheme = HTTPBearer(auto_error=False)
+router = APIRouter(prefix="/v1/sessions", tags=["sessions"], dependencies=[Security(bearer_scheme)])
+
+_can_use = require_roles("admin", "researcher", "operator")
+
+
+def _service(request: Request) -> CaptureSessionService:
+    factory = getattr(request.app.state, "capture_uow_factory", None)
+    if factory is None:
+        raise ServiceUnavailableError("Capture service is not configured.")
+    return CaptureSessionService(factory, request.app.state.identity_uow_factory)
+
+
+def _raise_http(exc: CaptureError) -> None:
+    raise GrainVisionError(
+        exc.message, error_code=exc.code, status_code=exc.status_code, details=exc.details
+    ) from None
+
+
+@router.post("", response_model=SessionResponse, status_code=201)
+def create_session(
+    body: CreateSessionRequest,
+    request: Request,
+    response: Response,
+    service: Annotated[CaptureSessionService, Depends(_service)],
+    principal: Annotated[Principal, Depends(_can_use)],
+) -> SessionResponse:
+    """Provisional D7: register or replay a capture session."""
+    try:
+        record, replayed = service.create(
+            UserCreator(principal.user_id),
+            body,
+            request_id=getattr(request.state, "request_id", None),
+        )
+    except CaptureError as exc:
+        _raise_http(exc)
+    if replayed:
+        response.status_code = 200
+    return session_response(record)
+
+
+@router.get("/{session_id}", response_model=SessionResponse)
+def get_session(
+    session_id: UUID,
+    service: Annotated[CaptureSessionService, Depends(_service)],
+    _principal: Annotated[Principal, Depends(_can_use)],
+) -> SessionResponse:
+    """Provisional D7: retrieve a capture session."""
+    try:
+        return session_response(service.get(session_id))
+    except CaptureError as exc:
+        _raise_http(exc)
