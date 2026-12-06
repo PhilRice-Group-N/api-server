@@ -149,6 +149,7 @@ class AccountLifecycleService:
 
         identity = lookup.identity
         assert identity is not None
+        normalized_name = _validated_normalized_name(display_name)
         created: UserRecord | None = None
         replayed = False
         try:
@@ -160,7 +161,7 @@ class AccountLifecycleService:
                     if (
                         existing.is_active
                         and existing.created_by_user_id == actor.user_id
-                        and _normalize_name(existing.display_name) == _normalize_name(display_name)
+                        and _normalize_name(existing.display_name) == normalized_name
                         and existing.role == role
                     ):
                         created = existing
@@ -177,7 +178,7 @@ class AccountLifecycleService:
                     candidate = UserRecord(
                         id=uuid4(),
                         auth_user_id=identity.auth_user_id,
-                        display_name=_normalize_name(display_name),
+                        display_name=normalized_name,
                         role=role,  # type: ignore[arg-type]
                         is_active=True,
                         creation_source="admin",
@@ -259,7 +260,10 @@ class AccountLifecycleService:
         actor: Principal,
         request_id: str | None,
     ) -> UserRecord:
-        changes = UserChanges(display_name=display_name, role=role, is_active=is_active)  # type: ignore[arg-type]
+        normalized_name = (
+            _validated_normalized_name(display_name) if display_name is not None else None
+        )
+        changes = UserChanges(display_name=normalized_name, role=role, is_active=is_active)  # type: ignore[arg-type]
         try:
             with self.factory.write() as scope:
                 scope.acquire_admin_guard()
@@ -331,7 +335,7 @@ class AccountLifecycleService:
         except VersionConflict as exc:
             best_effort_denial(
                 self.factory,
-                action="user.updated",
+                action="authz.forbidden",
                 actor=actor,
                 entity_id=user_id,
                 request_id=request_id,
@@ -408,6 +412,26 @@ def _normalize_email(email: str) -> str:
 
 def _normalize_name(name: str) -> str:
     return unicodedata.normalize("NFC", name.strip())
+
+
+def _validated_normalized_name(name: str) -> str:
+    normalized_name = _normalize_name(name)
+    if not 1 <= len(normalized_name) <= 120:
+        raise LifecycleError(
+            422,
+            "validation_error",
+            "Request validation failed.",
+            {
+                "errors": [
+                    {
+                        "type": "value_error",
+                        "loc": ["body", "display_name"],
+                        "msg": "Display name must be 1 to 120 characters after normalization.",
+                    }
+                ]
+            },
+        )
+    return normalized_name
 
 
 def _verification_failure(lookup: ProviderLookup, expected_email: str) -> str | None:
