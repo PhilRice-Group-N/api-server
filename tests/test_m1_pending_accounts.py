@@ -314,6 +314,51 @@ def test_scan_bound_exactly_1000_succeeds_and_1001_fails_closed(env, caplog) -> 
     assert "secret@example.invalid" not in " ".join(str(r.__dict__) for r in caplog.records)
 
 
+def test_scan_bound_counts_oversized_pages_and_duplicates_by_identities_read(
+    env, monkeypatch, caplog
+) -> None:
+    from app.domain.identity_contract import ProviderUserPage
+
+    caplog.set_level(logging.DEBUG)
+    # 10 pages x 101 items with has_more=False on the final page exceeds per_page / 1,000 bound.
+    pages_101 = [
+        tuple(
+            summary(p * 200 + i, created_at=BASE + timedelta(seconds=p * 200 + i))
+            for i in range(101)
+        )
+        for p in range(10)
+    ]
+    monkeypatch.setattr(
+        env.provider,
+        "list_users",
+        lambda page, _per_page: ProviderUserPage("listed", pages_101[page - 1], page < 10),
+    )
+    over_page = get(env)
+    assert_provider_503(over_page)
+    assert any(
+        getattr(record, "event_code", None) == "pending_scan_bound_exceeded"
+        for record in caplog.records
+    )
+
+    # Duplicate identities still count toward the 1,000 identities-read bound.
+    caplog.clear()
+    dup = summary(1)
+    monkeypatch.setattr(
+        env.provider,
+        "list_users",
+        lambda _page, _per_page: ProviderUserPage("listed", (dup,) * 100, True),
+    )
+    dup_over = get(env)
+    assert_provider_503(dup_over)
+    assert any(
+        getattr(record, "event_code", None) == "pending_scan_bound_exceeded"
+        and getattr(record, "read_count", None) == 1000
+        for record in caplog.records
+    )
+    assert "secret@example.invalid" not in " ".join(str(r.__dict__) for r in caplog.records)
+    assert str(dup.auth_user_id) not in " ".join(str(r.__dict__) for r in caplog.records)
+
+
 @pytest.mark.parametrize("fault", ["timeout", "unavailable"])
 @pytest.mark.parametrize("failing_call", [0, 1])
 def test_provider_failure_is_503_without_partial_page(env, fault: str, failing_call: int) -> None:
@@ -338,6 +383,28 @@ def test_provider_missing_field_in_listed_identity_is_503(env, monkeypatch) -> N
     response = get(env)
     assert_provider_503(response)
     assert "secret@example.invalid" not in response.text
+
+
+def test_provider_none_or_malformed_page_object_is_503(env, monkeypatch) -> None:
+    from app.domain.identity_contract import ProviderUserPage
+
+    overlong_email = summary(1)
+    object.__setattr__(overlong_email, "email", "x" * 255)
+    malformed_pages = (
+        None,
+        {"outcome": "listed", "identities": (), "has_more": False},
+        ProviderUserPage("listed", None, False),  # type: ignore[arg-type]
+        ProviderUserPage("listed", [summary(1)], False),  # type: ignore[arg-type]
+        ProviderUserPage("listed", (summary(1),), "yes"),  # type: ignore[arg-type]
+        ProviderUserPage("listed", ("not-a-summary",), False),  # type: ignore[arg-type]
+        ProviderUserPage("listed", (overlong_email,), False),
+    )
+    for bad_page in malformed_pages:
+        monkeypatch.setattr(env.provider, "list_users", lambda _page, _per_page, b=bad_page: b)
+        response = get(env)
+        assert_provider_503(response)
+        assert set(response.json()) == {"error", "message", "request_id", "details"}
+        assert "secret@example.invalid" not in response.text
 
 
 def test_database_failure_is_503_database_unavailable(env, monkeypatch) -> None:

@@ -50,6 +50,9 @@ _REQ_ID_RE = re.compile(r"^req_[0-9a-f]{32}$")
 _BASE64URL_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 _RFC3339_UTC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$")
 _CORS_SAFELISTED_HEADERS = frozenset({"accept", "accept-language", "content-language"})
+SPECIFIED_VALIDATION_MESSAGES: dict[str, str] = {
+    "json_invalid": "Malformed JSON.",
+}
 
 PACKAGE_P_REASON = (
     "Package P server-side provisioning deferred per Proposal 026 "
@@ -626,6 +629,9 @@ def _assert_error_envelope(
             assert set(act_item) == {"type", "loc", "msg"}
             assert act_item["type"] == exp_item["type"]
             assert act_item["loc"] == exp_item["loc"]
+            if exp_item["type"] in SPECIFIED_VALIDATION_MESSAGES:
+                assert exp_item["msg"] == SPECIFIED_VALIDATION_MESSAGES[exp_item["type"]]
+                assert act_item["msg"] == exp_item["msg"]
             _assert_safe_text(act_item["msg"])
     else:
         assert actual_body["details"] == expected_body["details"], fixture_id
@@ -933,3 +939,17 @@ def test_audit_detail_validation_rejects_invalid_version_or_extra_keys() -> None
 
     with pytest.raises(ValueError):
         _validate_detail("user.created", {"version": 1})
+
+
+def test_conformance_enforces_exact_msg_on_specified_validation_errors() -> None:
+    """Contract-specified validation messages (e.g. json_invalid) must match verbatim."""
+    expected = _load_fixture("users-post-422-malformed-json")["response"]["body"]
+    req_id = "req_0123456789abcdef0123456789abcdef"
+    drifted = {
+        "error": "validation_error",
+        "message": "Request validation failed.",
+        "request_id": req_id,
+        "details": {"errors": [{"type": "json_invalid", "loc": ["body"], "msg": "Other text."}]},
+    }
+    with pytest.raises(AssertionError):
+        _assert_error_envelope("users-post-422-malformed-json", expected, drifted, req_id, None)

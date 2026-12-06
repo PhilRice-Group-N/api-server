@@ -6,12 +6,14 @@ import base64
 import binascii
 import logging
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from typing import TypeGuard
 from uuid import UUID
 
 from app.domain.identity_contract import (
     AuthAdminPort,
     ProviderIdentitySummary,
+    ProviderUserPage,
     StorageUnavailable,
     UnitOfWorkFactory,
 )
@@ -20,7 +22,8 @@ from app.services.account_lifecycle import LifecycleError
 logger = logging.getLogger(__name__)
 
 PROVIDER_PAGE_SIZE = 100
-MAX_PROVIDER_PAGES = 10  # 1,000 identities: part of the contract (022 §11.10).
+MAX_PROVIDER_PAGES = 10
+MAX_PROVIDER_IDENTITIES = PROVIDER_PAGE_SIZE * MAX_PROVIDER_PAGES  # 1,000 (022 §11.10).
 ELIGIBLE_PROVIDERS = frozenset({"email", "google"})
 
 
@@ -65,20 +68,37 @@ def decode_pending_cursor(cursor: str) -> tuple[datetime, UUID]:
         raise ValueError("Invalid pagination cursor.") from None
 
 
+def _valid_page_envelope(result: object) -> TypeGuard[ProviderUserPage]:
+    try:
+        return (
+            isinstance(result, ProviderUserPage)
+            and result.outcome == "listed"
+            and isinstance(result.has_more, bool)
+            and isinstance(result.identities, tuple)
+        )
+    except Exception:
+        return False
+
+
 def _valid_summary(identity: object) -> bool:
-    return (
-        isinstance(identity, ProviderIdentitySummary)
-        and isinstance(identity.auth_user_id, UUID)
-        and isinstance(identity.email, str)
-        and bool(identity.email.strip())
-        and isinstance(identity.provider, str)
-        and bool(identity.provider.strip())
-        and isinstance(identity.created_at, datetime)
-        and isinstance(identity.email_confirmed, bool)
-        and isinstance(identity.banned, bool)
-        and isinstance(identity.anonymous, bool)
-        and isinstance(identity.deleted, bool)
-    )
+    try:
+        return (
+            isinstance(identity, ProviderIdentitySummary)
+            and isinstance(identity.auth_user_id, UUID)
+            and isinstance(identity.email, str)
+            and bool(identity.email.strip())
+            and len(identity.email) <= 254
+            and isinstance(identity.provider, str)
+            and bool(identity.provider.strip())
+            and isinstance(identity.created_at, datetime)
+            and identity.created_at.utcoffset() == timedelta(0)
+            and isinstance(identity.email_confirmed, bool)
+            and isinstance(identity.banned, bool)
+            and isinstance(identity.anonymous, bool)
+            and isinstance(identity.deleted, bool)
+        )
+    except Exception:
+        return False
 
 
 def _eligible(identity: ProviderIdentitySummary) -> bool:
@@ -115,7 +135,7 @@ class PendingAccountsService:
                 },
             ) from None
 
-        identities = self._read_provider()
+        identities, read_count = self._read_provider()
         candidates = [item for item in identities if _eligible(item)]
         try:
             with self.factory.read() as scope:
@@ -139,36 +159,52 @@ class PendingAccountsService:
             "Pending accounts listed",
             extra={
                 "event_code": "pending_accounts.listed",
-                "read_count": len(identities),
+                "read_count": read_count,
                 "listed_count": len(items),
             },
         )
         return PendingPage(items, next_after)
 
-    def _read_provider(self) -> list[ProviderIdentitySummary]:
+    def _read_provider(self) -> tuple[list[ProviderIdentitySummary], int]:
         seen: dict[UUID, ProviderIdentitySummary] = {}
+        read_count = 0
         has_more = True
         for page in range(1, MAX_PROVIDER_PAGES + 1):
             try:
                 result = self.provider.list_users(page, PROVIDER_PAGE_SIZE)
-            except Exception:
-                self._log_unavailable("pending_accounts.provider_failed", len(seen))
-                raise _provider_unavailable() from None
-            if result.outcome != "listed":
-                self._log_unavailable("pending_accounts.provider_failed", len(seen))
-                raise _provider_unavailable()
-            for identity in result.identities:
-                if not _valid_summary(identity):
-                    self._log_unavailable("pending_accounts.provider_failed", len(seen))
+                if not _valid_page_envelope(result):
+                    self._log_unavailable("pending_accounts.provider_failed", read_count)
                     raise _provider_unavailable()
+                page_items = tuple(result.identities)
+                has_more = result.has_more
+            except LifecycleError:
+                raise
+            except Exception:
+                self._log_unavailable("pending_accounts.provider_failed", read_count)
+                raise _provider_unavailable() from None
+
+            for identity in page_items[:PROVIDER_PAGE_SIZE]:
+                if not _valid_summary(identity):
+                    self._log_unavailable("pending_accounts.provider_failed", read_count)
+                    raise _provider_unavailable()
+
+            if (
+                len(page_items) > PROVIDER_PAGE_SIZE
+                or read_count + len(page_items) > MAX_PROVIDER_IDENTITIES
+            ):
+                read_count += len(page_items)
+                self._log_unavailable("pending_scan_bound_exceeded", read_count)
+                raise _provider_unavailable()
+
+            for identity in page_items:
+                read_count += 1
                 seen.setdefault(identity.auth_user_id, identity)
-            has_more = result.has_more
             if not has_more:
                 break
         if has_more:
-            self._log_unavailable("pending_scan_bound_exceeded", len(seen))
+            self._log_unavailable("pending_scan_bound_exceeded", read_count)
             raise _provider_unavailable()
-        return list(seen.values())
+        return list(seen.values()), read_count
 
     @staticmethod
     def _log_unavailable(event_code: str, read_count: int) -> None:

@@ -18,8 +18,8 @@ Contract status: `m1-identity/0.3.0-proposed` (**PROPOSED — provisional, not f
 3. **Error Envelopes (`status >= 400` JSON)**
    - Exact keys `{"error", "message", "request_id", "details"}`.
    - `error` matches the fixture exactly.
-   - `message` is human-facing copy owned by the frontend (`ADR7-7` / `api-design.md`); conformance asserts it is a non-empty string that never leaks bearer tokens, email addresses, provider IDs, or submitted invalid values.
-   - `details` matches the fixture exactly (`401` `reason` ∈ `{"missing", "malformed", "expired", "invalid"}`, `409` conflict metadata, `422 identity_verification_failed` `reason`), except on `422 validation_error` where each item must have exact keys `{"type", "loc", "msg"}`, exact `(type, loc)` matching the fixture, and a safe non-empty `msg` that never echoes submitted values or unknown property names.
+   - `message` is human-facing outer envelope copy owned by the frontend (`ADR7-7` / `api-design.md`); conformance asserts it is a non-empty string that never leaks bearer tokens, email addresses, provider IDs, or submitted invalid values.
+   - `details` matches the fixture exactly (`401` `reason` ∈ `{"missing", "malformed", "expired", "invalid"}`, `409` conflict metadata, `422 identity_verification_failed` `reason`), except on `422 validation_error` where each item must have exact keys `{"type", "loc", "msg"}` and exact `(type, loc)` matching the fixture. Validation items whose `msg` is explicitly specified by the contract (`json_invalid` → `"Malformed JSON."`, per `022` §11.2 / `025` §2 N-02) are compared for exact `msg` equality; generic Pydantic validation `msg` strings must be non-empty and never echo submitted values or unknown property names.
 4. **Success Bodies (`status < 400` JSON)**
    - Exact object key sets at every nesting level.
    - **Timestamps** (`022` §11: RFC 3339 UTC with `Z`, 0–6 fractional digits): validated as RFC 3339 UTC strings ending with `Z` and compared by parsed UTC `datetime` value for seeded records (and verified as aware UTC timestamps for write-time generated fields).
