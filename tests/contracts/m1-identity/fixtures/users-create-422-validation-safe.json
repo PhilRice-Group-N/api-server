@@ -1,0 +1,64 @@
+{
+  "fixture_id": "users-create-422-validation-safe",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "common",
+  "covers": [
+    "safe validation failure"
+  ],
+  "description": "A top-level unknown property keeps the containing body location and omits the property name and submitted values.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/users",
+    "headers": {
+      "Authorization": "Bearer <synthetic-access-token:admin-a>",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "auth_user_id": "d4e5f6a7-b8c9-4d0e-9f1a-3b4c5d6e7f80",
+      "expected_email": "new.operator@example.invalid",
+      "display_name": "SYNTHETIC-SENSITIVE-VALUE-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "role": "superuser",
+      "is_admin": true
+    }
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_786387e113c9e3528b5dc9f7d68080d2"
+    },
+    "body": {
+      "error": "validation_error",
+      "message": "Request validation failed.",
+      "request_id": "req_786387e113c9e3528b5dc9f7d68080d2",
+      "details": {
+        "errors": [
+          {
+            "type": "string_too_long",
+            "loc": [
+              "body",
+              "display_name"
+            ],
+            "msg": "String should have at most 120 characters"
+          },
+          {
+            "type": "literal_error",
+            "loc": [
+              "body",
+              "role"
+            ],
+            "msg": "Input should be 'admin', 'researcher', 'operator' or 'evaluator'"
+          },
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "body"
+            ],
+            "msg": "Extra inputs are not permitted"
+          }
+        ]
+      }
+    }
+  }
+}

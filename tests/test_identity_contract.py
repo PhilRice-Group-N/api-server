@@ -63,6 +63,8 @@ def test_contract_dataclasses_are_frozen_and_slotted() -> None:
         contract.AuditEventRecord,
         contract.ProviderIdentity,
         contract.ProviderLookup,
+        contract.ProviderIdentitySummary,
+        contract.ProviderUserPage,
     }
     for record in records:
         assert record.__dataclass_params__.frozen

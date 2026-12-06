@@ -1,0 +1,39 @@
+{
+  "fixture_id": "users-create-P-202-replay-pending",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "P",
+  "covers": [
+    "replay while pending",
+    "pending provisioning"
+  ],
+  "description": "A retry observes a marked account awaiting provider email confirmation; no new provider write occurs.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/users",
+    "headers": {
+      "Authorization": "Bearer <synthetic-access-token:admin-a>",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "idempotency_key": "8f0b2d4e-6a8c-4c0e-a2b4-3d5f7a9c1e6b",
+      "email": "new.operator@example.invalid",
+      "display_name": "New Operator N",
+      "role": "operator"
+    }
+  },
+  "response": {
+    "status": 202,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_de4b93593ca188dc777ede34075792bf",
+      "Retry-After": "30"
+    },
+    "body": {
+      "operation_id": "6e8a0c2d-4f6b-4a8c-9e0a-1c3e5a7b9d4f",
+      "state": "auth_created",
+      "retry_after_seconds": 30,
+      "pending_reason": "email_verification"
+    }
+  }
+}

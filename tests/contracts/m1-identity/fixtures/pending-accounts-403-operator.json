@@ -1,0 +1,32 @@
+{
+  "fixture_id": "pending-accounts-403-operator",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "L",
+  "covers": [
+    "unauthorized application role",
+    "pending accounts"
+  ],
+  "description": "Denies non-admin Operator O the pending-account list with the generic 403 forbidden envelope; the provider is not called.",
+  "request": {
+    "method": "GET",
+    "path": "/v1/pending-accounts",
+    "headers": {
+      "Authorization": "Bearer <synthetic-access-token:operator-o>"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_77d98d3380f1b3db8b3951962835127b"
+    },
+    "body": {
+      "error": "forbidden",
+      "message": "You do not have permission to perform this action.",
+      "request_id": "req_77d98d3380f1b3db8b3951962835127b",
+      "details": {}
+    }
+  }
+}

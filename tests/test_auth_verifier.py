@@ -505,6 +505,7 @@ def test_role_gate_and_registered_route_inventory():
     assert routes == {
         ("GET", "/v1/health"),
         ("GET", "/v1/auth/me"),
+        ("GET", "/v1/pending-accounts"),
         ("GET", "/v1/users"),
         ("POST", "/v1/users"),
         ("GET", "/v1/users/{user_id}"),

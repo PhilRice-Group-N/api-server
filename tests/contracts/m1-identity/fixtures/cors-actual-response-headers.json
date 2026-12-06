@@ -1,0 +1,35 @@
+{
+  "fixture_id": "cors-actual-response-headers",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "common",
+  "covers": [
+    "exposed headers"
+  ],
+  "description": "Exposes X-Request-ID, Retry-After, and Location to browser JavaScript on an actual CORS request from an allowed origin.",
+  "request": {
+    "method": "GET",
+    "path": "/v1/auth/me",
+    "headers": {
+      "Authorization": "Bearer <synthetic-access-token:researcher-r>",
+      "Origin": "http://localhost:5173"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_a98296d9c544c7d67312420df8ec5bb4",
+      "Access-Control-Allow-Origin": "http://localhost:5173",
+      "Access-Control-Expose-Headers": "X-Request-ID, Retry-After, Location",
+      "Vary": "Origin"
+    },
+    "body": {
+      "id": "5b7e9d1f-2a4c-4e6b-8d0f-1a3c5e7b9d2f",
+      "display_name": "Researcher R",
+      "role": "researcher",
+      "is_active": true
+    }
+  }
+}

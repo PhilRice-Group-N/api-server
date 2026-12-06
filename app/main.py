@@ -25,6 +25,7 @@ from app.errors import register_error_handlers
 from app.integrations.fake_auth_admin import FakeAuthAdmin
 from app.routers.v1.auth import router as auth_router
 from app.routers.v1.health import router as health_router
+from app.routers.v1.pending_accounts import router as pending_accounts_router
 from app.routers.v1.users import router as users_router
 from app.security.auth import HumanTokenVerifier
 
@@ -103,4 +104,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(users_router)
+    app.include_router(pending_accounts_router)
     return app

@@ -1,0 +1,40 @@
+{
+  "fixture_id": "users-patch-200-deactivate",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "common",
+  "covers": [
+    "deactivation"
+  ],
+  "description": "Deactivates Researcher R from expected_version 3, incrementing version to 4 and setting deactivated_at.",
+  "request": {
+    "method": "PATCH",
+    "path": "/v1/users/5b7e9d1f-2a4c-4e6b-8d0f-1a3c5e7b9d2f",
+    "headers": {
+      "Authorization": "Bearer <synthetic-access-token:admin-a>",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "expected_version": 3,
+      "is_active": false
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_fa3f083d00de884bb0cf8c0937b247eb"
+    },
+    "body": {
+      "id": "5b7e9d1f-2a4c-4e6b-8d0f-1a3c5e7b9d2f",
+      "display_name": "Researcher R",
+      "role": "researcher",
+      "is_active": false,
+      "created_at": "2026-12-01T10:00:00.000000Z",
+      "updated_at": "2026-12-03T09:00:00.000000Z",
+      "created_by_user_id": "3f6c1a2e-8b4d-4c1e-9a7f-2d5e6b7c8a90",
+      "deactivated_at": "2026-12-03T09:00:00.000000Z",
+      "version": 4
+    }
+  }
+}

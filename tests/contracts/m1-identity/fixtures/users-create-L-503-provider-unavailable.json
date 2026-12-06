@@ -1,0 +1,38 @@
+{
+  "fixture_id": "users-create-L-503-provider-unavailable",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "L",
+  "covers": [
+    "provider outage"
+  ],
+  "description": "Returns 503 auth_provider_unavailable with Retry-After and writes no user row when Supabase Auth admin is unreachable.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/users",
+    "headers": {
+      "Authorization": "Bearer <synthetic-access-token:admin-a>",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "auth_user_id": "d4e5f6a7-b8c9-4d0e-9f1a-3b4c5d6e7f80",
+      "expected_email": "new.operator@example.invalid",
+      "display_name": "New Operator N",
+      "role": "operator"
+    }
+  },
+  "response": {
+    "status": 503,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_0f2a5cf25ab8e04fdea96690696f241b",
+      "Retry-After": "30"
+    },
+    "body": {
+      "error": "auth_provider_unavailable",
+      "message": "Authentication provider is temporarily unavailable.",
+      "request_id": "req_0f2a5cf25ab8e04fdea96690696f241b",
+      "details": {}
+    }
+  }
+}

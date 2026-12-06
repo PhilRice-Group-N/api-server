@@ -1,0 +1,41 @@
+{
+  "fixture_id": "users-patch-422-malformed-json",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "common",
+  "covers": [
+    "Malformed JSON returns a generic body-only diagnostic before authentication or resource lookup."
+  ],
+  "description": "Malformed JSON returns a generic body-only diagnostic before authentication or resource lookup.",
+  "request": {
+    "method": "PATCH",
+    "path": "/v1/users/5b7e9d1f-2a4c-4e6b-8d0f-1a3c5e7b9d2f",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{\"synthetic-malformed-property\":"
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_70ea42d52ff9e3f676e3e0bfe23b4de6"
+    },
+    "body": {
+      "error": "validation_error",
+      "message": "Request validation failed.",
+      "request_id": "req_70ea42d52ff9e3f676e3e0bfe23b4de6",
+      "details": {
+        "errors": [
+          {
+            "type": "json_invalid",
+            "loc": [
+              "body"
+            ],
+            "msg": "Malformed JSON."
+          }
+        ]
+      }
+    }
+  }
+}

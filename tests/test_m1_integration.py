@@ -1106,6 +1106,7 @@ def test_ac8_route_inventory_declares_roles_and_openapi_bearer_security() -> Non
     assert declared == {
         ("GET", "/v1/health"): None,
         ("GET", "/v1/auth/me"): all_active_roles,
+        ("GET", "/v1/pending-accounts"): admin_only,
         ("GET", "/v1/users"): admin_only,
         ("POST", "/v1/users"): admin_only,
         ("GET", "/v1/users/{user_id}"): admin_only,
@@ -1116,6 +1117,7 @@ def test_ac8_route_inventory_declares_roles_and_openapi_bearer_security() -> Non
     assert schema["paths"]["/v1/health"]["get"].get("security") is None
     for path, method in (
         ("/v1/auth/me", "get"),
+        ("/v1/pending-accounts", "get"),
         ("/v1/users", "get"),
         ("/v1/users", "post"),
         ("/v1/users/{user_id}", "get"),

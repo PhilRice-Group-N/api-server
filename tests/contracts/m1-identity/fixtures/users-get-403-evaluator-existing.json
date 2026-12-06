@@ -1,0 +1,31 @@
+{
+  "fixture_id": "users-get-403-evaluator-existing",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "common",
+  "covers": [
+    "generic denial"
+  ],
+  "description": "Denies Evaluator E on GET /v1/users/{id} for an existing user before resource lookup.",
+  "request": {
+    "method": "GET",
+    "path": "/v1/users/5b7e9d1f-2a4c-4e6b-8d0f-1a3c5e7b9d2f",
+    "headers": {
+      "Authorization": "Bearer <synthetic-access-token:evaluator-e>"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_9d81c821f5402e91ef2a77c5743a48c3"
+    },
+    "body": {
+      "error": "forbidden",
+      "message": "You do not have permission to perform this action.",
+      "request_id": "req_9d81c821f5402e91ef2a77c5743a48c3",
+      "details": {}
+    }
+  }
+}

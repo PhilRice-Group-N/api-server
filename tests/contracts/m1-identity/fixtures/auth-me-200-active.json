@@ -1,0 +1,31 @@
+{
+  "fixture_id": "auth-me-200-active",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "common",
+  "covers": [
+    "valid active identity"
+  ],
+  "description": "Returns the active application profile and role for Researcher R.",
+  "request": {
+    "method": "GET",
+    "path": "/v1/auth/me",
+    "headers": {
+      "Authorization": "Bearer <synthetic-access-token:researcher-r>"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_89f20848dd502ebe1cff93d15885a273"
+    },
+    "body": {
+      "id": "5b7e9d1f-2a4c-4e6b-8d0f-1a3c5e7b9d2f",
+      "display_name": "Researcher R",
+      "role": "researcher",
+      "is_active": true
+    }
+  }
+}

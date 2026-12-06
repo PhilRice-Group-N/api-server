@@ -1,0 +1,46 @@
+{
+  "fixture_id": "users-create-P-200-replay-completed",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "P",
+  "covers": [
+    "idempotent replay (terminal)",
+    "idempotent replay"
+  ],
+  "description": "Returns 200 UserCreated with the completed user and operation_id when Admin A replays a completed Package P request.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/users",
+    "headers": {
+      "Authorization": "Bearer <synthetic-access-token:admin-a>",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "idempotency_key": "8f0b2d4e-6a8c-4c0e-a2b4-3d5f7a9c1e6b",
+      "email": "new.operator@example.invalid",
+      "display_name": "New Operator N",
+      "role": "operator"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_ea8afe30b08a40e3a5ce33a2088102ad"
+    },
+    "body": {
+      "user": {
+        "id": "4a6c8e0f-2b4d-4f6a-88c0-9e1b3d5f7a2c",
+        "display_name": "New Operator N",
+        "role": "operator",
+        "is_active": true,
+        "created_at": "2026-12-03T08:15:30.123456Z",
+        "updated_at": "2026-12-03T08:15:30.123456Z",
+        "created_by_user_id": "3f6c1a2e-8b4d-4c1e-9a7f-2d5e6b7c8a90",
+        "deactivated_at": null,
+        "version": 1
+      },
+      "operation_id": "6e8a0c2d-4f6b-4a8c-9e0a-1c3e5a7b9d4f"
+    }
+  }
+}
