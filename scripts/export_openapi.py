@@ -44,6 +44,266 @@ DRAFT_ERRORS = {
     "draft_export_run": ("400", "401", "403", "404", "422", "501", "503"),
 }
 
+DRAFT_DTO_SCHEMAS: dict[str, dict[str, Any]] = {
+    "SessionCreateRequestDraft": {
+        "type": "object",
+        "required": ["sample_id", "capture_source", "started_at"],
+        "properties": {
+            "session_id": {"type": ["string", "null"], "format": "uuid"},
+            "sample_id": {"type": "string", "format": "uuid"},
+            "device_id": {"type": ["string", "null"], "format": "uuid"},
+            "cultivar_id": {"type": ["string", "null"], "format": "uuid"},
+            "capture_source": {"type": "string"},
+            "started_at": {"type": "string", "format": "date-time"},
+            "notes": {"type": ["string", "null"]},
+        },
+        "additionalProperties": False,
+    },
+    "SessionCreateResponseDraft": {
+        "type": "object",
+        "required": ["session_id", "status"],
+        "properties": {
+            "session_id": {"type": "string", "format": "uuid"},
+            "status": {"const": "created"},
+        },
+        "additionalProperties": False,
+    },
+    "PairUploadRequestDraft": {
+        "type": "object",
+        "required": ["rgb", "nir", "metadata"],
+        "properties": {
+            "rgb": {"type": "string", "format": "binary"},
+            "nir": {"type": "string", "format": "binary"},
+            "metadata": {"type": "string", "contentMediaType": "application/json"},
+        },
+        "additionalProperties": False,
+    },
+    "PairUploadResponseDraft": {
+        "type": "object",
+        "required": ["image_pair_id", "qc_status"],
+        "properties": {
+            "image_pair_id": {"type": "string", "format": "uuid"},
+            "qc_status": {"type": "string"},
+        },
+        "additionalProperties": False,
+    },
+    "RunEnqueueRequestDraft": {
+        "type": "object",
+        "required": [
+            "idempotency_key",
+            "image_pair_id",
+            "model_artifact_id",
+            "paradigm",
+            "runtime_config",
+        ],
+        "properties": {
+            "idempotency_key": {"type": "string", "minLength": 1},
+            "image_pair_id": {"type": "string", "format": "uuid"},
+            "model_artifact_id": {"type": "string", "format": "uuid"},
+            "paradigm": {"enum": ["paradigm_1_end_to_end", "paradigm_2_modular_nir"]},
+            "runtime_config": {"type": "object"},
+            "calibration_profile_id": {"type": ["string", "null"], "format": "uuid"},
+            "parent_masks_source_run_id": {"type": ["string", "null"], "format": "uuid"},
+        },
+        "additionalProperties": False,
+    },
+    "SweepResponseDraft": {
+        "type": "object",
+        "required": ["read_only", "stored_operational_threshold", "points"],
+        "properties": {
+            "read_only": {"const": True},
+            "stored_operational_threshold": {"const": 0.5},
+            "points": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["threshold", "count_chalky_pct"],
+                    "properties": {
+                        "threshold": {"type": "number", "minimum": 0, "maximum": 1},
+                        "count_chalky_pct": {
+                            "type": ["number", "null"],
+                            "minimum": 0,
+                            "maximum": 100,
+                        },
+                    },
+                    "additionalProperties": False,
+                },
+            },
+        },
+        "additionalProperties": False,
+    },
+    "ExportJSONResponseDraft": {
+        "type": "object",
+        "required": ["manifest", "kernels"],
+        "properties": {
+            "manifest": {
+                "type": "object",
+                "required": ["run_id"],
+                "properties": {"run_id": {"type": "string", "format": "uuid"}},
+                "additionalProperties": False,
+            },
+            "kernels": {
+                "type": "array",
+                "items": {"$ref": "#/components/schemas/CanonicalKernelRecordV1Draft"},
+            },
+        },
+        "additionalProperties": False,
+    },
+    "BlindedTaskResponseDraft": {
+        "type": "object",
+        "required": ["assignment_id", "image_pair_id", "ai_labels_hidden"],
+        "properties": {
+            "assignment_id": {"type": "string", "format": "uuid"},
+            "image_pair_id": {"type": "string", "format": "uuid"},
+            "ai_labels_hidden": {"const": True},
+        },
+        "additionalProperties": False,
+    },
+    "EvaluationSubmissionRequestDraft": {
+        "type": "object",
+        "required": [
+            "assignment_id",
+            "reference_kernel_id",
+            "judgment",
+            "annotation_version",
+            "chalk_mask_status",
+        ],
+        "properties": {
+            "assignment_id": {"type": "string", "format": "uuid"},
+            "reference_kernel_id": {"type": "string", "format": "uuid"},
+            "judgment": {"type": "string"},
+            "annotation_version": {"type": "string"},
+            "chalk_mask_status": {"type": "string"},
+            "chalk_mask_rle": {"type": ["object", "null"]},
+            "grain_mask_rle": {"type": ["object", "null"]},
+        },
+        "additionalProperties": False,
+    },
+    "EvaluationSubmissionResponseDraft": {
+        "type": "object",
+        "required": ["submission_id", "ai_labels_hidden"],
+        "properties": {
+            "submission_id": {"type": "string", "format": "uuid"},
+            "ai_labels_hidden": {"const": True},
+        },
+        "additionalProperties": False,
+    },
+    "EdgeSyncRequestDraft": {
+        "type": "object",
+        "required": [
+            "event_type",
+            "idempotency_key",
+            "payload_sha256",
+            "image_pair_id",
+            "run_id",
+            "assets",
+            "payload",
+        ],
+        "properties": {
+            "event_type": {"type": "string"},
+            "idempotency_key": {"type": "string", "minLength": 1},
+            "payload_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "image_pair_id": {"type": ["string", "null"], "format": "uuid"},
+            "run_id": {"type": ["string", "null"], "format": "uuid"},
+            "assets": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["role", "sha256"],
+                    "properties": {
+                        "role": {"type": "string"},
+                        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                    },
+                    "additionalProperties": False,
+                },
+            },
+            "payload": {"type": "object"},
+        },
+        "additionalProperties": False,
+    },
+    "EdgeSyncResponseDraft": {
+        "type": "object",
+        "required": ["status", "image_pair_id"],
+        "properties": {
+            "status": {"enum": ["acknowledged", "acknowledged_replay"]},
+            "image_pair_id": {"type": ["string", "null"], "format": "uuid"},
+        },
+        "additionalProperties": False,
+    },
+    "BenchmarkRecordDraft": {
+        "type": "object",
+        "required": [
+            "model_family",
+            "model_arm",
+            "quantification_paradigm",
+            "seed",
+            "stratum",
+            "metrics",
+        ],
+        "properties": {
+            "model_family": {"type": "string"},
+            "model_arm": {"type": "string"},
+            "quantification_paradigm": {"type": "string"},
+            "seed": {"type": "integer"},
+            "stratum": {"type": "string"},
+            "metrics": {"type": "object", "additionalProperties": {"type": ["number", "null"]}},
+        },
+        "additionalProperties": False,
+    },
+    "BenchmarksResponseDraft": {
+        "type": "object",
+        "required": ["items", "contract_status"],
+        "properties": {
+            "items": {
+                "type": "array",
+                "items": {"$ref": "#/components/schemas/BenchmarkRecordDraft"},
+            },
+            "contract_status": {"const": "canonical-blueprint-draft"},
+        },
+        "additionalProperties": False,
+    },
+    "RunListQueryDraft": {
+        "type": "object",
+        "properties": {
+            "after": {"type": ["string", "null"]},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 1000},
+            "sample_id": {"type": "string", "format": "uuid"},
+            "image_pair_id": {"type": "string", "format": "uuid"},
+            "model_artifact_id": {"type": "string", "format": "uuid"},
+            "job_status": {"enum": ["queued", "running", "succeeded", "failed"]},
+        },
+        "additionalProperties": False,
+    },
+    "RunsPageDraft": {
+        "type": "object",
+        "required": ["items", "next_after"],
+        "properties": {
+            "items": {"type": "array", "items": {"$ref": "#/components/schemas/RunStatusDraft"}},
+            "next_after": {"type": ["string", "null"]},
+        },
+        "additionalProperties": False,
+    },
+}
+
+DRAFT_REQUEST_SCHEMA = {
+    "draft_create_session": "SessionCreateRequestDraft",
+    "draft_upload_pair": "PairUploadRequestDraft",
+    "draft_enqueue_run": "RunEnqueueRequestDraft",
+    "draft_submit_evaluation": "EvaluationSubmissionRequestDraft",
+    "draft_edge_sync": "EdgeSyncRequestDraft",
+}
+DRAFT_RESPONSE_SCHEMAS = {
+    "draft_create_session": {"201": "SessionCreateResponseDraft"},
+    "draft_upload_pair": {"201": "PairUploadResponseDraft"},
+    "draft_run_sweep": {"200": "SweepResponseDraft"},
+    "draft_export_run": {"200": "ExportJSONResponseDraft"},
+    "draft_get_blinded_task": {"200": "BlindedTaskResponseDraft"},
+    "draft_submit_evaluation": {"201": "EvaluationSubmissionResponseDraft"},
+    "draft_edge_sync": {"200": "EdgeSyncResponseDraft", "201": "EdgeSyncResponseDraft"},
+    "draft_list_benchmarks": {"200": "BenchmarksResponseDraft"},
+    "proposal_list_runs": {"200": "RunsPageDraft"},
+}
+
 
 def _add_draft_contract(document: dict[str, Any]) -> None:
     """Pair live routes with non-executable route proposals in the WG-3 catalog."""
@@ -83,6 +343,7 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
         },
         "additionalProperties": False,
     }
+    document["components"]["schemas"].update(DRAFT_DTO_SCHEMAS)
     paths = document["paths"]
     routes = [
         (route, "canonical-blueprint-draft", "wg3-canonical-draft")
@@ -91,6 +352,24 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
         (route, "proposed-unapproved-adr007", "proposed-unapproved")
         for route in catalog["proposed_unapproved"]["adr007_routes"]
     ]
+    run_list_catalog_entry = next(
+        route
+        for route in catalog["proposed_unapproved"]["od_b01_routes"]
+        if route["method"] == "GET" and route["path"] == "/v1/runs"
+    )
+    routes.append(
+        (
+            {
+                **run_list_catalog_entry,
+                "operation_id": "proposal_list_runs",
+                "summary": "List runs with filters",
+                "gate": 1,
+                "auth": "human",
+            },
+            "proposed-unapproved-od-b01",
+            "proposed-unapproved",
+        )
+    )
     for route, maturity, tag in routes:
         path_item = paths.setdefault(route["path"], {})
         method = route["method"].lower()
@@ -99,6 +378,8 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
         security = [{"HTTPBearer": []}]
         if route.get("auth") == "device":
             security = [{"DeviceID": [], "DeviceToken": []}]
+        elif route.get("auth") == "human_or_device":
+            security = [{"HTTPBearer": []}, {"DeviceID": [], "DeviceToken": []}]
         operation_id = route["operation_id"]
         default_success = ("200",) if operation_id.startswith("proposal_list") else ("201",)
         response_codes = {
@@ -133,6 +414,11 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
             "description": (
                 "Canonical blueprint route represented for consumer review. "
                 "Not implemented by this checkout; no route freeze is implied."
+                + (
+                    " Device credentials are scoped to sessions owned by the authenticated device."
+                    if route.get("auth") == "human_or_device"
+                    else ""
+                )
             ),
             "tags": [tag],
             "security": security,
@@ -144,19 +430,15 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
             "x-auth-before-gate": True,
         }
         if method in {"post", "put", "patch"}:
-            body_schema = {"type": "object", "additionalProperties": True}
+            schema_name = DRAFT_REQUEST_SCHEMA.get(operation_id)
+            body_schema = (
+                {"$ref": f"#/components/schemas/{schema_name}"}
+                if schema_name
+                else {"type": "object", "additionalProperties": True}
+            )
             body_type = "application/json"
             if operation_id == "draft_upload_pair":
                 body_type = "multipart/form-data"
-                body_schema = {
-                    "type": "object",
-                    "required": ["rgb", "nir", "metadata"],
-                    "properties": {
-                        "rgb": {"type": "string", "format": "binary"},
-                        "nir": {"type": "string", "format": "binary"},
-                        "metadata": {"type": "string", "contentMediaType": "application/json"},
-                    },
-                }
             operation["requestBody"] = {
                 "required": True,
                 "content": {body_type: {"schema": body_schema}},
@@ -177,20 +459,43 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
             "draft_export_run": [("format", "string")],
             "draft_list_run_kernels": [("after", "string"), ("view", "string")],
         }.get(operation_id, [])
+        if operation_id == "proposal_list_runs":
+            query_parameters = [
+                ("after", "string"),
+                ("limit", "integer"),
+                ("sample_id", "string"),
+                ("image_pair_id", "string"),
+                ("model_artifact_id", "string"),
+                ("job_status", "string"),
+            ]
+            operation["x-request-query-schema"] = {"$ref": "#/components/schemas/RunListQueryDraft"}
         for name, kind in query_parameters:
             parameter = {
                 "name": name,
                 "in": "query",
-                "required": name != "after",
+                "required": name != "after" and operation_id != "proposal_list_runs",
                 "schema": {"type": kind},
             }
             if name == "format":
                 parameter["schema"]["enum"] = ["json", "csv"]
             if name == "view":
                 parameter["schema"]["enum"] = ["full", "summary"]
+            if operation_id == "proposal_list_runs" and name == "job_status":
+                parameter["schema"]["enum"] = ["queued", "running", "succeeded", "failed"]
             operation.setdefault("parameters", []).append(parameter)
+        for code, schema_name in DRAFT_RESPONSE_SCHEMAS.get(operation_id, {}).items():
+            responses[code]["content"]["application/json"]["schema"] = {
+                "$ref": f"#/components/schemas/{schema_name}"
+            }
         if operation_id == "draft_export_run":
             responses["200"]["content"]["text/csv"] = {"schema": {"type": "string"}}
+        if operation_id == "proposal_list_runs":
+            operation["x-consumer-query-example"] = json.loads(
+                (ROOT / "fixtures/wg3/run-list-v1.json").read_text(encoding="utf-8")
+            )["query"]
+            operation["responses"]["200"]["content"]["application/json"]["schema"] = {
+                "$ref": "#/components/schemas/RunsPageDraft"
+            }
         path_item[method] = operation
 
     for path_item in paths.values():
@@ -204,6 +509,7 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
             elif operation.get("x-contract-status") is None:
                 operation["x-contract-status"] = "approved-foundation"
                 operation["x-executable"] = True
+    paths["/v1/health"]["get"]["x-executable"] = True
     identity_roles = {
         ("/v1/auth/me", "get"): ["admin", "researcher", "operator", "evaluator"],
         ("/v1/users", "get"): ["admin"],
@@ -213,7 +519,6 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
     }
     for (path, method), roles in identity_roles.items():
         operation = paths[path][method]
-        operation["security"] = [{"HTTPBearer": []}]
         operation["x-required-roles"] = roles
         operation["x-contract-status"] = "approved-m1-identity"
         identity_errors = {
@@ -224,19 +529,20 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
             ("/v1/users/{user_id}", "patch"): ("400", "401", "403", "404", "409", "422", "503"),
         }[(path, method)]
         for code in identity_errors:
-            operation.setdefault("responses", {}).setdefault(
-                code,
-                {
-                    "description": "Standard safe API error envelope.",
-                    "content": {
-                        "application/json": {
-                            "schema": {"$ref": "#/components/schemas/DraftErrorEnvelope"}
-                        }
-                    },
+            operation.setdefault("responses", {})[code] = {
+                "description": "Standard M1 safe API error envelope.",
+                "content": {
+                    "application/json": {"schema": {"$ref": "#/components/schemas/ErrorEnvelope"}}
                 },
-            )
+            }
+        operation["responses"]["422"] = {
+            "description": "Request validation failed; details use the safe M1 envelope.",
+            "content": {
+                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorEnvelope"}}
+            },
+        }
     document["x-proposed-unapproved"] = {
-        "adr": "ADR-007 (documentation-and-architecture PR #15, open proposal)",
+        "adr": "ADR-007 (documentation-and-architecture PR #15, merged; ADR remains proposed)",
         "dashboard_issue": "web-dashboard#3 (S-1 chalkiness-first / estimated PNS fields)",
         "status": "proposed-unapproved",
         "note": "These consumer expectations are not approved API contract fields or routes.",
@@ -328,9 +634,16 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
                     "run_id": {"type": "string", "format": "uuid"},
                     "last_error_class": {"type": "string"},
                     "last_error": {"type": "string"},
-                    "published_run_id": {"type": "null"},
-                    "fallback_used": {"const": False},
+                    "published_run_id": {
+                        "type": "null",
+                        "description": "Proposed addition; absent from the approved blueprint.",
+                    },
+                    "fallback_used": {
+                        "const": False,
+                        "description": "Proposed addition; absent from the approved blueprint.",
+                    },
                 },
+                "x-proposed-fields": ["published_run_id", "fallback_used"],
                 "description": (
                     "Missing or checksum-mismatched model artifact fails the job; no run is "
                     "published and no fallback artifact is used."
@@ -343,7 +656,7 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
                     {"$ref": "#/components/schemas/RunSucceeded"},
                     {"$ref": "#/components/schemas/RunFailed"},
                 ],
-                "discriminator": {"propertyName": "status"},
+                "discriminator": {"propertyName": "job_status"},
                 "x-contract-status": "canonical-blueprint-draft",
             },
             "RunKernelsPageDraft": {
@@ -471,9 +784,6 @@ def build_document() -> dict[str, Any]:
         for operation in path_item.values():
             if not isinstance(operation, dict):
                 continue
-            operation_id = operation.get("operationId")
-            if operation_id:
-                operation["operationId"] = operation_id
             operation["x-contract-status"] = "approved-foundation"
     document["info"]["version"] = "v1-draft/0.2.0"
     document["info"]["description"] = (

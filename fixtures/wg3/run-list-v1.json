@@ -1,0 +1,12 @@
+{
+  "fixture_version": "wg3-consumer-draft/0.1.0",
+  "contract_status": "proposed-unapproved-od-b01",
+  "query": {
+    "after": null,
+    "limit": 100,
+    "sample_id": "6f1c2a9e-0000-4000-8000-000000000002",
+    "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
+    "model_artifact_id": "6f1c2a9e-0000-4000-8000-000000000005",
+    "job_status": "queued"
+  }
+}

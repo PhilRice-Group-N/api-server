@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from typing import get_args
 from uuid import UUID
 
 import pytest
@@ -13,9 +14,10 @@ from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator, ValidationError
 
 from app.config import Settings
-from app.domain.identity_contract import Principal
+from app.domain.identity_contract import Principal, Role
 from app.errors import GrainVisionError
 from app.main import create_app
+from app.routers.v1.users import get_admin_principal
 from app.schemas.auth import AuthMeResponse
 from app.schemas.users import (
     LinkUserRequest,
@@ -30,6 +32,15 @@ from scripts.export_openapi import OUTPUT, ROOT, build_document, render_document
 
 def _json(relative_path: str) -> dict:
     return json.loads((ROOT / relative_path).read_text(encoding="utf-8"))
+
+
+def _resolve_component_schema(document: dict, schema: dict) -> dict:
+    reference = schema.get("$ref")
+    if reference is None:
+        return schema
+    prefix = "#/components/schemas/"
+    assert reference.startswith(prefix)
+    return document["components"]["schemas"][reference.removeprefix(prefix)]
 
 
 def _find_template_path(document: dict, actual_path: str, method: str) -> dict:
@@ -52,6 +63,7 @@ def test_openapi_document_is_structurally_valid_and_has_complete_route_tiers() -
     assert document["openapi"].startswith("3.1.")
     assert document["x-contract-scope"]["maturity"] == "proposed"
     assert document["x-wg3-route-catalog"]["gate0"] == "pending"
+    assert document["paths"]["/v1/health"]["get"]["x-executable"] is True
     raw = create_app(Settings(database_url="sqlite:///:memory:")).openapi()
     for path, method in [
         ("/v1/auth/me", "get"),
@@ -60,11 +72,10 @@ def test_openapi_document_is_structurally_valid_and_has_complete_route_tiers() -
         ("/v1/users/{user_id}", "get"),
         ("/v1/users/{user_id}", "patch"),
     ]:
-        expected_security = raw["paths"][path][method].get("security")
-        if expected_security is not None:
-            assert document["paths"][path][method]["security"] == expected_security
-        else:
-            assert document["paths"][path][method]["security"] == [{"HTTPBearer": []}]
+        assert document["paths"][path][method].get("security") == raw["paths"][path][method].get(
+            "security"
+        )
+        assert document["paths"][path][method].get("security")
     schemas = document["components"]["schemas"]
     assert "HTTPBearer" in document["components"]["securitySchemes"]
     assert {"DeviceID", "DeviceToken"} <= document["components"]["securitySchemes"].keys()
@@ -88,7 +99,7 @@ def test_openapi_document_is_structurally_valid_and_has_complete_route_tiers() -
             assert path_names <= declared
             if path != "/v1/health":
                 assert {"401", "403", "503"} <= set(operation["responses"])
-        assert not ({"409", "501"} & set(document["paths"]["/v1/auth/me"]["get"]["responses"]))
+    assert not ({"409", "501"} & set(document["paths"]["/v1/auth/me"]["get"]["responses"]))
 
     for path, method in [
         ("/v1/auth/me", "get"),
@@ -98,6 +109,28 @@ def test_openapi_document_is_structurally_valid_and_has_complete_route_tiers() -
         ("/v1/users/{user_id}", "patch"),
     ]:
         assert document["paths"][path][method]["x-contract-status"] == "approved-m1-identity"
+        assert (
+            document["paths"][path][method]["responses"]["422"]["content"]["application/json"][
+                "schema"
+            ]["$ref"]
+            == "#/components/schemas/ErrorEnvelope"
+        )
+        for code, response in document["paths"][path][method]["responses"].items():
+            if code.startswith("2"):
+                continue
+            assert response["content"]["application/json"]["schema"]["$ref"] == (
+                "#/components/schemas/ErrorEnvelope"
+            )
+    for path, method in [
+        ("/v1/users", "get"),
+        ("/v1/users", "post"),
+        ("/v1/users/{user_id}", "get"),
+        ("/v1/users/{user_id}", "patch"),
+    ]:
+        assert set(document["paths"][path][method]["x-required-roles"]) == set(
+            get_admin_principal.allowed_roles
+        )
+    assert set(document["paths"]["/v1/auth/me"]["get"]["x-required-roles"]) == set(get_args(Role))
     for route in document["x-wg3-route-catalog"]["canonical_routes"]:
         assert route["x-contract-status"] == "canonical-blueprint-draft"
         operation = document["paths"][route["path"]][route["method"].lower()]
@@ -121,6 +154,26 @@ def test_openapi_document_is_structurally_valid_and_has_complete_route_tiers() -
         for route in document["x-wg3-route-catalog"]["identity_routes"]["routes"]
     )
     assert document["x-proposed-unapproved"]["status"] == "proposed-unapproved"
+    run_status = schemas["RunStatusDraft"]
+    assert run_status["discriminator"]["propertyName"] == "job_status"
+    assert schemas["RunFailed"]["x-proposed-fields"] == ["published_run_id", "fallback_used"]
+    assert document["paths"]["/v1/sessions"]["post"]["security"] == [
+        {"HTTPBearer": []},
+        {"DeviceID": [], "DeviceToken": []},
+    ]
+    assert "device" in document["paths"]["/v1/sessions"]["post"]["x-required-roles"]
+    assert document["paths"]["/v1/runs"]["get"]["x-contract-status"] == (
+        "proposed-unapproved-od-b01"
+    )
+    run_list_fixture = _json("fixtures/wg3/run-list-v1.json")
+    query_schema = schemas["RunListQueryDraft"]
+    Draft202012Validator(query_schema, format_checker=Draft202012Validator.FORMAT_CHECKER).validate(
+        run_list_fixture["query"]
+    )
+    assert (
+        document["paths"]["/v1/runs"]["get"]["x-consumer-query-example"]
+        == run_list_fixture["query"]
+    )
 
 
 def test_identity_fixtures_round_trip_through_merged_pydantic_models() -> None:
@@ -147,6 +200,23 @@ def test_canonical_route_and_run_fixtures_match_draft_schemas() -> None:
     fixtures = _json("fixtures/wg3/canonical-routes-v1.json")
     assert len(fixtures["routes"]) == 11
     run_schemas = document["components"]["schemas"]
+    request_dtos = {
+        "draft_create_session": "SessionCreateRequestDraft",
+        "draft_upload_pair": "PairUploadRequestDraft",
+        "draft_enqueue_run": "RunEnqueueRequestDraft",
+        "draft_submit_evaluation": "EvaluationSubmissionRequestDraft",
+        "draft_edge_sync": "EdgeSyncRequestDraft",
+    }
+    response_dtos = {
+        "draft_create_session": "SessionCreateResponseDraft",
+        "draft_upload_pair": "PairUploadResponseDraft",
+        "draft_run_sweep": "SweepResponseDraft",
+        "draft_get_blinded_task": "BlindedTaskResponseDraft",
+        "draft_submit_evaluation": "EvaluationSubmissionResponseDraft",
+        "draft_edge_sync": "EdgeSyncResponseDraft",
+        "draft_list_benchmarks": "BenchmarksResponseDraft",
+        "draft_export_run": "ExportJSONResponseDraft",
+    }
     for route in fixtures["routes"]:
         path = route["path"].split("?")[0]
         operation = _find_template_path(document, path, route["method"])
@@ -157,8 +227,15 @@ def test_canonical_route_and_run_fixtures_match_draft_schemas() -> None:
         request = route.get("request")
         if request is not None:
             content = operation["requestBody"]["content"]
-            request_schema = next(iter(content.values()))["schema"]
-            Draft202012Validator(request_schema).validate(request)
+            request_schema = _resolve_component_schema(
+                document, next(iter(content.values()))["schema"]
+            )
+            Draft202012Validator(
+                request_schema, format_checker=Draft202012Validator.FORMAT_CHECKER
+            ).validate(request)
+            dto = request_dtos.get(operation["operationId"])
+            if dto:
+                assert request_schema == run_schemas[dto]
         for response in route.get("responses", [route.get("response", {})]):
             assert isinstance(response, dict)
             state = response.get("job_status", response.get("status"))
@@ -166,6 +243,11 @@ def test_canonical_route_and_run_fixtures_match_draft_schemas() -> None:
                 Draft202012Validator(
                     run_schemas[f"Run{state.title()}"],
                     format_checker=Draft202012Validator.FORMAT_CHECKER,
+                ).validate(response)
+            dto = response_dtos.get(operation["operationId"])
+            if dto:
+                Draft202012Validator(
+                    run_schemas[dto], format_checker=Draft202012Validator.FORMAT_CHECKER
                 ).validate(response)
         if path.endswith("/kernels"):
             assert route["response"] == {"items": [], "next_after": None}
@@ -208,6 +290,30 @@ def test_48_field_golden_fixture_and_projection_isolation() -> None:
     golden = _json("fixtures/wg3/kernel-v1-golden-provisional.json")["record"]
     assert len(schema["properties"]) == 48
     assert set(golden) == set(schema["properties"])
+    assert golden["registration_status"] == "converged"
+    assert golden["residual_measurement_source"] == "calibration_target"
+    assert golden["quantification_paradigm"] == "paradigm_2_modular_nir"
+    assert golden["measurement_validity"] == "valid"
+    assert golden["grain_class"] == "milled_grain"
+    assert golden["exploratory_severity_band"] == "high"
+    expected_enums = {
+        "registration_status": ["converged", "failed", "not_required_rgb_only"],
+        "residual_measurement_source": ["calibration_target", "embedded_landmarks", None],
+        "quantification_paradigm": ["paradigm_2_modular_nir"],
+        "measurement_validity": [
+            "valid",
+            "excluded_class",
+            "invalid_registration",
+            "invalid_missing_nir",
+            "invalid_geometry",
+            "invalid_ambiguous_association",
+            "invalid_uncertain_roi",
+        ],
+        "grain_class": ["milled_grain", "discolored", "red", "paddy_admixture", "foreign_matter"],
+        "exploratory_severity_band": ["trace_or_clear", "moderate", "high", "severe", None],
+    }
+    for name, enum_values in expected_enums.items():
+        assert schema["properties"][name]["enum"] == enum_values
     Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER).validate(
         golden
     )
@@ -240,6 +346,14 @@ def test_48_field_golden_fixture_and_projection_isolation() -> None:
 
 def test_digest_vectors_use_canonical_json_and_sha256() -> None:
     vector_file = _json("fixtures/wg3/digest-vectors-v1.json")
+    numeric_vector = next(
+        vector for vector in vector_file["vectors"] if vector["name"].startswith("numeric-")
+    )
+    assert numeric_vector["value"]["payload"]["cultivar"] == "NSIC Rc 222 — Malagkit (Pula)"
+    assert all(
+        isinstance(value, int) and not isinstance(value, bool)
+        for value in numeric_vector["value"]["payload"]["measurements"].values()
+    )
     for vector in vector_file["vectors"]:
         value = dict(vector["value"])
         value["assets"] = sorted(

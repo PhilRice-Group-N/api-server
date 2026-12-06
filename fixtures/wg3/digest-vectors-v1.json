@@ -1,6 +1,6 @@
 {
   "algorithm": "SHA-256",
-  "canonicalization": "UTF-8 JSON, object keys sorted lexicographically, no insignificant whitespace; assets sorted by role then sha256",
+  "canonicalization": "UTF-8 JSON, object keys sorted lexicographically, no insignificant whitespace; assets sorted by role then sha256; numeric payload values are integers only pending a shared RFC 8785 implementation",
   "input_fields": [
     "event_type",
     "payload",
@@ -50,18 +50,17 @@
         "payload": {
           "measurements": {
             "integer": 1,
-            "whole_float": 1.0,
-            "fraction": 0.5,
-            "small": 1e-07
+            "count": 10,
+            "small_integer": 7
           },
-          "cultivar": "??"
+          "cultivar": "NSIC Rc 222 — Malagkit (Pula)"
         },
         "assets": [],
         "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
         "run_id": "6f1c2a9e-0000-4000-8000-000000000006"
       },
-      "canonical_json": "{\"assets\":[],\"event_type\":\"capture_pair_upload\",\"image_pair_id\":\"6f1c2a9e-0000-4000-8000-000000000004\",\"payload\":{\"cultivar\":\"??\",\"measurements\":{\"fraction\":0.5,\"integer\":1,\"small\":1e-07,\"whole_float\":1.0}},\"run_id\":\"6f1c2a9e-0000-4000-8000-000000000006\"}",
-      "sha256": "d2d23dfdb25f7bbaf465ca246fa7f2f0343cac23b2e0e03a22b5225a470f95f1"
+      "canonical_json": "{\"assets\":[],\"event_type\":\"capture_pair_upload\",\"image_pair_id\":\"6f1c2a9e-0000-4000-8000-000000000004\",\"payload\":{\"cultivar\":\"NSIC Rc 222 — Malagkit (Pula)\",\"measurements\":{\"count\":10,\"integer\":1,\"small_integer\":7}},\"run_id\":\"6f1c2a9e-0000-4000-8000-000000000006\"}",
+      "sha256": "debca13c89dda58f13a4d435e0d1e0eeaaaa6b50baa01722be2e3415527a3482"
     },
     {
       "name": "unsorted-assets-normalized",

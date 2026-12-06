@@ -32,6 +32,88 @@
         "type": "object",
         "x-contract-status": "approved-m1-identity"
       },
+      "BenchmarkRecordDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "metrics": {
+            "additionalProperties": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "object"
+          },
+          "model_arm": {
+            "type": "string"
+          },
+          "model_family": {
+            "type": "string"
+          },
+          "quantification_paradigm": {
+            "type": "string"
+          },
+          "seed": {
+            "type": "integer"
+          },
+          "stratum": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_family",
+          "model_arm",
+          "quantification_paradigm",
+          "seed",
+          "stratum",
+          "metrics"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "BenchmarksResponseDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "contract_status": {
+            "const": "canonical-blueprint-draft"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BenchmarkRecordDraft"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "contract_status"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "BlindedTaskResponseDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_labels_hidden": {
+            "const": true
+          },
+          "assignment_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "image_pair_id",
+          "ai_labels_hidden"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "CanonicalKernelRecordV1Draft": {
         "$id": "https://grainvision.invalid/contracts/gv-kernel-v1.0.schema.json",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -137,10 +219,10 @@
           },
           "exploratory_severity_band": {
             "enum": [
-              "none",
-              "low",
+              "trace_or_clear",
               "moderate",
               "high",
+              "severe",
               null
             ],
             "type": [
@@ -151,9 +233,10 @@
           "grain_class": {
             "enum": [
               "milled_grain",
-              "paddy_grain",
-              "broken_grain",
-              "unknown"
+              "discolored",
+              "red",
+              "paddy_admixture",
+              "foreign_matter"
             ],
             "type": "string"
           },
@@ -239,8 +322,12 @@
           "measurement_validity": {
             "enum": [
               "valid",
-              "invalid",
-              "ineligible"
+              "excluded_class",
+              "invalid_registration",
+              "invalid_missing_nir",
+              "invalid_geometry",
+              "invalid_ambiguous_association",
+              "invalid_uncertain_roi"
             ],
             "type": "string"
           },
@@ -268,8 +355,7 @@
           },
           "quantification_paradigm": {
             "enum": [
-              "paradigm_1_end_to_end",
-              "paradigm_2_residual_chalk"
+              "paradigm_2_modular_nir"
             ],
             "type": "string"
           },
@@ -289,10 +375,9 @@
           },
           "registration_status": {
             "enum": [
-              "not_required_rgb_only",
-              "registered",
+              "converged",
               "failed",
-              "not_attempted"
+              "not_required_rgb_only"
             ],
             "type": "string"
           },
@@ -304,10 +389,8 @@
           },
           "residual_measurement_source": {
             "enum": [
-              "ecc",
-              "feature_match",
-              "manual",
-              "core",
+              "calibration_target",
+              "embedded_landmarks",
               null
             ],
             "type": [
@@ -458,6 +541,94 @@
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
+      "EdgeSyncRequestDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "assets": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "role": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "role",
+                "sha256"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "idempotency_key": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payload": {
+            "type": "object"
+          },
+          "payload_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "run_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "event_type",
+          "idempotency_key",
+          "payload_sha256",
+          "image_pair_id",
+          "run_id",
+          "assets",
+          "payload"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "EdgeSyncResponseDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "image_pair_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "acknowledged",
+              "acknowledged_replay"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "image_pair_id"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "ErrorEnvelope": {
         "description": "Canonical GrainVision API error envelope.",
         "properties": {
@@ -487,6 +658,97 @@
         "title": "ErrorEnvelope",
         "type": "object",
         "x-contract-status": "approved-m1-identity"
+      },
+      "EvaluationSubmissionRequestDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "annotation_version": {
+            "type": "string"
+          },
+          "assignment_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "chalk_mask_rle": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "chalk_mask_status": {
+            "type": "string"
+          },
+          "grain_mask_rle": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "judgment": {
+            "type": "string"
+          },
+          "reference_kernel_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "reference_kernel_id",
+          "judgment",
+          "annotation_version",
+          "chalk_mask_status"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "EvaluationSubmissionResponseDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_labels_hidden": {
+            "const": true
+          },
+          "submission_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "submission_id",
+          "ai_labels_hidden"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "ExportJSONResponseDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "kernels": {
+            "items": {
+              "$ref": "#/components/schemas/CanonicalKernelRecordV1Draft"
+            },
+            "type": "array"
+          },
+          "manifest": {
+            "additionalProperties": false,
+            "properties": {
+              "run_id": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "run_id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "manifest",
+          "kernels"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
       },
       "HTTPValidationError": {
         "properties": {
@@ -763,11 +1025,103 @@
         "type": "object",
         "x-contract-status": "approved-m1-identity"
       },
+      "PairUploadRequestDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "metadata": {
+            "contentMediaType": "application/json",
+            "type": "string"
+          },
+          "nir": {
+            "format": "binary",
+            "type": "string"
+          },
+          "rgb": {
+            "format": "binary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rgb",
+          "nir",
+          "metadata"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "PairUploadResponseDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "image_pair_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "qc_status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "image_pair_id",
+          "qc_status"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "RunEnqueueRequestDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "calibration_profile_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "idempotency_key": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "model_artifact_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "paradigm": {
+            "enum": [
+              "paradigm_1_end_to_end",
+              "paradigm_2_modular_nir"
+            ]
+          },
+          "parent_masks_source_run_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "runtime_config": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "image_pair_id",
+          "model_artifact_id",
+          "paradigm",
+          "runtime_config"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "RunFailed": {
         "description": "Missing or checksum-mismatched model artifact fails the job; no run is published and no fallback artifact is used.",
         "properties": {
           "fallback_used": {
-            "const": false
+            "const": false,
+            "description": "Proposed addition; absent from the approved blueprint."
           },
           "job_status": {
             "const": "failed"
@@ -779,6 +1133,7 @@
             "type": "string"
           },
           "published_run_id": {
+            "description": "Proposed addition; absent from the approved blueprint.",
             "type": "null"
           },
           "run_id": {
@@ -793,7 +1148,11 @@
           "last_error"
         ],
         "type": "object",
-        "x-contract-status": "canonical-blueprint-draft"
+        "x-contract-status": "canonical-blueprint-draft",
+        "x-proposed-fields": [
+          "published_run_id",
+          "fallback_used"
+        ]
       },
       "RunKernelsPageDraft": {
         "properties": {
@@ -814,6 +1173,44 @@
           "items",
           "next_after"
         ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "RunListQueryDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "job_status": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ]
+          },
+          "limit": {
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "model_artifact_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sample_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
@@ -863,7 +1260,7 @@
       },
       "RunStatusDraft": {
         "discriminator": {
-          "propertyName": "status"
+          "propertyName": "job_status"
         },
         "oneOf": [
           {
@@ -927,6 +1324,141 @@
           "mean_r_chalk",
           "area_weighted_chalky_pct",
           "official_gravimetric_chalky_pct"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "RunsPageDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RunStatusDraft"
+            },
+            "type": "array"
+          },
+          "next_after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_after"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "SessionCreateRequestDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "capture_source": {
+            "type": "string"
+          },
+          "cultivar_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "device_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sample_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "session_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sample_id",
+          "capture_source",
+          "started_at"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "SessionCreateResponseDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "session_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "const": "created"
+          }
+        },
+        "required": [
+          "session_id",
+          "status"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "SweepResponseDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "points": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "count_chalky_pct": {
+                  "maximum": 100,
+                  "minimum": 0,
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "threshold": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "threshold",
+                "count_chalky_pct"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "read_only": {
+            "const": true
+          },
+          "stored_operational_threshold": {
+            "const": 0.5
+          }
+        },
+        "required": [
+          "read_only",
+          "stored_operational_threshold",
+          "points"
         ],
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
@@ -1223,14 +1755,7 @@
                 }
               }
             },
-            "description": "Missing, malformed, expired, or invalid bearer token.",
-            "headers": {
-              "WWW-Authenticate": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
+            "description": "Standard M1 safe API error envelope."
           },
           "403": {
             "content": {
@@ -1240,7 +1765,17 @@
                 }
               }
             },
-            "description": "The local account or role is not permitted."
+            "description": "Standard M1 safe API error envelope."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Request validation failed; details use the safe M1 envelope."
           },
           "503": {
             "content": {
@@ -1250,14 +1785,7 @@
                 }
               }
             },
-            "description": "Authentication key service or database is unavailable.",
-            "headers": {
-              "Retry-After": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
+            "description": "Standard M1 safe API error envelope."
           }
         },
         "security": [
@@ -1297,8 +1825,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/BenchmarksResponseDraft"
                 }
               }
             },
@@ -1380,8 +1907,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/EdgeSyncRequestDraft"
               }
             }
           },
@@ -1392,8 +1918,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/EdgeSyncResponseDraft"
                 }
               }
             },
@@ -1403,8 +1928,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/EdgeSyncResponseDraft"
                 }
               }
             },
@@ -1523,8 +2047,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/EvaluationSubmissionRequestDraft"
               }
             }
           },
@@ -1535,8 +2058,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/EvaluationSubmissionResponseDraft"
                 }
               }
             },
@@ -1674,8 +2196,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/BlindedTaskResponseDraft"
                 }
               }
             },
@@ -1778,7 +2299,8 @@
         "tags": [
           "health"
         ],
-        "x-contract-status": "approved-foundation"
+        "x-contract-status": "approved-foundation",
+        "x-executable": true
       }
     },
     "/v1/pending-accounts": {
@@ -1994,6 +2516,167 @@
       }
     },
     "/v1/runs": {
+      "get": {
+        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
+        "operationId": "proposal_list_runs",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sample_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "image_pair_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model_artifact_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "job_status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "queued",
+                "running",
+                "succeeded",
+                "failed"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunsPageDraft"
+                }
+              }
+            },
+            "description": "Provisional response example; not an executable route."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List runs with filters",
+        "tags": [
+          "proposed-unapproved"
+        ],
+        "x-auth-before-gate": true,
+        "x-consumer-query-example": {
+          "after": null,
+          "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
+          "job_status": "queued",
+          "limit": 100,
+          "model_artifact_id": "6f1c2a9e-0000-4000-8000-000000000005",
+          "sample_id": "6f1c2a9e-0000-4000-8000-000000000002"
+        },
+        "x-contract-status": "proposed-unapproved-od-b01",
+        "x-executable": false,
+        "x-gate": "1",
+        "x-request-query-schema": {
+          "$ref": "#/components/schemas/RunListQueryDraft"
+        },
+        "x-required-roles": [
+          "admin",
+          "researcher",
+          "operator"
+        ]
+      },
       "post": {
         "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
         "operationId": "draft_enqueue_run",
@@ -2001,8 +2684,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/RunEnqueueRequestDraft"
               }
             }
           },
@@ -2300,8 +2982,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/ExportJSONResponseDraft"
                 }
               },
               "text/csv": {
@@ -2600,8 +3281,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/SweepResponseDraft"
                 }
               }
             },
@@ -2713,14 +3393,13 @@
     },
     "/v1/sessions": {
       "post": {
-        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
+        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied. Device credentials are scoped to sessions owned by the authenticated device.",
         "operationId": "draft_create_session",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/SessionCreateRequestDraft"
               }
             }
           },
@@ -2731,8 +3410,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/SessionCreateResponseDraft"
                 }
               }
             },
@@ -2812,6 +3490,10 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "DeviceID": [],
+            "DeviceToken": []
           }
         ],
         "summary": "Create capture session",
@@ -2838,7 +3520,8 @@
         "x-required-roles": [
           "admin",
           "researcher",
-          "operator"
+          "operator",
+          "device"
         ]
       }
     },
@@ -2861,26 +3544,7 @@
           "content": {
             "multipart/form-data": {
               "schema": {
-                "properties": {
-                  "metadata": {
-                    "contentMediaType": "application/json",
-                    "type": "string"
-                  },
-                  "nir": {
-                    "format": "binary",
-                    "type": "string"
-                  },
-                  "rgb": {
-                    "format": "binary",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "rgb",
-                  "nir",
-                  "metadata"
-                ],
-                "type": "object"
+                "$ref": "#/components/schemas/PairUploadRequestDraft"
               }
             }
           },
@@ -2891,8 +3555,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/PairUploadResponseDraft"
                 }
               }
             },
@@ -3110,41 +3773,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Standard safe API error envelope."
+            "description": "Standard M1 safe API error envelope."
           },
           "403": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Standard safe API error envelope."
+            "description": "Standard M1 safe API error envelope."
           },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Request validation failed; details use the safe M1 envelope."
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Standard safe API error envelope."
+            "description": "Standard M1 safe API error envelope."
           }
         },
         "security": [
@@ -3208,61 +3871,61 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Standard safe API error envelope."
+            "description": "Standard M1 safe API error envelope."
           },
           "401": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Standard safe API error envelope."
+            "description": "Standard M1 safe API error envelope."
           },
           "403": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Standard safe API error envelope."
+            "description": "Standard M1 safe API error envelope."
           },
           "409": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Standard safe API error envelope."
+            "description": "Standard M1 safe API error envelope."
           },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Request validation failed; details use the safe M1 envelope."
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Standard safe API error envelope."
+            "description": "Standard M1 safe API error envelope."
           }
         },
         "security": [
@@ -3333,51 +3996,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Standard safe API error envelope."
+            "description": "Standard M1 safe API error envelope."
           },
           "403": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Standard safe API error envelope."
+            "description": "Standard M1 safe API error envelope."
           },
           "404": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Standard safe API error envelope."
+            "description": "Standard M1 safe API error envelope."
           },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Request validation failed; details use the safe M1 envelope."
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Standard safe API error envelope."
+            "description": "Standard M1 safe API error envelope."
           }
         },
         "security": [
@@ -3450,71 +4113,71 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Standard safe API error envelope."
+            "description": "Standard M1 safe API error envelope."
           },
           "401": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Standard safe API error envelope."
+            "description": "Standard M1 safe API error envelope."
           },
           "403": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Standard safe API error envelope."
+            "description": "Standard M1 safe API error envelope."
           },
           "404": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Standard safe API error envelope."
+            "description": "Standard M1 safe API error envelope."
           },
           "409": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Standard safe API error envelope."
+            "description": "Standard M1 safe API error envelope."
           },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Request validation failed; details use the safe M1 envelope."
           },
           "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "Standard safe API error envelope."
+            "description": "Standard M1 safe API error envelope."
           }
         },
         "security": [
@@ -3556,7 +4219,7 @@
     "notice": "Live FastAPI routes are combined with explicitly non-executable WG-3 canonical draft operations. Issue #12 remains proposed; this is not a freeze or Gate 0 pass."
   },
   "x-proposed-unapproved": {
-    "adr": "ADR-007 (documentation-and-architecture PR #15, open proposal)",
+    "adr": "ADR-007 (documentation-and-architecture PR #15, merged; ADR remains proposed)",
     "dashboard_issue": "web-dashboard#3 (S-1 chalkiness-first / estimated PNS fields)",
     "note": "These consumer expectations are not approved API contract fields or routes.",
     "status": "proposed-unapproved"
@@ -3564,7 +4227,7 @@
   "x-wg3-route-catalog": {
     "canonical_routes": [
       {
-        "auth": "human",
+        "auth": "human_or_device",
         "gate": 1,
         "method": "POST",
         "operation_id": "draft_create_session",
@@ -3572,7 +4235,8 @@
         "roles": [
           "admin",
           "researcher",
-          "operator"
+          "operator",
+          "device"
         ],
         "summary": "Create capture session",
         "x-contract-status": "canonical-blueprint-draft"

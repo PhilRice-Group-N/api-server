@@ -4,7 +4,7 @@
   "issue_status": "proposed",
   "gate0": "pending",
   "canonical_routes": [
-    {"method": "POST", "path": "/v1/sessions", "operation_id": "draft_create_session", "summary": "Create capture session", "gate": 1, "auth": "human", "roles": ["admin", "researcher", "operator"]},
+    {"method": "POST", "path": "/v1/sessions", "operation_id": "draft_create_session", "summary": "Create capture session", "gate": 1, "auth": "human_or_device", "roles": ["admin", "researcher", "operator", "device"]},
     {"method": "POST", "path": "/v1/sessions/{session_id}/pairs", "operation_id": "draft_upload_pair", "summary": "Upload paired RGB and NIR images", "gate": 1, "auth": "human", "roles": ["admin", "researcher", "operator"]},
     {"method": "POST", "path": "/v1/runs", "operation_id": "draft_enqueue_run", "summary": "Enqueue inference run", "gate": 1, "auth": "human", "roles": ["admin", "researcher", "operator"]},
     {"method": "GET", "path": "/v1/runs/{run_id}", "operation_id": "draft_get_run", "summary": "Get run status or result", "gate": 1, "auth": "human", "roles": ["admin", "researcher", "operator"]},

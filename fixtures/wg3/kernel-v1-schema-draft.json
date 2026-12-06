@@ -126,17 +126,15 @@
     "quantification_paradigm": {
       "type": "string",
       "enum": [
-        "paradigm_1_end_to_end",
-        "paradigm_2_residual_chalk"
+        "paradigm_2_modular_nir"
       ]
     },
     "registration_status": {
       "type": "string",
       "enum": [
-        "not_required_rgb_only",
-        "registered",
+        "converged",
         "failed",
-        "not_attempted"
+        "not_required_rgb_only"
       ]
     },
     "registration_residual_px": {
@@ -151,10 +149,8 @@
         "null"
       ],
       "enum": [
-        "ecc",
-        "feature_match",
-        "manual",
-        "core",
+        "calibration_target",
+        "embedded_landmarks",
         null
       ]
     },
@@ -199,9 +195,10 @@
       "type": "string",
       "enum": [
         "milled_grain",
-        "paddy_grain",
-        "broken_grain",
-        "unknown"
+        "discolored",
+        "red",
+        "paddy_admixture",
+        "foreign_matter"
       ]
     },
     "is_eligible_for_chalkiness": {
@@ -211,8 +208,12 @@
       "type": "string",
       "enum": [
         "valid",
-        "invalid",
-        "ineligible"
+        "excluded_class",
+        "invalid_registration",
+        "invalid_missing_nir",
+        "invalid_geometry",
+        "invalid_ambiguous_association",
+        "invalid_uncertain_roi"
       ]
     },
     "invalid_reason": {
@@ -271,10 +272,10 @@
         "null"
       ],
       "enum": [
-        "none",
-        "low",
+        "trace_or_clear",
         "moderate",
         "high",
+        "severe",
         null
       ]
     },
