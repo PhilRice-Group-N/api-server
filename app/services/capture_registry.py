@@ -351,6 +351,20 @@ class CaptureSessionService:
                         device = scope.devices.get(creator.device_id)
                         if device is None or device.status != "active":
                             raise _error("forbidden", 403, "This action is not permitted.")
+                    if request.session_id is not None:
+                        existing = scope.sessions.get(request.session_id)
+                        if existing is not None:
+                            result = self._replay(existing, creator, request)
+                            if "cultivar_id" in request.model_fields_set:
+                                sample = scope.samples.get(existing.sample_id)
+                                if sample is not None and request.cultivar_id != sample.cultivar_id:
+                                    raise _error(
+                                        "cultivar_mismatch",
+                                        409,
+                                        "Cultivar does not match the sample.",
+                                    )
+                            scope.commit()
+                            return result
                     sample = scope.samples.get(request.sample_id)
                     if sample is None:
                         raise _error("not_found", 404, "Sample was not found.")
@@ -361,12 +375,6 @@ class CaptureSessionService:
                         raise _error(
                             "cultivar_mismatch", 409, "Cultivar does not match the sample."
                         )
-                    if request.session_id is not None:
-                        existing = scope.sessions.get(request.session_id)
-                        if existing is not None:
-                            result = self._replay(existing, creator, request)
-                            scope.commit()
-                            return result
                     if sample.archived_at is not None:
                         raise _error("sample_archived", 409, "Sample is archived.")
                     if (

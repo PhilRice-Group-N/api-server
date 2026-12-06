@@ -382,3 +382,47 @@ def test_pagination_limit_and_cursor_round_trip(context: dict[str, object]) -> N
     assert len(page.items) == 1 and page.next_after is not None
     second = cultivars.list(limit=1, after=encode_cursor(*page.next_after))
     assert len(second.items) == 1 and second.items[0].id != page.items[0].id
+
+
+def test_session_replay_precedes_sample_validation(context: dict[str, object]) -> None:
+    service = context["sessions"]
+    admin = UserCreator(context["users"]["admin"])
+    researcher = UserCreator(context["users"]["researcher"])
+    request = _session_request(context)
+    created, replayed = service.create(admin, request)
+    assert not replayed
+
+    _assert_error(
+        "forbidden",
+        403,
+        lambda: service.create(researcher, request.model_copy(update={"sample_id": uuid4()})),
+    )
+    _assert_error(
+        "immutable_record",
+        409,
+        lambda: service.create(admin, request.model_copy(update={"sample_id": uuid4()})),
+    )
+    replayed_record, is_replayed = service.create(admin, request)
+    assert is_replayed is True and replayed_record == created
+
+    c1_record, c1_replayed = service.create(
+        admin, request.model_copy(update={"cultivar_id": context["c1"]})
+    )
+    assert c1_replayed is True and c1_record == created
+
+    _assert_error(
+        "cultivar_mismatch",
+        409,
+        lambda: service.create(admin, request.model_copy(update={"cultivar_id": context["c2"]})),
+    )
+    _assert_error(
+        "cultivar_mismatch",
+        409,
+        lambda: service.create(admin, request.model_copy(update={"cultivar_id": None})),
+    )
+
+    with context["engine"].connect() as conn:
+        assert (
+            conn.execute(select(func.count()).select_from(CaptureSession.__table__)).scalar_one()
+            == 1
+        )
