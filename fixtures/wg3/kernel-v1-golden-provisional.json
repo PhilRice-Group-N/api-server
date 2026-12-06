@@ -20,7 +20,9 @@
     "model_version": "synthetic-v1",
     "model_artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "secondary_artifact_sha256": null,
-    "runtime_config": {"synthetic": true},
+    "runtime_config": {
+      "synthetic": true
+    },
     "quantification_paradigm": "paradigm_1_end_to_end",
     "registration_status": "not_required_rgb_only",
     "registration_residual_px": null,
@@ -49,8 +51,25 @@
     "confidence_chalky": 0.98,
     "length_mm": null,
     "width_mm": null,
-    "bbox_xyxy_px": [10, 20, 15, 22],
-    "grain_mask_rle": {"size": [2, 5], "counts": "10"},
-    "clipped_chalk_rle": {"size": [2, 5], "counts": "5,5"}
+    "bbox_xyxy_px": [
+      10,
+      20,
+      15,
+      22
+    ],
+    "grain_mask_rle": {
+      "size": [
+        2,
+        5
+      ],
+      "counts": "0:"
+    },
+    "clipped_chalk_rle": {
+      "size": [
+        2,
+        5
+      ],
+      "counts": "55"
+    }
   }
 }
