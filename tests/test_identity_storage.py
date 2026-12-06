@@ -247,7 +247,14 @@ def test_m1_users_and_audit_protections(owner_engine: Engine) -> None:
     ]
     if postgres:
         denied.extend(
-            ((f"TRUNCATE {audit}", "not permitted"), (f"TRUNCATE {users}", "not permitted"))
+            (
+                (f"TRUNCATE {audit}", "not permitted"),
+                (
+                    f"TRUNCATE {users}",
+                    # 0002 capture FKs make PostgreSQL refuse before the M1 trigger fires.
+                    "not permitted|referenced in a foreign key constraint",
+                ),
+            )
         )
     else:
         for operation in ("INSERT OR REPLACE", "REPLACE"):
@@ -545,7 +552,7 @@ def test_m1_restricted_login_and_runtime_health(migrated_db_url: str, role: str 
                 with TestClient(create_app(settings)) as client:
                     response = client.get("/v1/health")
                 assert response.status_code == 200
-                assert response.json()["alembic_current_revision"] == "0001_identity"
+                assert response.json()["alembic_current_revision"] == "0002_capture"
             finally:
                 runtime.dispose()
 
@@ -639,7 +646,7 @@ def test_m1_two_databases_share_group_across_setup_and_cleanup(
                                     conn.exec_driver_sql(
                                         "SELECT version_num FROM public.alembic_version"
                                     ).scalar_one()
-                                    == "0001_identity"
+                                    == "0002_capture"
                                 )
                         finally:
                             departing_runtime.dispose()
@@ -649,7 +656,7 @@ def test_m1_two_databases_share_group_across_setup_and_cleanup(
                                 conn.exec_driver_sql(
                                     "SELECT version_num FROM public.alembic_version"
                                 ).scalar_one()
-                                == "0001_identity"
+                                == "0002_capture"
                             )
                 with runtime.connect() as conn:
                     assert conn.exec_driver_sql(
