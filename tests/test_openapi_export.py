@@ -1,39 +1,244 @@
-"""Deterministic OpenAPI artifact checks for the implemented foundation surface."""
+"""Deterministic OpenAPI and WG-3 consumer draft compatibility checks."""
 
 from __future__ import annotations
 
 import hashlib
 import json
-from pathlib import Path
+import re
+from uuid import UUID
 
-from scripts.export_openapi import OUTPUT, build_document, render_document
+import pytest
+from fastapi import APIRouter, Depends
+from fastapi.testclient import TestClient
+from jsonschema import Draft202012Validator, ValidationError
+
+from app.config import Settings
+from app.domain.identity_contract import Principal
+from app.errors import GrainVisionError
+from app.main import create_app
+from app.schemas.auth import AuthMeResponse
+from app.schemas.users import (
+    LinkUserRequest,
+    UpdateUserRequest,
+    UserCreatedResponse,
+    UserPageResponse,
+    UserResponse,
+)
+from app.security.dependencies import get_principal, require_roles
+from scripts.export_openapi import OUTPUT, ROOT, build_document, render_document
 
 
-def test_pinned_openapi_matches_live_app() -> None:
+def _json(relative_path: str) -> dict:
+    return json.loads((ROOT / relative_path).read_text(encoding="utf-8"))
+
+
+def _find_template_path(document: dict, actual_path: str, method: str) -> dict:
+    for template, path_item in document["paths"].items():
+        parts = [
+            "[^/]+" if segment.startswith("{") and segment.endswith("}") else re.escape(segment)
+            for segment in template.split("/")
+        ]
+        if re.fullmatch("/".join(parts), actual_path) and method.lower() in path_item:
+            return path_item[method.lower()]
+    raise AssertionError(f"No OpenAPI operation for {method} {actual_path}")
+
+
+def test_pinned_openapi_matches_live_export_byte_for_byte() -> None:
     assert OUTPUT.read_bytes() == render_document(build_document())
 
 
-def test_openapi_artifact_is_valid_json_and_marks_scope() -> None:
+def test_openapi_document_is_structurally_valid_and_has_complete_route_tiers() -> None:
     document = json.loads(OUTPUT.read_text(encoding="utf-8"))
-    assert document["openapi"].startswith("3.")
-    assert document["x-contract-scope"]["maturity"] == "partial-foundation"
-    assert "/v1/health" in document["paths"]
+    assert document["openapi"].startswith("3.1.")
+    assert document["x-contract-scope"]["maturity"] == "proposed"
+    assert document["x-wg3-route-catalog"]["gate0"] == "pending"
+    schemas = document["components"]["schemas"]
+    assert "HTTPBearer" in document["components"]["securitySchemes"]
+    assert {"DeviceID", "DeviceToken"} <= document["components"]["securitySchemes"].keys()
+    for schema in schemas.values():
+        if isinstance(schema, dict) and "properties" in schema:
+            Draft202012Validator.check_schema(schema)
+
+    operation_ids: set[str] = set()
+    for path, path_item in document["paths"].items():
+        path_names = set(re.findall(r"\{([^}]+)}", path))
+        for method, operation in path_item.items():
+            if method not in {"get", "post", "patch", "put", "delete"}:
+                continue
+            assert operation["operationId"] not in operation_ids
+            operation_ids.add(operation["operationId"])
+            declared = {
+                param["name"]
+                for param in operation.get("parameters", [])
+                if param["in"] == "path" and param["required"]
+            }
+            assert path_names <= declared
+            if path != "/v1/health":
+                assert set(("401", "403", "409", "422", "501", "503")) <= set(
+                    operation["responses"]
+                )
+
+    for path, method in [
+        ("/v1/auth/me", "get"),
+        ("/v1/users", "get"),
+        ("/v1/users", "post"),
+        ("/v1/users/{user_id}", "get"),
+        ("/v1/users/{user_id}", "patch"),
+    ]:
+        assert document["paths"][path][method]["x-contract-status"] == "approved-m1-identity"
+    for route in document["x-wg3-route-catalog"]["canonical_routes"]:
+        assert route["x-contract-status"] == "canonical-blueprint-draft"
+        operation = document["paths"][route["path"]][route["method"].lower()]
+        assert operation["x-contract-status"] == "canonical-blueprint-draft"
+        assert operation["x-executable"] is False
+        assert operation["x-auth-before-gate"] is True
+        assert operation["security"]
+    pending = document["paths"]["/v1/pending-accounts"]["get"]
+    assert pending["x-contract-status"] == "proposed-unapproved-adr007"
+    proposed = document["x-wg3-route-catalog"]["proposed_unapproved"]
+    assert all(
+        route["x-contract-status"] == "proposed-unapproved-od-b01"
+        for route in proposed["od_b01_routes"]
+    )
+    assert all(
+        route["x-contract-status"] == "proposed-unapproved-adr007"
+        for route in proposed["adr007_routes"]
+    )
+    assert all(
+        route["x-contract-status"] == "approved-m1-identity"
+        for route in document["x-wg3-route-catalog"]["identity_routes"]["routes"]
+    )
+    assert document["x-proposed-unapproved"]["status"] == "proposed-unapproved"
 
 
-def test_draft_catalog_preserves_canonical_route_inventory() -> None:
-    path = Path(__file__).resolve().parents[1] / "fixtures/wg3/contract-catalog-v1.json"
-    catalog = json.loads(path.read_text(encoding="utf-8"))
-    assert catalog["maturity"] == "provisional-draft"
-    assert len(catalog["canonical_routes"]) == 11
-    assert catalog["gate0"] == "pending"
+def test_identity_fixtures_round_trip_through_merged_pydantic_models() -> None:
+    fixtures = _json("fixtures/wg3/identity-routes-v1.json")["fixtures"]
+    models = {
+        ("GET", "/v1/auth/me"): AuthMeResponse,
+        ("GET", "/v1/users"): UserPageResponse,
+        ("GET", "/v1/users/{user_id}"): UserResponse,
+        ("POST", "/v1/users"): UserCreatedResponse,
+        ("PATCH", "/v1/users/{user_id}"): UserResponse,
+    }
+    for fixture in fixtures:
+        key = (fixture["method"], fixture["path"])
+        model = models[key]
+        if key == ("POST", "/v1/users"):
+            LinkUserRequest.model_validate(fixture["request"])
+        elif key == ("PATCH", "/v1/users/{user_id}"):
+            UpdateUserRequest.model_validate(fixture["request"])
+        model.model_validate(fixture["response"])
 
 
-def test_digest_vector_matches_canonical_json() -> None:
-    path = Path(__file__).resolve().parents[1] / "fixtures/wg3/digest-vectors-v1.json"
-    vectors = json.loads(path.read_text(encoding="utf-8"))
-    for vector in vectors["vectors"]:
-        canonical = json.dumps(
-            vector["value"], ensure_ascii=False, sort_keys=True, separators=(",", ":")
+def test_canonical_route_and_run_fixtures_match_draft_schemas() -> None:
+    document = json.loads(OUTPUT.read_text(encoding="utf-8"))
+    fixtures = _json("fixtures/wg3/canonical-routes-v1.json")
+    assert len(fixtures["routes"]) == 11
+    run_schemas = document["components"]["schemas"]
+    for route in fixtures["routes"]:
+        path = route["path"].split("?")[0]
+        operation = _find_template_path(document, path, route["method"])
+        assert operation["x-contract-status"] == "canonical-blueprint-draft"
+        assert operation["x-consumer-request-example"] == route.get("request")
+        expected_responses = route.get("responses", [route.get("response")])
+        assert operation["x-consumer-response-examples"] == expected_responses
+        request = route.get("request")
+        if request is not None:
+            request_schema = operation["requestBody"]["content"]["application/json"]["schema"]
+            Draft202012Validator(request_schema).validate(request)
+        for response in route.get("responses", [route.get("response", {})]):
+            assert isinstance(response, dict)
+            if response.get("status") in {"queued", "running", "succeeded", "failed"}:
+                Draft202012Validator(run_schemas[f"Run{response['status'].title()}"]).validate(
+                    response
+                )
+        if path.endswith("/kernels"):
+            assert route["response"] == {"items": [], "next_after": None}
+    run_request = fixtures["routes"][2]["request"]
+    assert UUID(run_request["image_pair_id"])
+    for response in fixtures["routes"][2]["responses"]:
+        schema = run_schemas[f"Run{response['status'].title()}"]
+        Draft202012Validator(schema).validate(response)
+
+
+def test_errors_match_safe_envelope_schema_and_request_id_format() -> None:
+    document = json.loads(OUTPUT.read_text(encoding="utf-8"))
+    schema = document["components"]["schemas"]["DraftErrorEnvelope"]
+    fixture = _json("fixtures/wg3/errors-v1.json")
+    assert {item["status"] for item in fixture["error_envelopes"]} == {
+        401,
+        403,
+        409,
+        422,
+        501,
+        503,
+    }
+    for item in fixture["error_envelopes"]:
+        Draft202012Validator(schema).validate(item["body"])
+        assert re.fullmatch(r"req_[0-9a-f]{32}", item["body"]["request_id"])
+
+
+def test_uuid_and_kernel_identifiers_are_disjoint() -> None:
+    identifiers = _json("fixtures/wg3/identifiers-v1.json")
+    assert str(UUID(identifiers["api_database_uuid"])) == identifiers["api_database_uuid"]
+    assert re.fullmatch(r".+:k[0-9]+", identifiers["kernel_id"])
+    with pytest.raises(ValueError):
+        UUID(identifiers["kernel_id"])
+
+
+def test_48_field_golden_fixture_and_projection_isolation() -> None:
+    schema = _json("fixtures/wg3/kernel-v1-schema-draft.json")
+    golden = _json("fixtures/wg3/kernel-v1-golden-provisional.json")["record"]
+    assert len(schema["properties"]) == 48
+    assert set(golden) == set(schema["properties"])
+    Draft202012Validator(schema).validate(golden)
+    projections = _json("fixtures/wg3/projections-v1.json")["schemas"]
+    openapi_schemas = json.loads(OUTPUT.read_text(encoding="utf-8"))["components"]["schemas"]
+    assert "CanonicalKernelRecordV1Draft" not in projections
+    assert set(projections["KernelSummaryProjection"]) != set(golden)
+    assert set(projections["DashboardRunProjectionS1"]) != set(golden)
+    Draft202012Validator(openapi_schemas["DashboardRunProjectionS1"]).validate(
+        projections["DashboardRunProjectionS1"]
+    )
+    with pytest.raises(ValidationError):
+        Draft202012Validator(schema).validate(projections["KernelSummaryProjection"])
+
+
+def test_digest_vectors_use_canonical_json_and_sha256() -> None:
+    vector_file = _json("fixtures/wg3/digest-vectors-v1.json")
+    for vector in vector_file["vectors"]:
+        value = dict(vector["value"])
+        value["assets"] = sorted(
+            value["assets"], key=lambda asset: (asset["role"], asset["sha256"])
         )
+        canonical = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         assert canonical == vector["canonical_json"]
         assert hashlib.sha256(canonical.encode("utf-8")).hexdigest() == vector["sha256"]
+
+
+def test_authentication_and_role_gate_run_before_test_only_501() -> None:
+    app = create_app(Settings(database_url="sqlite:///:memory:"))
+    router = APIRouter()
+    gate_reached = False
+
+    @router.get("/test-only-gated-route", dependencies=[Depends(require_roles("admin"))])
+    def gated_route() -> None:
+        nonlocal gate_reached
+        gate_reached = True
+        raise GrainVisionError(
+            "Not available until gate.", error_code="not_available_until_gate", status_code=501
+        )
+
+    app.include_router(router, prefix="/v1")
+    with TestClient(app) as client:
+        unauthenticated = client.get("/v1/test-only-gated-route")
+        assert unauthenticated.status_code == 401
+        assert gate_reached is False
+
+        app.dependency_overrides[get_principal] = lambda: Principal(
+            UUID("7d9f1b3e-4c6a-4e8b-a0c2-3e5a7c9e1b4d"), "operator", "Synthetic Operator"
+        )
+        forbidden = client.get("/v1/test-only-gated-route")
+        assert forbidden.status_code == 403
+        assert gate_reached is False
+    app.dependency_overrides.clear()

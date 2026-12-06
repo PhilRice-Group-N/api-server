@@ -1,0 +1,6 @@
+{
+  "contract_status": "canonical-blueprint-draft",
+  "api_database_uuid": "6f1c2a9e-0000-4000-8000-000000000006",
+  "kernel_id": "6f1c2a9e-0000-4000-8000-000000000006:k0",
+  "note": "Entity IDs use UUID; scientific kernel_id is a run-scoped canonical string, never a UUID."
+}
