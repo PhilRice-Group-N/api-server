@@ -478,7 +478,8 @@ def test_r7_http_422_redacts_inputs_and_serializes_custom_validators(
     assert set(body.keys()) == {"error", "message", "request_id", "details"}
     assert body["error"] == "validation_error"
     assert body["message"] == "Request validation failed."
-    assert body["request_id"] == resp.headers["X-Request-ID"] == req_id
+    assert body["request_id"] == resp.headers["X-Request-ID"]
+    assert body["request_id"] != req_id
     assert set(body["details"].keys()) == {"errors"}
     errors = body["details"]["errors"]
     assert isinstance(errors, list) and len(errors) >= 1
@@ -513,7 +514,8 @@ def test_r8_http_422_malformed_json_omits_secret_and_ctx(tmp_path: Path) -> None
     body = resp.json()
     assert set(body.keys()) == {"error", "message", "request_id", "details"}
     assert body["error"] == "validation_error"
-    assert body["request_id"] == "req_r8_json"
+    assert body["request_id"] == resp.headers["X-Request-ID"]
+    assert body["request_id"] != "req_r8_json"
     errors = body["details"]["errors"]
     assert len(errors) == 1
     assert set(errors[0].keys()) == {"type", "loc", "msg"}
@@ -540,7 +542,8 @@ def test_strict_models_omit_unknown_property_names_at_each_level() -> None:
     assert set(body) == {"error", "message", "request_id", "details"}
     assert body["error"] == "validation_error"
     assert body["message"] == "Request validation failed."
-    assert body["request_id"] == resp.headers["X-Request-ID"] == "req_strict"
+    assert body["request_id"] == resp.headers["X-Request-ID"]
+    assert body["request_id"] != "req_strict"
     assert set(body["details"]) == {"errors"}
     errors = body["details"]["errors"]
     assert all(set(item) == {"type", "loc", "msg"} for item in errors)

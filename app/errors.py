@@ -34,6 +34,7 @@ class GrainVisionError(Exception):
         error_code: str | None = None,
         status_code: int | None = None,
         details: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.message = message
@@ -42,6 +43,7 @@ class GrainVisionError(Exception):
         if status_code is not None:
             self.status_code = status_code
         self.details = details or {}
+        self.headers = headers or {}
 
 
 class BadRequestError(GrainVisionError):
@@ -125,7 +127,11 @@ def register_error_handlers(app: FastAPI) -> None:
             request_id=_get_request_id(request),
             details=exc.details,
         )
-        return JSONResponse(status_code=exc.status_code, content=envelope.model_dump())
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=envelope.model_dump(),
+            headers=exc.headers,
+        )
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(

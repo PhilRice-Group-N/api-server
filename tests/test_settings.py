@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -40,12 +41,14 @@ def test_settings_default_starts_without_supabase(monkeypatch: pytest.MonkeyPatc
 def test_settings_parses_comma_and_json_cors_origins() -> None:
     s_csv = Settings(
         _env_file=None,
+        env="test",
         cors_allowed_origins="http://localhost:5173, http://127.0.0.1:5173",
     )
     assert s_csv.cors_allowed_origins == ["http://localhost:5173", "http://127.0.0.1:5173"]
 
     s_json = Settings(
         _env_file=None,
+        env="test",
         cors_allowed_origins='["https://dashboard.example.org"]',
     )
     assert s_json.cors_allowed_origins == ["https://dashboard.example.org"]
@@ -88,6 +91,9 @@ def test_settings_accepts_valid_prod_configuration() -> None:
         log_level="INFO",
         database_url="postgresql+psycopg://gv_app:s3cure_r0tated_val@db.example.org:5432/gv",
         cors_allowed_origins=["https://grainvision.example.org"],
+        supabase_url="https://project.supabase.co",
+        auth_issuer="https://project.supabase.co/auth/v1",
+        auth_jwks_url="https://project.supabase.co/auth/v1/.well-known/jwks.json",
     )
     assert settings.env == "prod"
 
@@ -119,12 +125,14 @@ def test_app_factory_error_envelope_and_request_id(tmp_path) -> None:
     )
     app = create_app(settings)
     with TestClient(app) as client:
-        resp = client.get("/v1/nonexistent")
+        resp = client.get("/v1/nonexistent", headers={"X-Request-ID": "req_client_supplied"})
         assert resp.status_code == 404
         assert "X-Request-ID" in resp.headers
         body = resp.json()
         assert body["error"] == "not_found"
         assert body["request_id"] == resp.headers["X-Request-ID"]
+        assert body["request_id"] != "req_client_supplied"
+        assert re.fullmatch(r"req_[0-9a-f]{32}", body["request_id"])
         assert isinstance(body["details"], dict)
 
 
