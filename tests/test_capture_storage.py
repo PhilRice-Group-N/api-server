@@ -280,7 +280,11 @@ def test_immutable_columns_and_allowed_transitions(
                 if isinstance(original, int)
                 else "changed"
             )
-            with pytest.raises(DBAPIError), owner_engine.begin() as conn:
+            # The trigger message proves the trigger, not an FK or CHECK, refused it.
+            with (
+                pytest.raises(DBAPIError, match="immutable|not permitted"),
+                owner_engine.begin() as conn,
+            ):
                 conn.execute(
                     table.update()
                     .where(table.c[key] == identifiers[model])
@@ -509,7 +513,10 @@ def test_postgres_runtime_grants_and_platform_revokes(
                     else "INSERT INTO gv.devices (id) "
                     "VALUES ('00000000-0000-0000-0000-000000000000')"
                 )
-                with pytest.raises(DBAPIError), runtime.begin() as conn:
+                with (
+                    pytest.raises(DBAPIError, match="permission denied"),
+                    runtime.begin() as conn,
+                ):
                     conn.exec_driver_sql(statement)
     finally:
         runtime.dispose()

@@ -161,8 +161,11 @@ class CultivarService:
                 scope.commit()
         except UniquenessConflict as exc:
             if exc.field == "nsic_code":
-                with self.factory.read() as scope:
-                    existing = scope.cultivars.by_nsic_code(request.nsic_code)
+                try:
+                    with self.factory.read() as scope:
+                        existing = scope.cultivars.by_nsic_code(request.nsic_code)
+                except StorageUnavailable:
+                    raise _database_error() from None
                 if existing is not None:
                     raise _error(
                         "cultivar_exists",
