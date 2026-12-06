@@ -38,12 +38,18 @@ def get_account_service(request: Request) -> AccountLifecycleService:
 
 
 def _raise_http(exc: LifecycleError) -> None:
+    if exc.code == "auth_provider_unavailable":
+        raise ServiceUnavailableError(
+            exc.message,
+            error_code=exc.code,
+            details=exc.details,
+            headers={"Retry-After": "30"},
+        ) from None
     raise GrainVisionError(
         exc.message,
         error_code=exc.code,
         status_code=exc.status_code,
         details=exc.details,
-        headers={"Retry-After": "30"} if exc.code == "auth_provider_unavailable" else None,
     ) from None
 
 
