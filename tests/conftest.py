@@ -38,6 +38,17 @@ def make_alembic_config(database_url: str) -> Config:
     return cfg
 
 
+@pytest.fixture(autouse=True)
+def _isolated_blob_root(
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Path:
+    """Set GV_BLOB_ROOT to a created per-test temporary directory."""
+    blob_root = tmp_path_factory.mktemp("gv_blobs")
+    monkeypatch.setenv("GV_BLOB_ROOT", str(blob_root))
+    return blob_root
+
+
 @pytest.fixture
 def isolated_postgres() -> Iterator[Engine]:
     """Give each case a fresh cluster so it never changes the shared test roles."""

@@ -16,3 +16,4 @@ class HealthResponse(BaseModel):
     alembic_current_revision: str | None
     alembic_head_revision: str | None
     alembic_up_to_date: bool
+    blob_store_ready: bool
