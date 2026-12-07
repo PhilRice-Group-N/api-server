@@ -360,3 +360,50 @@ def test_list_users_x_total_count_exact_multiple_terminates() -> None:
     page = adapter.list_users(2, 5)
     assert page.outcome == "listed"
     assert page.has_more is False
+
+
+def test_default_transport_passes_max_bytes_plus_one_to_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pydantic import SecretStr
+
+    from app.integrations.supabase_auth_admin import SupabaseAuthAdmin
+
+    read_args: list[int | None] = []
+    uid = uuid4()
+    responses = [
+        json.dumps(_user_payload(uid)).encode("utf-8"),
+        json.dumps({"users": [_user_payload(uid)]}).encode("utf-8"),
+    ]
+
+    class _StubResponse:
+        status = 200
+        headers = {"Content-Type": "application/json"}
+
+        def __init__(self, payload: bytes) -> None:
+            self._payload = payload
+
+        def read(self, amt: int | None = None) -> bytes:
+            read_args.append(amt)
+            return self._payload[:amt] if amt is not None else self._payload
+
+        def close(self) -> None:
+            pass
+
+    class _StubOpener:
+        def open(self, _request: object, *, timeout: float) -> _StubResponse:
+            return _StubResponse(responses.pop(0))
+
+    monkeypatch.setattr(
+        "app.integrations.supabase_auth_admin.build_opener",
+        lambda *_handlers: _StubOpener(),
+    )
+
+    adapter = SupabaseAuthAdmin(
+        supabase_url="https://example.supabase.co",
+        secret_key=SecretStr(_SECRET),
+        timeout=2.0,
+    )
+    assert adapter.get_user(uid).outcome == "verified"
+    assert adapter.list_users(1, 10).outcome == "listed"
+    assert read_args == [64 * 1024 + 1, 4 * 1024 * 1024 + 1]

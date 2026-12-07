@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import ipaddress
+import logging
 from collections.abc import Callable
 from typing import Any
 
@@ -28,9 +29,10 @@ def local_dependencies(
     url = settings.database_url.get_secret_value()
     parsed = make_url(url)
     hosted_options: dict[str, Any] | None = None
+    hosted_port: int | None = None
     if hosted:
         try:
-            _, _, hosted_options = validate_local_target(
+            _, hosted_port, hosted_options = validate_local_target(
                 url, hosted=True, authorization_ref=authorization_ref
             )
         except ProvisioningError as exc:
@@ -58,10 +60,19 @@ def local_dependencies(
         raise ValueError("Provider issuer must match the configured token issuer.")
     engine = create_db_engine(url, connect_args=hosted_options)
     if parsed.drivername == "postgresql+psycopg":
+        psycopg_logger = logging.getLogger("psycopg") if hosted else None
+        previous_disabled = psycopg_logger.disabled if psycopg_logger is not None else False
+        if psycopg_logger is not None:
+            # The driver can log the endpoint and server-supplied diagnostic text.
+            psycopg_logger.disabled = True
         try:
             with engine.connect() as connection:
                 live = connection.connection.driver_connection.info
                 hostaddr = live.hostaddr
+                if hosted and live.port != hosted_port:
+                    raise ValueError(
+                        "The live database connection is not the configured local target."
+                    )
                 if not hosted and (
                     not hostaddr
                     or not ipaddress.ip_address(hostaddr).is_loopback
@@ -83,4 +94,7 @@ def local_dependencies(
             raise ValueError(
                 "The live database connection is not the configured local target."
             ) from None
+        finally:
+            if psycopg_logger is not None:
+                psycopg_logger.disabled = previous_disabled
     return DatabaseUnitOfWorkFactory(engine), provider, engine
