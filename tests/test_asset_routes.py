@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import hashlib
 import io
 import os
@@ -9,9 +11,11 @@ from pathlib import Path
 from typing import BinaryIO
 from uuid import UUID
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, select
+from starlette.requests import ClientDisconnect
 
 from app.config import Settings
 from app.domain.capture_contract import StorageBackend
@@ -342,19 +346,19 @@ def test_df1_multichunk_tampering_truncates_or_aborts_and_closes_handle(
     short_body_received = False
 
     with TestClient(app, raise_server_exceptions=False) as client:
-        try:
-            with client.stream("GET", f"/v1/assets/{digest}", headers=_headers("admin")) as resp:
-                declared_len = int(resp.headers["content-length"])
-                assert declared_len == len(original)
+        with client.stream("GET", f"/v1/assets/{digest}", headers=_headers("admin")) as resp:
+            assert resp.status_code == 200
+            declared_len = int(resp.headers["content-length"])
+            assert declared_len == len(original)
+            try:
                 received = b"".join(resp.iter_bytes())
+            except (httpx.HTTPError, AssetError):
+                transport_error_raised = True
+            else:
                 assert len(received) < declared_len, (
                     "Full Content-Length body must never be delivered on mid-stream hash failure"
                 )
                 short_body_received = True
-        except (AssetError, Exception) as exc:
-            if isinstance(exc, AssertionError):
-                raise
-            transport_error_raised = True
 
     assert transport_error_raised ^ short_body_received
     assert len(spy.streams) == 1
@@ -496,3 +500,87 @@ def test_openapi_asset_security_and_health_unsecured(route_context) -> None:
     asset_op = schema["paths"]["/v1/assets/{sha256}"]["get"]
     assert asset_op["security"] == [{"HTTPBearer": []}]
     assert "image/*" in asset_op["responses"]["200"]["content"]
+
+
+def test_unconfigured_service_resolves_after_auth_and_validation(route_context) -> None:
+    """C1: order 401/403 -> 422 -> 503 even when blob_store and capture_uow_factory are missing."""
+    client: TestClient = route_context["client"]
+    app = route_context["app"]
+    orig_store = app.state.blob_store
+    orig_factory = app.state.capture_uow_factory
+    app.state.blob_store = None
+    app.state.capture_uow_factory = None
+    try:
+        unauth = client.get("/v1/assets/malformed-hash", headers=_headers("unauthenticated"))
+        assert unauth.status_code == 401
+        _assert_envelope(unauth, "not_authenticated")
+
+        evaluator = client.get("/v1/assets/malformed-hash", headers=_headers("evaluator"))
+        assert evaluator.status_code == 403
+        _assert_envelope(evaluator, "forbidden")
+
+        admin_malformed = client.get("/v1/assets/malformed-hash", headers=_headers("admin"))
+        assert admin_malformed.status_code == 422
+        _assert_envelope(admin_malformed, "validation_error")
+
+        admin_valid = client.get(f"/v1/assets/{'a' * 64}", headers=_headers("admin"))
+        assert admin_valid.status_code == 503
+        _assert_envelope(admin_valid, "service_unavailable")
+        assert admin_valid.headers["retry-after"] == "30"
+    finally:
+        app.state.blob_store = orig_store
+        app.state.capture_uow_factory = orig_factory
+
+
+def test_raw_asgi_disconnect_on_first_body_chunk_closes_handle(route_context) -> None:
+    """C2: raw ASGI send raising OSError on first http.response.body still closes stream handle."""
+    app = route_context["app"]
+    base_store = app.state.blob_store
+
+    payload = b"D" * (200 * 1024)
+    digest = _register_image(app, payload)
+    spy = _SpyBlobStore(base_store)
+    app.state.blob_store = spy
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.4"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": f"/v1/assets/{digest}",
+        "raw_path": f"/v1/assets/{digest}".encode("ascii"),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(b"authorization", b"Bearer admin")],
+        "client": ("127.0.0.1", 50000),
+        "server": ("testserver", 80),
+    }
+
+    request_delivered = False
+
+    async def receive() -> dict[str, object]:
+        nonlocal request_delivered
+        if not request_delivered:
+            request_delivered = True
+            return {"type": "http.request", "body": b"", "more_body": False}
+        return {"type": "http.disconnect"}
+
+    sent_types: list[str] = []
+
+    async def send(message: dict[str, object]) -> None:
+        msg_type = str(message["type"])
+        sent_types.append(msg_type)
+        if msg_type == "http.response.body":
+            raise OSError("simulated client socket disconnect on first body chunk")
+
+    try:
+        with contextlib.suppress(ClientDisconnect, OSError):
+            asyncio.run(app(scope, receive, send))  # type: ignore[arg-type]
+    finally:
+        app.state.blob_store = base_store
+
+    assert "http.response.start" in sent_types
+    assert "http.response.body" in sent_types
+    assert len(spy.streams) == 1
+    assert spy.streams[0].was_closed is True

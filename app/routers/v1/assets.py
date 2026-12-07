@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import itertools
+from collections.abc import Callable, Iterator
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Request, Security
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPBearer
-from starlette.background import BackgroundTask
+from starlette.types import Receive, Scope, Send
 
 from app.domain.identity_contract import Principal
 from app.errors import GrainVisionError, ServiceUnavailableError
@@ -23,6 +24,27 @@ router = APIRouter(
 )
 
 _can_read = require_roles("admin", "researcher", "operator")
+
+
+class _ClosingStreamingResponse(StreamingResponse):
+    """StreamingResponse guaranteeing close callback execution on disconnect or abort."""
+
+    def __init__(
+        self,
+        content: Iterator[bytes],
+        *,
+        on_close: Callable[[], None],
+        media_type: str,
+        headers: dict[str, str],
+    ) -> None:
+        super().__init__(content, media_type=media_type, headers=headers)
+        self._on_close = on_close
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._on_close()
 
 
 def _service(request: Request) -> AssetService:
@@ -59,10 +81,11 @@ def _raise_http(exc: AssetError) -> None:
 )
 def get_asset(
     sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
-    service: Annotated[AssetService, Depends(_service)],
+    request: Request,
     _principal: Annotated[Principal, Depends(_can_read)],
 ) -> StreamingResponse:
     """Stream a verified content-addressed image asset to authorized staff."""
+    service = _service(request)
     content = None
     try:
         content = service.open_image(sha256)
@@ -76,8 +99,9 @@ def get_asset(
                 status_code=500,
             ) from None
         record = content.record
-        return StreamingResponse(
+        return _ClosingStreamingResponse(
             itertools.chain([first], chunks),
+            on_close=content.close,
             media_type=record.media_type,
             headers={
                 "Content-Length": str(record.byte_size),
@@ -86,7 +110,6 @@ def get_asset(
                 "X-Content-Type-Options": "nosniff",
                 "Content-Security-Policy": "default-src 'none'; sandbox",
             },
-            background=BackgroundTask(content.close),
         )
     except AssetError as exc:
         if content is not None:
