@@ -724,6 +724,7 @@ def test_dev_compose_environment_without_auth_starts_and_serves_health(monkeypat
             alembic_current_revision="test",
             alembic_head_revision="test",
             alembic_up_to_date=True,
+            blob_store_ready=True,
         ),
     )
     app = create_app(settings)

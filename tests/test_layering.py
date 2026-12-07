@@ -78,6 +78,21 @@ LAYER_FORBIDDEN_IMPORTS: dict[str, frozenset[str]] = {
             "app.services",
         }
     ),
+    "storage": frozenset(
+        {
+            "fastapi",
+            "starlette",
+            "sqlalchemy",
+            "alembic",
+            "app.routers",
+            "app.services",
+            "app.db",
+            "app.repositories",
+            "app.models",
+            "app.schemas",
+            "app.config",
+        }
+    ),
 }
 
 
@@ -188,6 +203,11 @@ def test_deliberate_forbidden_import_is_detected(tmp_path: Path) -> None:
     bad_service = "from fastapi import HTTPException\n"
     service_violations = check_source_layering("services", bad_service, "app/services/synthetic.py")
     assert any("fastapi" in v for v in service_violations)
+
+    bad_storage = "from app.config import Settings\nimport sqlalchemy\n"
+    storage_violations = check_source_layering("storage", bad_storage, "app/storage/synthetic.py")
+    assert any("app.config" in v for v in storage_violations)
+    assert any("sqlalchemy" in v for v in storage_violations)
 
     bad_torch = tmp_path / "bad_torch_import.py"
     bad_torch.write_text("import torch\n", encoding="utf-8")

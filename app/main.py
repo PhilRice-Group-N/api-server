@@ -32,6 +32,7 @@ from app.routers.v1.samples import router as samples_router
 from app.routers.v1.sessions import router as sessions_router
 from app.routers.v1.users import router as users_router
 from app.security.auth import HumanTokenVerifier
+from app.storage.local_fs import LocalFsBlobStore
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -74,6 +75,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.session_factory = session_factory
     app.state.identity_uow_factory = identity_uow_factory
     app.state.capture_uow_factory = CaptureUnitOfWorkFactory(engine)
+    app.state.blob_store = LocalFsBlobStore(cfg.blob_root)
     app.state.auth_admin = auth_admin
     app.state.token_verifier = HumanTokenVerifier(
         issuer=cfg.auth_issuer,
