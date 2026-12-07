@@ -339,6 +339,67 @@ def test_interrupted_blob_write_creates_no_row_and_stray_staging_not_visible(
     _assert_asset_error("not_found", 404, lambda: service.open_image(digest))
 
 
+def test_post_link_dir_fsync_failure_writes_no_row_and_retry_registers_once(
+    owner_engine: Engine,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    blob_root = tmp_path / "blobs"
+    blob_root.mkdir()
+    store = LocalFsBlobStore(blob_root)
+    service = AssetService(CaptureUnitOfWorkFactory(owner_engine), store)
+    payload = b"service-post-link-dir-fsync-failure-bytes"
+    digest = _sha256(payload)
+
+    real_link = os.link
+    real_fsync = os.fsync
+    fail_post_link_fsync = False
+
+    def _link_then_arm(src: os.PathLike[str], dst: os.PathLike[str]) -> None:
+        nonlocal fail_post_link_fsync
+        real_link(src, dst)
+        fail_post_link_fsync = True
+
+    def _fsync_failing_after_link(fd: int) -> None:
+        nonlocal fail_post_link_fsync
+        if fail_post_link_fsync:
+            fail_post_link_fsync = False
+            raise OSError(errno.EIO, "simulated post-link final-directory fsync failure")
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "link", _link_then_arm)
+    monkeypatch.setattr(os, "fsync", _fsync_failing_after_link)
+
+    _assert_asset_error(
+        "blob_store_unavailable",
+        503,
+        lambda: service.register(
+            io.BytesIO(payload),
+            media_type="image/png",
+            first_registered_role="rgb",
+            width_px=32,
+            height_px=32,
+            expected_sha256=digest,
+        ),
+    )
+    assert _count_assets(owner_engine) == 0
+
+    monkeypatch.setattr(os, "link", real_link)
+    monkeypatch.setattr(os, "fsync", real_fsync)
+
+    record, created = service.register(
+        io.BytesIO(payload),
+        media_type="image/png",
+        first_registered_role="rgb",
+        width_px=32,
+        height_px=32,
+        expected_sha256=digest,
+    )
+    assert created is True
+    assert record.sha256 == digest
+    assert _count_assets(owner_engine) == 1
+
+
 def test_corrupt_and_missing_blob_under_row_and_recovery_on_register(
     owner_engine: Engine,
     tmp_path: Path,

@@ -221,6 +221,55 @@ def test_interrupted_write_leaves_no_object_or_staging_file(
         store.open_verified(digest)
 
 
+def test_post_link_final_dir_fsync_failure_leaves_verified_object_and_converges(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = LocalFsBlobStore(tmp_path)
+    payload = b"post-link-dir-fsync-failure-payload"
+    digest = _sha256(payload)
+
+    real_link = os.link
+    real_fsync = os.fsync
+    fail_post_link_fsync = False
+
+    def _link_then_arm(src: os.PathLike[str], dst: os.PathLike[str]) -> None:
+        nonlocal fail_post_link_fsync
+        real_link(src, dst)
+        fail_post_link_fsync = True
+
+    def _fsync_failing_after_link(fd: int) -> None:
+        nonlocal fail_post_link_fsync
+        if fail_post_link_fsync:
+            fail_post_link_fsync = False
+            raise OSError(errno.EIO, "simulated post-link final-directory fsync failure")
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "link", _link_then_arm)
+    monkeypatch.setattr(os, "fsync", _fsync_failing_after_link)
+
+    with pytest.raises(BlobStoreUnavailable) as exc_info:
+        store.put(io.BytesIO(payload), expected_sha256=digest)
+
+    assert str(tmp_path) not in str(exc_info.value)
+    assert list((tmp_path / "staging").iterdir()) == []
+
+    expected_path = tmp_path / "sha256" / digest[0:2] / digest[2:4] / digest
+    assert expected_path.is_file()
+    assert stat.S_IMODE(os.lstat(expected_path).st_mode) == 0o444
+    with store.open_verified(digest) as handle:
+        assert handle.read() == payload
+
+    monkeypatch.setattr(os, "link", real_link)
+    monkeypatch.setattr(os, "fsync", real_fsync)
+
+    retry = store.put(io.BytesIO(payload), expected_sha256=digest)
+    assert retry.sha256 == digest
+    assert retry.byte_size == len(payload)
+    assert retry.created is False
+    assert list((tmp_path / "staging").iterdir()) == []
+
+
 @pytest.mark.parametrize(
     "link_errno",
     [errno.EXDEV, errno.EPERM, errno.ENOTSUP, errno.EMLINK],
