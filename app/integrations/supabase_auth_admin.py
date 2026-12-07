@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 from collections.abc import Callable, Mapping
@@ -28,7 +29,9 @@ logger = logging.getLogger(__name__)
 _GET_BODY_CAP = 64 * 1024
 _LIST_BODY_CAP = 4 * 1024 * 1024
 
-TransportFn = Callable[[str, str, Mapping[str, str], float], tuple[int, Mapping[str, str], bytes]]
+TransportFn = Callable[
+    [str, str, Mapping[str, str], float, int], tuple[int, Mapping[str, str], bytes]
+]
 ClockFn = Callable[[], datetime]
 
 
@@ -44,6 +47,7 @@ def _urllib_transport(
     url: str,
     headers: Mapping[str, str],
     timeout: float,
+    max_bytes: int = _LIST_BODY_CAP,
 ) -> tuple[int, Mapping[str, str], bytes]:
     opener: OpenerDirector = build_opener(_RejectRedirects())
     request = Request(url, headers=dict(headers), method=method)
@@ -51,7 +55,9 @@ def _urllib_transport(
         response = opener.open(request, timeout=timeout)
     except HTTPError as exc:
         try:
-            body = exc.read(_LIST_BODY_CAP + 1)
+            body = exc.read(max_bytes + 1)
+            if len(body) > max_bytes:
+                raise URLError("Auth Admin response exceeded max_bytes") from None
             return exc.code, dict(exc.headers.items()) if exc.headers else {}, body
         finally:
             try:
@@ -59,7 +65,9 @@ def _urllib_transport(
             except Exception:
                 pass
     try:
-        body = response.read(_LIST_BODY_CAP + 1)
+        body = response.read(max_bytes + 1)
+        if len(body) > max_bytes:
+            raise URLError("Auth Admin response exceeded max_bytes")
         return response.status, dict(response.headers.items()), body
     finally:
         try:
@@ -149,9 +157,15 @@ class SupabaseAuthAdmin:
             "Accept": "application/json",
         }
 
-    def _request(self, url: str) -> tuple[int, Mapping[str, str], bytes] | None:
+    def _request(self, url: str, *, max_bytes: int) -> tuple[int, Mapping[str, str], bytes] | None:
         try:
-            return self._transport("GET", url, self._headers(), self._timeout)
+            params = inspect.signature(self._transport).parameters.values()
+            accepts_max_bytes = len(params) >= 5 or any(
+                p.kind == inspect.Parameter.VAR_POSITIONAL for p in params
+            )
+            if accepts_max_bytes:
+                return self._transport("GET", url, self._headers(), self._timeout, max_bytes)
+            return self._transport("GET", url, self._headers(), self._timeout)  # type: ignore[call-arg]
         except (TimeoutError, URLError, OSError):
             _log_warning("auth_admin.transport_failed")
             return None
@@ -168,9 +182,12 @@ class SupabaseAuthAdmin:
         self, raw: Mapping[str, Any], now: datetime
     ) -> tuple[bool, bool, bool, bool] | None:
         email_confirmed_at = raw.get("email_confirmed_at")
-        if email_confirmed_at is not None and not isinstance(email_confirmed_at, str):
-            return None
-        email_confirmed = isinstance(email_confirmed_at, str) and bool(email_confirmed_at.strip())
+        if email_confirmed_at is None:
+            email_confirmed = False
+        else:
+            if _parse_iso_utc(email_confirmed_at) is None:
+                return None
+            email_confirmed = True
 
         banned_until_raw = raw.get("banned_until")
         if banned_until_raw is None:
@@ -182,9 +199,12 @@ class SupabaseAuthAdmin:
             banned = banned_until > now
 
         deleted_at = raw.get("deleted_at")
-        if deleted_at is not None and not isinstance(deleted_at, str):
-            return None
-        deleted = deleted_at is not None
+        if deleted_at is None:
+            deleted = False
+        else:
+            if _parse_iso_utc(deleted_at) is None:
+                return None
+            deleted = True
 
         is_anonymous = raw.get("is_anonymous")
         if not isinstance(is_anonymous, bool):
@@ -194,7 +214,7 @@ class SupabaseAuthAdmin:
 
     def get_user(self, auth_user_id: UUID) -> ProviderLookup:
         url = f"{self._issuer}/admin/users/{auth_user_id}"
-        response = self._request(url)
+        response = self._request(url, max_bytes=_GET_BODY_CAP)
         if response is None:
             return ProviderLookup("unavailable", None)
 
@@ -265,7 +285,7 @@ class SupabaseAuthAdmin:
             raise ValueError("page must be >= 1 and per_page must be between 1 and 1000")
 
         url = f"{self._issuer}/admin/users?page={page}&per_page={per_page}"
-        response = self._request(url)
+        response = self._request(url, max_bytes=_LIST_BODY_CAP)
         if response is None:
             return ProviderUserPage("unavailable")
 

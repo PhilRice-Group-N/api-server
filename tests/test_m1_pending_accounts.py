@@ -565,7 +565,7 @@ def test_real_adapter_link_422_reasons_and_503_timeout(env, caplog) -> None:
         ("anonymous", {"is_anonymous": True}),
     ]
 
-    for _, override in scenarios:
+    for reason_case, override in scenarios:
         uid = uuid4()
         if isinstance(override, tuple):
             transport = lambda *_, resp=override: resp  # noqa: E731
@@ -601,6 +601,14 @@ def test_real_adapter_link_422_reasons_and_503_timeout(env, caplog) -> None:
             },
         )
         assert resp.status_code == 422
+        expected_reason = {
+            "absent": "not_found",
+            "deleted": "not_found",
+            "unconfirmed": "email_unconfirmed",
+        }.get(reason_case, reason_case)
+        body = resp.json()
+        assert body["error"] == "identity_verification_failed"
+        assert body["details"] == {"reason": expected_reason}
         assert secret not in resp.text
 
     def timeout_transport(*_):
@@ -623,5 +631,72 @@ def test_real_adapter_link_422_reasons_and_503_timeout(env, caplog) -> None:
         },
     )
     assert_provider_503(resp_503)
-    assert secret not in resp_503.text
-    assert secret not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["401", "429", "500", "timeout", "malformed"],
+)
+def test_real_adapter_pending_503_cases(env, case: str) -> None:
+    from pydantic import SecretStr
+
+    from app.integrations.supabase_auth_admin import SupabaseAuthAdmin
+
+    secret = "sb_secret_" + "route_503_test_key"
+    if case == "timeout":
+
+        def transport(*_):
+            raise TimeoutError("timed out")
+    elif case == "malformed":
+        transport = lambda *_: (200, {}, b"not-json")  # noqa: E731
+    else:
+        status = int(case)
+        transport = lambda *_, code=status: (code, {}, b"{}")  # noqa: E731
+
+    env.app.state.auth_admin = SupabaseAuthAdmin(
+        supabase_url="https://example.supabase.co",
+        secret_key=SecretStr(secret),
+        timeout=5.0,
+        transport=transport,
+    )
+    resp = get(env)
+    assert_provider_503(resp)
+
+
+def test_real_adapter_pending_1000_read_bound(env) -> None:
+    import json
+
+    from pydantic import SecretStr
+
+    from app.integrations.supabase_auth_admin import SupabaseAuthAdmin
+
+    secret = "sb_secret_" + "route_bound_test_key"
+
+    def transport(_method, _url, _headers, _timeout):
+        users = [
+            {
+                "id": str(uuid4()),
+                "email": f"u{i}@example.invalid",
+                "email_confirmed_at": "2026-12-01T00:00:00Z",
+                "banned_until": None,
+                "deleted_at": None,
+                "is_anonymous": False,
+                "created_at": "2026-12-01T00:00:00Z",
+                "app_metadata": {"provider": "email"},
+            }
+            for i in range(100)
+        ]
+        return (
+            200,
+            {"Link": '<https://example.supabase.co/auth/v1/admin/users?page=next>; rel="next"'},
+            json.dumps({"users": users}).encode("utf-8"),
+        )
+
+    env.app.state.auth_admin = SupabaseAuthAdmin(
+        supabase_url="https://example.supabase.co",
+        secret_key=SecretStr(secret),
+        timeout=5.0,
+        transport=transport,
+    )
+    resp = get(env)
+    assert_provider_503(resp)

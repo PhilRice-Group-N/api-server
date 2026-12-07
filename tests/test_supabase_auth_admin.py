@@ -271,3 +271,92 @@ def test_repr_excludes_secret() -> None:
     adapter = _make_adapter(lambda *_: (200, {}, b"{}"))
     assert _SECRET not in repr(adapter)
     assert f"SupabaseAuthAdmin(issuer='{_BASE_URL}/auth/v1')" == repr(adapter)
+
+
+@pytest.mark.parametrize("field", ["email_confirmed_at", "deleted_at", "banned_until"])
+@pytest.mark.parametrize("bad_value", ["", "not-a-date", "2026-12-01T00:00:00"])
+def test_get_user_malformed_timestamps(field: str, bad_value: str) -> None:
+    uid = uuid4()
+    payload = _user_payload(uid)
+    payload[field] = bad_value
+    adapter = _make_adapter(lambda *_: (200, {}, json.dumps(payload).encode("utf-8")))
+    assert adapter.get_user(uid).outcome == "inconclusive"
+
+
+@pytest.mark.parametrize(
+    "field", ["email_confirmed_at", "deleted_at", "banned_until", "created_at"]
+)
+@pytest.mark.parametrize("bad_value", ["", "not-a-date", "2026-12-01T00:00:00"])
+def test_list_users_malformed_timestamps(field: str, bad_value: str) -> None:
+    uid = uuid4()
+    payload = _user_payload(uid)
+    payload[field] = bad_value
+    adapter = _make_adapter(lambda *_: (200, {}, json.dumps({"users": [payload]}).encode("utf-8")))
+    assert adapter.list_users(1, 10).outcome == "unavailable"
+
+
+def test_default_transport_enforces_get_read_cap() -> None:
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from pydantic import SecretStr
+
+    from app.integrations.supabase_auth_admin import SupabaseAuthAdmin
+
+    oversized = b'{"id":"' + (b"x" * (65 * 1024)) + b'"}'
+
+    class _Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(oversized)))
+            self.end_headers()
+            try:
+                self.wfile.write(oversized)
+            except BrokenPipeError:
+                pass
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        adapter = SupabaseAuthAdmin(
+            supabase_url=f"http://127.0.0.1:{port}",
+            secret_key=SecretStr(_SECRET),
+            timeout=2.0,
+        )
+        assert adapter.get_user(uuid4()).outcome == "unavailable"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_list_users_transport_failure_redirect_oversize_and_malformed() -> None:
+    from urllib.error import URLError
+
+    def fail_transport(*_args: object) -> tuple[int, dict[str, str], bytes]:
+        raise URLError("boom")
+
+    assert _make_adapter(fail_transport).list_users(1, 10).outcome == "unavailable"
+    redirect_adapter = _make_adapter(lambda *_: (302, {"Location": "https://evil.invalid"}, b""))
+    assert redirect_adapter.list_users(1, 10).outcome == "unavailable"
+    oversize_adapter = _make_adapter(lambda *_: (200, {}, b"x" * (4 * 1024 * 1024 + 1)))
+    assert oversize_adapter.list_users(1, 10).outcome == "unavailable"
+    bad_json_adapter = _make_adapter(lambda *_: (200, {}, b"not-json"))
+    assert bad_json_adapter.list_users(1, 10).outcome == "unavailable"
+    assert _make_adapter(lambda *_: (200, {}, b"[]")).list_users(1, 10).outcome == "unavailable"
+    bad_users_adapter = _make_adapter(lambda *_: (200, {}, b'{"users": "not-a-list"}'))
+    assert bad_users_adapter.list_users(1, 10).outcome == "unavailable"
+
+
+def test_list_users_x_total_count_exact_multiple_terminates() -> None:
+    uid = uuid4()
+    body = json.dumps({"users": [_user_payload(uid)]}).encode("utf-8")
+    adapter = _make_adapter(lambda *_: (200, {"X-Total-Count": "10"}, body))
+    page = adapter.list_users(2, 5)
+    assert page.outcome == "listed"
+    assert page.has_more is False

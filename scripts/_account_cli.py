@@ -27,18 +27,14 @@ def local_dependencies(
     settings = Settings()
     url = settings.database_url.get_secret_value()
     parsed = make_url(url)
+    hosted_options: dict[str, Any] | None = None
     if hosted:
-        if parsed.drivername != "postgresql+psycopg":
-            raise ValueError("Hosted bootstrap only allows PostgreSQL.")
-        if (
-            not authorization_ref
-            or not authorization_ref.strip()
-            or parsed.query.get("sslmode") != "verify-full"
-            or not parsed.host
-            or not parsed.database
-            or not parsed.username
-        ):
-            raise ValueError("Hosted bootstrap target validation failed.")
+        try:
+            _, _, hosted_options = validate_local_target(
+                url, hosted=True, authorization_ref=authorization_ref
+            )
+        except ProvisioningError as exc:
+            raise ValueError(f"Hosted bootstrap target validation failed: {exc}") from None
     elif parsed.drivername == "sqlite":
         if parsed.query:
             raise ValueError("Admin lifecycle commands only allow local SQLite.")
@@ -60,7 +56,7 @@ def local_dependencies(
         raise ValueError("Hosted bootstrap requires SupabaseAuthAdmin.")
     if not settings.auth_issuer or provider.issuer != settings.auth_issuer:
         raise ValueError("Provider issuer must match the configured token issuer.")
-    engine = create_db_engine(url)
+    engine = create_db_engine(url, connect_args=hosted_options)
     if parsed.drivername == "postgresql+psycopg":
         try:
             with engine.connect() as connection:
