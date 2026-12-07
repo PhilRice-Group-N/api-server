@@ -35,7 +35,16 @@ class TransportNotFound(Exception):
 class StorageTransport(Protocol):
     """Minimal transport port for private central object storage."""
 
-    def put_object(self, key: str, source: BinaryIO, size: int) -> bool: ...
+    def put_object(self, key: str, source: BinaryIO, size: int) -> bool:
+        """Publish an object at ``key`` without overwriting existing content.
+
+        Contract:
+        - Must never overwrite an existing key.
+        - Returns ``True`` only if this call created the object.
+        - Returns ``False`` only if the object already existed.
+        - Raises ``TransportUnavailable`` on any other outcome, including an uncertain one.
+        """
+        ...
 
     def get_object(self, key: str, sink: BinaryIO) -> None: ...
 

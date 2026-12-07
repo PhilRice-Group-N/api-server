@@ -387,7 +387,25 @@ def test_post_link_dir_fsync_failure_writes_no_row_and_retry_registers_once(
     monkeypatch.setattr(os, "link", real_link)
     monkeypatch.setattr(os, "fsync", real_fsync)
 
-    record, created = service.register(
+    _assert_asset_error(
+        "blob_store_unavailable",
+        503,
+        lambda: service.register(
+            io.BytesIO(payload),
+            media_type="image/png",
+            first_registered_role="rgb",
+            width_px=32,
+            height_px=32,
+            expected_sha256=digest,
+        ),
+    )
+    assert _count_assets(owner_engine) == 0
+
+    recovered_service = AssetService(
+        CaptureUnitOfWorkFactory(owner_engine),
+        LocalFsBlobStore(blob_root),
+    )
+    record, created = recovered_service.register(
         io.BytesIO(payload),
         media_type="image/png",
         first_registered_role="rgb",
@@ -742,3 +760,124 @@ def test_large_20mib_streaming_round_trip(
     assert read_bytes == 20 * 1024 * 1024
     assert read_hasher.hexdigest() == expected_digest
     assert content.stream.closed is True
+
+
+def test_ac4_ac5_parent_dir_fsync_failure_latches_register_and_new_store_recovers(
+    owner_engine: Engine,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    blob_root = tmp_path / "blobs"
+    blob_root.mkdir()
+    store = LocalFsBlobStore(blob_root)
+    factory = CaptureUnitOfWorkFactory(owner_engine)
+    service = AssetService(factory, store)
+
+    payload = b"service-ac4-parent-ab-fsync-eio-bytes"
+    digest = _sha256(payload)
+    sha_dir = blob_root / "sha256"
+    ab_dir = sha_dir / digest[0:2]
+    cd_dir = ab_dir / digest[2:4]
+    final_path = cd_dir / digest
+
+    real_open = os.open
+    real_fsync = os.fsync
+    real_close = os.close
+    open_dir_fds: dict[int, Path] = {}
+    fsynced_dirs: list[Path] = []
+
+    def _open_tracking_dirs(
+        path: str | bytes | os.PathLike[str] | os.PathLike[bytes],
+        flags: int,
+        mode: int = 0o777,
+        *,
+        dir_fd: int | None = None,
+    ) -> int:
+        fd = (
+            real_open(path, flags, mode)
+            if dir_fd is None
+            else real_open(path, flags, mode, dir_fd=dir_fd)
+        )
+        if flags & os.O_DIRECTORY:
+            open_dir_fds[fd] = Path(os.fsdecode(path))
+        return fd
+
+    def _fsync_failing_on_ab(fd: int) -> None:
+        dir_path = open_dir_fds.get(fd)
+        if dir_path == ab_dir:
+            raise OSError(errno.EIO, "simulated parent ab/ fsync EIO")
+        real_fsync(fd)
+        if dir_path is not None:
+            fsynced_dirs.append(dir_path)
+
+    def _close_tracking_dirs(fd: int) -> None:
+        open_dir_fds.pop(fd, None)
+        real_close(fd)
+
+    monkeypatch.setattr(os, "open", _open_tracking_dirs)
+    monkeypatch.setattr(os, "fsync", _fsync_failing_on_ab)
+    monkeypatch.setattr(os, "close", _close_tracking_dirs)
+
+    _assert_asset_error(
+        "blob_store_unavailable",
+        503,
+        lambda: service.register(
+            io.BytesIO(payload),
+            media_type="image/png",
+            first_registered_role="rgb",
+            width_px=32,
+            height_px=32,
+            expected_sha256=digest,
+        ),
+    )
+    assert fsynced_dirs == [cd_dir]
+    assert final_path.is_file()
+    assert _count_assets(owner_engine) == 0
+    assert store.check_ready() is False
+
+    # Restore syscalls: retry on the latched store still yields 503 with no staging file or row.
+    monkeypatch.setattr(os, "open", real_open)
+    monkeypatch.setattr(os, "fsync", real_fsync)
+    monkeypatch.setattr(os, "close", real_close)
+
+    _assert_asset_error(
+        "blob_store_unavailable",
+        503,
+        lambda: service.register(
+            io.BytesIO(payload),
+            media_type="image/png",
+            first_registered_role="rgb",
+            width_px=32,
+            height_px=32,
+            expected_sha256=digest,
+        ),
+    )
+    assert _count_assets(owner_engine) == 0
+    assert list((blob_root / "staging").iterdir()) == []
+
+    # AC5: new store instance on the same root converges and registers one row.
+    fsynced_dirs.clear()
+
+    def _fsync_spy_only(fd: int) -> None:
+        dir_path = open_dir_fds.get(fd)
+        real_fsync(fd)
+        if dir_path is not None:
+            fsynced_dirs.append(dir_path)
+
+    monkeypatch.setattr(os, "open", _open_tracking_dirs)
+    monkeypatch.setattr(os, "fsync", _fsync_spy_only)
+    monkeypatch.setattr(os, "close", _close_tracking_dirs)
+
+    recovered_service = AssetService(factory, LocalFsBlobStore(blob_root))
+    record, created = recovered_service.register(
+        io.BytesIO(payload),
+        media_type="image/png",
+        first_registered_role="rgb",
+        width_px=32,
+        height_px=32,
+        expected_sha256=digest,
+    )
+    assert created is True
+    assert record.sha256 == digest
+    assert _count_assets(owner_engine) == 1
+    assert fsynced_dirs == [cd_dir, ab_dir, sha_dir, blob_root]

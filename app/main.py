@@ -75,7 +75,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.session_factory = session_factory
     app.state.identity_uow_factory = identity_uow_factory
     app.state.capture_uow_factory = CaptureUnitOfWorkFactory(engine)
-    app.state.blob_store = LocalFsBlobStore(cfg.blob_root)
+    app.state.blob_store = LocalFsBlobStore(cfg.blob_root, ready_cache_seconds=5.0)
     app.state.auth_admin = auth_admin
     app.state.token_verifier = HumanTokenVerifier(
         issuer=cfg.auth_issuer,

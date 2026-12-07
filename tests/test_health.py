@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import errno
+import io
 import os
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import __version__
 from app.config import Settings
+from app.domain.storage_contract import BlobStoreUnavailable
 from app.main import create_app
 
 
@@ -133,3 +137,59 @@ def test_health_degraded_503_when_blob_store_unready(
         assert unwritable_body["blob_store_ready"] is False
         assert str(unwritable_root) not in unwritable_resp.text
         assert str(tmp_path) not in unwritable_resp.text
+
+
+def test_health_readiness_cache_and_immediate_503_when_blob_store_latches(
+    migrated_db_url: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    blob_root = tmp_path / "latched-blob-root"
+    blob_root.mkdir()
+    settings = Settings(
+        _env_file=None,
+        env="test",
+        database_url=migrated_db_url,
+        blob_root=blob_root,
+    )
+    app = create_app(settings)
+    store = app.state.blob_store
+
+    probe_calls = 0
+    real_probe = store._probe_ready
+
+    def _counted_probe() -> bool:
+        nonlocal probe_calls
+        probe_calls += 1
+        return real_probe()
+
+    monkeypatch.setattr(store, "_probe_ready", _counted_probe)
+
+    with TestClient(app) as client:
+        first = client.get("/v1/health")
+        second = client.get("/v1/health")
+        assert first.status_code == 200
+        assert second.status_code == 200
+        assert first.json()["blob_store_ready"] is True
+        assert second.json()["blob_store_ready"] is True
+        assert probe_calls == 1
+
+        real_fsync = os.fsync
+        monkeypatch.setattr(
+            os,
+            "fsync",
+            lambda _fd: (_ for _ in ()).throw(OSError(errno.EIO, "simulated fsync EIO")),
+        )
+        with pytest.raises(BlobStoreUnavailable):
+            store.put(io.BytesIO(b"latch-trigger"))
+        monkeypatch.setattr(os, "fsync", real_fsync)
+
+        latched_resp = client.get("/v1/health")
+
+    assert latched_resp.status_code == 503
+    latched_body = latched_resp.json()
+    assert latched_body["status"] == "degraded"
+    assert latched_body["blob_store_ready"] is False
+    assert probe_calls == 1
+    assert str(blob_root) not in latched_resp.text
+    assert str(tmp_path) not in latched_resp.text

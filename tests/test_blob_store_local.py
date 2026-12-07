@@ -5,9 +5,12 @@ from __future__ import annotations
 import errno
 import hashlib
 import io
+import logging
 import os
+import shutil
 import stat
 import threading
+from collections import defaultdict
 from pathlib import Path
 
 import pytest
@@ -263,7 +266,13 @@ def test_post_link_final_dir_fsync_failure_leaves_verified_object_and_converges(
     monkeypatch.setattr(os, "link", real_link)
     monkeypatch.setattr(os, "fsync", real_fsync)
 
-    retry = store.put(io.BytesIO(payload), expected_sha256=digest)
+    assert store.check_ready() is False
+    with pytest.raises(BlobStoreUnavailable):
+        store.put(io.BytesIO(payload), expected_sha256=digest)
+    assert list((tmp_path / "staging").iterdir()) == []
+
+    recovered_store = LocalFsBlobStore(tmp_path)
+    retry = recovered_store.put(io.BytesIO(payload), expected_sha256=digest)
     assert retry.sha256 == digest
     assert retry.byte_size == len(payload)
     assert retry.created is False
@@ -422,19 +431,16 @@ def test_directory_fsync_protocol_on_created_and_existing_paths(
     cd_ino = os.lstat(root / "sha256" / digest[0:2] / digest[2:4]).st_ino
     obj_ino = os.lstat(root / "sha256" / digest[0:2] / digest[2:4] / digest).st_ino
 
-    # Created path: root fsynced for staging/ and sha256/, sha256 for ab/, ab for cd/,
-    # object file fsynced, and final directory cd/ fsynced after os.link.
-    assert fsynced_inodes.count(root_ino) == 2
-    assert sha_ino in fsynced_inodes
-    assert ab_ino in fsynced_inodes
-    assert obj_ino in fsynced_inodes
-    assert fsynced_inodes[-1] == cd_ino
+    # Created path (D15): object fsynced before link, then cd -> ab -> sha256 -> root.
+    assert fsynced_inodes == [obj_ino, cd_ino, ab_ino, sha_ino, root_ino]
+    assert fsynced_inodes[-4:] == [cd_ino, ab_ino, sha_ino, root_ino]
 
-    # Existing path: final directory cd/ is still fsynced before returning (D2, D8).
+    # Existing path (D15): staging file fsynced, then full publication chain fsynced by this writer.
     fsynced_inodes.clear()
     second = store.put(io.BytesIO(payload))
     assert second.created is False
-    assert fsynced_inodes[-1] == cd_ino
+    assert len(fsynced_inodes) == 5
+    assert fsynced_inodes[-4:] == [cd_ino, ab_ino, sha_ino, root_ino]
 
 
 def test_directory_mkdir_race_still_fsyncs_parent(
@@ -466,8 +472,13 @@ def test_directory_mkdir_race_still_fsyncs_parent(
 
     res = store.put(io.BytesIO(payload))
     assert res.created is True
+    root_ino = os.lstat(root).st_ino
     sha_ino = os.lstat(root / "sha256").st_ino
-    assert sha_ino in fsynced_inodes
+    ab_ino = os.lstat(ab_path).st_ino
+    cd_ino = os.lstat(ab_path / digest[2:4]).st_ino
+    obj_ino = os.lstat(ab_path / digest[2:4] / digest).st_ino
+    assert fsynced_inodes == [obj_ino, cd_ino, ab_ino, sha_ino, root_ino]
+    assert fsynced_inodes[-4:] == [cd_ino, ab_ino, sha_ino, root_ino]
 
 
 def test_readiness_and_missing_root_behavior(tmp_path: Path) -> None:
@@ -498,3 +509,388 @@ def test_readiness_and_missing_root_behavior(tmp_path: Path) -> None:
             assert ready_store.check_ready() is False
         finally:
             os.chmod(ready_root / "sha256", 0o755)
+
+
+class _DirFsyncSpy:
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.open_dir_fds: dict[int, Path] = {}
+        self.fsynced_dirs: list[Path] = []
+        self.by_thread: dict[int, list[Path]] = defaultdict(list)
+        self.events: list[tuple[str, Path]] = []
+
+    def clear(self) -> None:
+        with self.lock:
+            self.fsynced_dirs.clear()
+            self.by_thread.clear()
+            self.events.clear()
+
+
+def _install_dir_fsync_spy(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    fail_on_dir: Path | None = None,
+) -> _DirFsyncSpy:
+    spy = _DirFsyncSpy()
+    real_open = os.open
+    real_fsync = os.fsync
+    real_close = os.close
+    real_link = os.link
+
+    def _open(
+        path: str | bytes | os.PathLike[str] | os.PathLike[bytes],
+        flags: int,
+        mode: int = 0o777,
+        *,
+        dir_fd: int | None = None,
+    ) -> int:
+        fd = (
+            real_open(path, flags, mode)
+            if dir_fd is None
+            else real_open(path, flags, mode, dir_fd=dir_fd)
+        )
+        if flags & os.O_DIRECTORY:
+            with spy.lock:
+                spy.open_dir_fds[fd] = Path(os.fsdecode(path))
+        return fd
+
+    def _link(
+        src: str | bytes | os.PathLike[str] | os.PathLike[bytes],
+        dst: str | bytes | os.PathLike[str] | os.PathLike[bytes],
+    ) -> None:
+        real_link(src, dst)
+        with spy.lock:
+            spy.events.append(("link", Path(os.fsdecode(dst))))
+
+    def _fsync(fd: int) -> None:
+        with spy.lock:
+            dir_path = spy.open_dir_fds.get(fd)
+        if fail_on_dir is not None and dir_path == fail_on_dir:
+            raise OSError(errno.EIO, f"simulated EIO syncing {dir_path}")
+        real_fsync(fd)
+        if dir_path is not None:
+            tid = threading.get_ident()
+            with spy.lock:
+                spy.fsynced_dirs.append(dir_path)
+                spy.by_thread[tid].append(dir_path)
+                spy.events.append(("fsync_dir", dir_path))
+
+    def _close(fd: int) -> None:
+        with spy.lock:
+            spy.open_dir_fds.pop(fd, None)
+        real_close(fd)
+
+    monkeypatch.setattr(os, "open", _open)
+    monkeypatch.setattr(os, "link", _link)
+    monkeypatch.setattr(os, "fsync", _fsync)
+    monkeypatch.setattr(os, "close", _close)
+    return spy
+
+
+def test_ac1_fresh_hierarchy_fsyncs_full_publication_chain_after_link(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = tmp_path / "blobs"
+    root.mkdir()
+    store = LocalFsBlobStore(root)
+    payload = b"ac1-fresh-hierarchy-payload"
+    digest = _sha256(payload)
+
+    spy = _install_dir_fsync_spy(monkeypatch)
+    res = store.put(io.BytesIO(payload), expected_sha256=digest)
+    assert res.created is True
+
+    sha_dir = root / "sha256"
+    ab_dir = sha_dir / digest[0:2]
+    cd_dir = ab_dir / digest[2:4]
+    final_path = cd_dir / digest
+
+    assert spy.events == [
+        ("link", final_path),
+        ("fsync_dir", cd_dir),
+        ("fsync_dir", ab_dir),
+        ("fsync_dir", sha_dir),
+        ("fsync_dir", root),
+    ]
+
+
+def test_ac2_preexisting_hierarchy_and_existing_object_fsync_full_chain(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = tmp_path / "blobs"
+    payload = b"ac2-preexisting-unfsynced-hierarchy"
+    digest = _sha256(payload)
+
+    sha_dir = root / "sha256"
+    ab_dir = sha_dir / digest[0:2]
+    cd_dir = ab_dir / digest[2:4]
+    (root / "staging").mkdir(parents=True)
+    cd_dir.mkdir(parents=True)
+
+    store = LocalFsBlobStore(root)
+    spy = _install_dir_fsync_spy(monkeypatch)
+    expected_chain = [cd_dir, ab_dir, sha_dir, root]
+
+    first = store.put(io.BytesIO(payload), expected_sha256=digest)
+    assert first.created is True
+    assert spy.fsynced_dirs == expected_chain
+
+    spy.clear()
+    second = store.put(io.BytesIO(payload), expected_sha256=digest)
+    assert second.created is False
+    assert spy.fsynced_dirs == expected_chain
+
+
+def test_ac3_concurrent_eight_threads_each_fsync_full_chain(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = tmp_path / "blobs"
+    root.mkdir()
+    store = LocalFsBlobStore(root)
+    payload = b"ac3-concurrent-eight-thread-chain-" * 1024
+    digest = _sha256(payload)
+
+    spy = _install_dir_fsync_spy(monkeypatch)
+    barrier = threading.Barrier(8)
+    outcomes: list[tuple[int, bool]] = []
+    errors: list[BaseException] = []
+    out_lock = threading.Lock()
+
+    def _worker() -> None:
+        tid = threading.get_ident()
+        try:
+            barrier.wait(timeout=10.0)
+            res = store.put(io.BytesIO(payload), expected_sha256=digest)
+            with out_lock:
+                outcomes.append((tid, res.created))
+        except BaseException as exc:  # pragma: no cover - collected for assertion
+            with out_lock:
+                errors.append(exc)
+
+    threads = [threading.Thread(target=_worker) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=15.0)
+
+    assert errors == []
+    assert len(outcomes) == 8
+    assert sum(1 for _, created in outcomes if created) == 1
+
+    sha_dir = root / "sha256"
+    ab_dir = sha_dir / digest[0:2]
+    cd_dir = ab_dir / digest[2:4]
+    expected_chain = [cd_dir, ab_dir, sha_dir, root]
+    for tid, _ in outcomes:
+        assert spy.by_thread[tid] == expected_chain
+
+    final_path = cd_dir / digest
+    stored_files = [p for p in sha_dir.rglob("*") if p.is_file()]
+    assert stored_files == [final_path]
+
+
+def test_ac4_ac5_parent_dir_fsync_failure_latches_store_and_new_instance_converges(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    root = tmp_path / "blobs"
+    root.mkdir()
+    store = LocalFsBlobStore(root)
+    payload = b"ac4-parent-ab-fsync-eio-payload"
+    digest = _sha256(payload)
+
+    sha_dir = root / "sha256"
+    ab_dir = sha_dir / digest[0:2]
+    cd_dir = ab_dir / digest[2:4]
+    final_path = cd_dir / digest
+
+    real_open = os.open
+    real_fsync = os.fsync
+    real_close = os.close
+    real_link = os.link
+
+    spy = _install_dir_fsync_spy(monkeypatch, fail_on_dir=ab_dir)
+
+    with caplog.at_level(logging.ERROR), pytest.raises(BlobStoreUnavailable) as exc_info:
+        store.put(io.BytesIO(payload), expected_sha256=digest)
+
+    assert str(tmp_path) not in str(exc_info.value)
+    assert spy.fsynced_dirs == [cd_dir]
+    error_logs = [rec.getMessage() for rec in caplog.records if rec.levelno == logging.ERROR]
+    assert len(error_logs) == 1
+    assert str(root) not in error_logs[0]
+    assert str(tmp_path) not in error_logs[0]
+
+    # Linked object stays in place (D14) and open_verified continues to work (D16).
+    assert final_path.is_file()
+    with store.open_verified(digest) as stream:
+        assert stream.read() == payload
+
+    monkeypatch.setattr(os, "open", real_open)
+    monkeypatch.setattr(os, "fsync", real_fsync)
+    monkeypatch.setattr(os, "close", real_close)
+    monkeypatch.setattr(os, "link", real_link)
+
+    # Latch is sticky: check_ready() is False, and next put raises without creating a staging file.
+    assert store.check_ready() is False
+
+    staging_opens: list[Path] = []
+
+    def _spy_open_after_latch(
+        path: str | bytes | os.PathLike[str] | os.PathLike[bytes],
+        flags: int,
+        mode: int = 0o777,
+        *,
+        dir_fd: int | None = None,
+    ) -> int:
+        p = Path(os.fsdecode(path))
+        if p.suffix == ".tmp":
+            staging_opens.append(p)
+        return (
+            real_open(path, flags, mode)
+            if dir_fd is None
+            else real_open(path, flags, mode, dir_fd=dir_fd)
+        )
+
+    monkeypatch.setattr(os, "open", _spy_open_after_latch)
+    with pytest.raises(BlobStoreUnavailable):
+        store.put(io.BytesIO(b"blocked-while-latched"))
+    assert staging_opens == []
+    assert list((root / "staging").iterdir()) == []
+    monkeypatch.setattr(os, "open", real_open)
+
+    # AC5: new store instance on the same root converges (behavioural check only).
+    recovery_spy = _install_dir_fsync_spy(monkeypatch)
+    recovered_store = LocalFsBlobStore(root)
+    converged = recovered_store.put(io.BytesIO(payload), expected_sha256=digest)
+    assert converged.created is False
+    assert converged.sha256 == digest
+    assert converged.byte_size == len(payload)
+    assert recovery_spy.fsynced_dirs == [cd_dir, ab_dir, sha_dir, root]
+
+
+def test_check_ready_fsync_failure_also_trips_sticky_latch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    root = tmp_path / "blobs"
+    root.mkdir()
+    store = LocalFsBlobStore(root)
+
+    real_fsync = os.fsync
+
+    def _failing_fsync(_fd: int) -> None:
+        raise OSError(errno.EIO, f"probe fsync failure at {root}")
+
+    monkeypatch.setattr(os, "fsync", _failing_fsync)
+    with caplog.at_level(logging.ERROR):
+        assert store.check_ready() is False
+
+    error_logs = [rec.getMessage() for rec in caplog.records if rec.levelno == logging.ERROR]
+    assert len(error_logs) == 1
+    assert str(root) not in error_logs[0]
+
+    monkeypatch.setattr(os, "fsync", real_fsync)
+    assert store.check_ready() is False
+    with pytest.raises(BlobStoreUnavailable):
+        store.put(io.BytesIO(b"still-latched"))
+    assert list((root / "staging").iterdir()) == []
+
+
+def test_ac6_readiness_cache_ttl_latch_root_removal_and_uncached_failures(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = [100.0]
+    monkeypatch.setattr("app.storage.local_fs.time.monotonic", lambda: now[0])
+
+    # 1. TTL > 0: failed probe is never cached, successful probe is cached for TTL.
+    root = tmp_path / "cached-blobs"
+    root.mkdir()
+    store = LocalFsBlobStore(root, ready_cache_seconds=5.0)
+
+    probe_calls = 0
+    real_probe = store._probe_ready
+
+    def _counted_probe() -> bool:
+        nonlocal probe_calls
+        probe_calls += 1
+        return real_probe()
+
+    monkeypatch.setattr(store, "_probe_ready", _counted_probe)
+
+    real_link = os.link
+
+    def _failing_link(
+        _src: str | bytes | os.PathLike[str] | os.PathLike[bytes],
+        _dst: str | bytes | os.PathLike[str] | os.PathLike[bytes],
+    ) -> None:
+        raise OSError(errno.EIO, "transient link probe failure")
+
+    monkeypatch.setattr(os, "link", _failing_link)
+    assert store.check_ready() is False
+    assert probe_calls == 1
+
+    # Failure was not cached: next call within TTL probes again and succeeds.
+    monkeypatch.setattr(os, "link", real_link)
+    now[0] = 100.5
+    assert store.check_ready() is True
+    assert probe_calls == 2
+
+    # Second call within TTL uses cached readiness without probing again.
+    now[0] = 104.0
+    assert store.check_ready() is True
+    assert probe_calls == 2
+
+    # After TTL expires, check_ready probes again.
+    now[0] = 106.0
+    assert store.check_ready() is True
+    assert probe_calls == 3
+
+    # Root removed within TTL -> False immediately without probing.
+    now[0] = 107.0
+    shutil.rmtree(root)
+    assert store.check_ready() is False
+    assert probe_calls == 3
+
+    # Recreate root, warm cache, then trip latch -> False immediately without probing.
+    root.mkdir()
+    now[0] = 107.5
+    assert store.check_ready() is True
+    assert probe_calls == 4
+
+    real_fsync = os.fsync
+    monkeypatch.setattr(
+        os,
+        "fsync",
+        lambda _fd: (_ for _ in ()).throw(OSError(errno.EIO, "fsync failure")),
+    )
+    with pytest.raises(BlobStoreUnavailable):
+        store.put(io.BytesIO(b"trip-latch"))
+    monkeypatch.setattr(os, "fsync", real_fsync)
+
+    now[0] = 108.0
+    assert store.check_ready() is False
+    assert probe_calls == 4
+
+    # 2. TTL 0 (default): probes on every check_ready() call.
+    ttl_zero_root = tmp_path / "ttl-zero-blobs"
+    ttl_zero_root.mkdir()
+    ttl_zero_store = LocalFsBlobStore(ttl_zero_root)
+    zero_probes = 0
+    real_zero_probe = ttl_zero_store._probe_ready
+
+    def _counted_zero_probe() -> bool:
+        nonlocal zero_probes
+        zero_probes += 1
+        return real_zero_probe()
+
+    monkeypatch.setattr(ttl_zero_store, "_probe_ready", _counted_zero_probe)
+    assert ttl_zero_store.check_ready() is True
+    assert ttl_zero_store.check_ready() is True
+    assert zero_probes == 2
