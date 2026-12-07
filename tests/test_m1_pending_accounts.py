@@ -451,3 +451,177 @@ def test_end_to_end_unprovisioned_to_linked_to_deactivated(env) -> None:
     assert again.status_code == 403
     assert again.json()["error"] == "account_inactive"
     assert get(env).json()["items"] == []
+
+
+def test_real_adapter_pending_200_and_id7_dual_provider_linking(env, caplog) -> None:
+    import json
+
+    from pydantic import SecretStr
+
+    from app.integrations.supabase_auth_admin import SupabaseAuthAdmin
+
+    secret = "sb_secret_" + "route_test_key_never_logged"
+    uid_email = uuid4()
+    uid_google = uuid4()
+    shared_email = "shared.id7@example.invalid"
+
+    def _sb_user(uid: UUID, provider: str) -> dict[str, object]:
+        return {
+            "id": str(uid),
+            "email": shared_email,
+            "email_confirmed_at": "2026-12-01T00:00:00Z",
+            "banned_until": None,
+            "deleted_at": None,
+            "is_anonymous": False,
+            "created_at": "2026-12-01T00:00:00Z",
+            "app_metadata": {"provider": provider},
+        }
+
+    def transport(method, url, headers, timeout):
+        if "/admin/users?" in url:
+            body = json.dumps(
+                {"users": [_sb_user(uid_email, "email"), _sb_user(uid_google, "google")]}
+            ).encode("utf-8")
+            return 200, {}, body
+        if url.endswith(f"/{uid_email}"):
+            return 200, {}, json.dumps(_sb_user(uid_email, "email")).encode("utf-8")
+        return 404, {}, b"{}"
+
+    caplog.set_level(logging.DEBUG)
+    env.app.state.auth_admin = SupabaseAuthAdmin(
+        supabase_url="https://example.supabase.co",
+        secret_key=SecretStr(secret),
+        timeout=5.0,
+        transport=transport,
+    )
+
+    resp = get(env)
+    assert resp.status_code == 200
+    assert resp.headers["Cache-Control"] == "no-store"
+    items = resp.json()["items"]
+    assert len(items) == 2
+    assert {tuple(item.keys()) for item in items} == {
+        ("auth_user_id", "email", "provider", "created_at")
+    }
+    assert {item["provider"] for item in items} == {"email", "google"}
+
+    link_resp = env.client.post(
+        "/v1/users",
+        headers=env.admin,
+        json={
+            "auth_user_id": str(uid_email),
+            "expected_email": shared_email,
+            "display_name": "Shared Email User",
+            "role": "researcher",
+        },
+    )
+    assert link_resp.status_code == 201
+
+    resp_after = get(env)
+    assert resp_after.status_code == 200
+    remaining = resp_after.json()["items"]
+    assert [item["auth_user_id"] for item in remaining] == [str(uid_google)]
+    assert remaining[0]["provider"] == "google"
+    assert secret not in resp.text
+    assert secret not in resp_after.text
+    assert secret not in caplog.text
+
+
+@pytest.mark.parametrize("status", [401, 500])
+def test_real_adapter_pending_503_on_provider_error(env, status: int, caplog) -> None:
+    from pydantic import SecretStr
+
+    from app.integrations.supabase_auth_admin import SupabaseAuthAdmin
+
+    secret = "sb_secret_" + "route_error_key_never_logged"
+    caplog.set_level(logging.WARNING)
+    env.app.state.auth_admin = SupabaseAuthAdmin(
+        supabase_url="https://example.supabase.co",
+        secret_key=SecretStr(secret),
+        timeout=5.0,
+        transport=lambda *_: (status, {}, b"error"),
+    )
+    resp = get(env)
+    assert_provider_503(resp)
+    assert secret not in resp.text
+    assert secret not in caplog.text
+
+
+def test_real_adapter_link_422_reasons_and_503_timeout(env, caplog) -> None:
+    import json
+
+    from pydantic import SecretStr
+
+    from app.integrations.supabase_auth_admin import SupabaseAuthAdmin
+
+    secret = "sb_secret_" + "link_test_key_never_logged"
+    caplog.set_level(logging.WARNING)
+
+    scenarios: list[tuple[str, object]] = [
+        ("absent", (404, {}, b"{}")),
+        ("unconfirmed", {"email_confirmed_at": None}),
+        ("banned", {"banned_until": "2099-01-01T00:00:00Z"}),
+        ("deleted", {"deleted_at": "2026-12-01T00:00:00Z"}),
+        ("anonymous", {"is_anonymous": True}),
+    ]
+
+    for _, override in scenarios:
+        uid = uuid4()
+        if isinstance(override, tuple):
+            transport = lambda *_, resp=override: resp  # noqa: E731
+        else:
+            payload = {
+                "id": str(uid),
+                "email": "candidate@example.invalid",
+                "email_confirmed_at": "2026-12-01T00:00:00Z",
+                "banned_until": None,
+                "deleted_at": None,
+                "is_anonymous": False,
+                "created_at": "2026-12-01T00:00:00Z",
+                "app_metadata": {"provider": "email"},
+            }
+            payload.update(override)  # type: ignore[arg-type]
+            encoded = json.dumps(payload).encode("utf-8")
+            transport = lambda *_, body=encoded: (200, {}, body)  # noqa: E731
+
+        env.app.state.auth_admin = SupabaseAuthAdmin(
+            supabase_url="https://example.supabase.co",
+            secret_key=SecretStr(secret),
+            timeout=5.0,
+            transport=transport,
+        )
+        resp = env.client.post(
+            "/v1/users",
+            headers=env.admin,
+            json={
+                "auth_user_id": str(uid),
+                "expected_email": "candidate@example.invalid",
+                "display_name": "Candidate",
+                "role": "researcher",
+            },
+        )
+        assert resp.status_code == 422
+        assert secret not in resp.text
+
+    def timeout_transport(*_):
+        raise TimeoutError("timed out")
+
+    env.app.state.auth_admin = SupabaseAuthAdmin(
+        supabase_url="https://example.supabase.co",
+        secret_key=SecretStr(secret),
+        timeout=5.0,
+        transport=timeout_transport,
+    )
+    resp_503 = env.client.post(
+        "/v1/users",
+        headers=env.admin,
+        json={
+            "auth_user_id": str(uuid4()),
+            "expected_email": "candidate@example.invalid",
+            "display_name": "Candidate",
+            "role": "researcher",
+        },
+    )
+    assert_provider_503(resp_503)
+    assert secret not in resp_503.text
+    assert secret not in caplog.text

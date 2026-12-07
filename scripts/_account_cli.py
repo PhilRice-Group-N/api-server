@@ -13,15 +13,33 @@ from sqlalchemy.engine import make_url
 from app.config import Settings
 from app.db.engine import create_db_engine
 from app.db.identity import DatabaseUnitOfWorkFactory
+from app.integrations.supabase_auth_admin import SupabaseAuthAdmin
 from scripts.local_postgres import ProvisioningError, validate_local_target
 
 
-def local_dependencies(provider_factory: str):
-    """Load an explicitly configured provider adapter and enforce a local DB target."""
+def local_dependencies(
+    provider_factory: str,
+    *,
+    hosted: bool = False,
+    authorization_ref: str | None = None,
+):
+    """Load an explicitly configured provider adapter and enforce a local or hosted DB target."""
     settings = Settings()
     url = settings.database_url.get_secret_value()
     parsed = make_url(url)
-    if parsed.drivername == "sqlite":
+    if hosted:
+        if parsed.drivername != "postgresql+psycopg":
+            raise ValueError("Hosted bootstrap only allows PostgreSQL.")
+        if (
+            not authorization_ref
+            or not authorization_ref.strip()
+            or parsed.query.get("sslmode") != "verify-full"
+            or not parsed.host
+            or not parsed.database
+            or not parsed.username
+        ):
+            raise ValueError("Hosted bootstrap target validation failed.")
+    elif parsed.drivername == "sqlite":
         if parsed.query:
             raise ValueError("Admin lifecycle commands only allow local SQLite.")
     elif parsed.drivername == "postgresql+psycopg":
@@ -38,6 +56,8 @@ def local_dependencies(provider_factory: str):
         raise ValueError("Provider factory must use module:function syntax.")
     factory: Callable[[], Any] = getattr(importlib.import_module(module_name), attribute)
     provider = factory()
+    if hosted and not isinstance(provider, SupabaseAuthAdmin):
+        raise ValueError("Hosted bootstrap requires SupabaseAuthAdmin.")
     if not settings.auth_issuer or provider.issuer != settings.auth_issuer:
         raise ValueError("Provider issuer must match the configured token issuer.")
     engine = create_db_engine(url)
@@ -46,11 +66,16 @@ def local_dependencies(provider_factory: str):
             with engine.connect() as connection:
                 live = connection.connection.driver_connection.info
                 hostaddr = live.hostaddr
-                if (
+                if not hosted and (
                     not hostaddr
                     or not ipaddress.ip_address(hostaddr).is_loopback
                     or live.port != (parsed.port or 5432)
-                    or live.dbname != parsed.database
+                ):
+                    raise ValueError(
+                        "The live database connection is not the configured local target."
+                    )
+                if (
+                    live.dbname != parsed.database
                     or connection.execute(text("SELECT current_database()")).scalar_one()
                     != parsed.database
                 ):
