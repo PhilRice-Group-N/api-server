@@ -24,6 +24,7 @@ from app.db.identity import DatabaseUnitOfWorkFactory
 from app.db.session import create_session_factory
 from app.errors import register_error_handlers
 from app.integrations.fake_auth_admin import FakeAuthAdmin
+from app.routers.v1.assets import router as assets_router
 from app.routers.v1.auth import router as auth_router
 from app.routers.v1.cultivars import router as cultivars_router
 from app.routers.v1.health import router as health_router
@@ -115,4 +116,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(cultivars_router)
     app.include_router(samples_router)
     app.include_router(sessions_router)
+    app.include_router(assets_router)
     return app

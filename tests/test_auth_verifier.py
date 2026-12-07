@@ -517,6 +517,7 @@ def test_role_gate_and_registered_route_inventory():
         ("GET", "/v1/samples/{sample_id}"),
         ("POST", "/v1/sessions"),
         ("GET", "/v1/sessions/{session_id}"),
+        ("GET", "/v1/assets/{sha256}"),
     }
 
     app = create_app(Settings(_env_file=None, env="test", database_url="sqlite://"))
