@@ -15,12 +15,17 @@ def main() -> None:
     parser.add_argument("--expected-email", required=True)
     parser.add_argument("--display-name", required=True)
     parser.add_argument("--authorization-ref", required=True)
+    parser.add_argument("--hosted", action="store_true")
     parser.add_argument(
         "--provider-factory", required=True, help="Configured module:function adapter."
     )
     try:
         args = parser.parse_args()
-        factory, provider, engine = local_dependencies(args.provider_factory)
+        factory, provider, engine = local_dependencies(
+            args.provider_factory,
+            hosted=args.hosted,
+            authorization_ref=args.authorization_ref,
+        )
         try:
             user_id = bootstrap_admin(
                 factory,

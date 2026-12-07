@@ -156,7 +156,7 @@ def _on_sqlite_begin(conn: Any) -> None:
     conn.exec_driver_sql("BEGIN IMMEDIATE")
 
 
-def create_db_engine(database_url: str) -> Engine:
+def create_db_engine(database_url: str, *, connect_args: dict[str, Any] | None = None) -> Engine:
     """Create a synchronous SQLAlchemy 2.0 Engine for SQLite or PostgreSQL (psycopg 3)."""
     parsed = parse_database_url(database_url)
     engine: Engine | None
@@ -183,7 +183,7 @@ def create_db_engine(database_url: str) -> Engine:
         engine = create_engine(
             parsed,
             pool_pre_ping=True,
-            connect_args={"connect_timeout": 3},
+            connect_args={"connect_timeout": 3, **(connect_args or {})},
             future=True,
         )
     except (ArgumentError, ValueError, TypeError):

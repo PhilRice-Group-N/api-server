@@ -24,6 +24,7 @@ from app.db.identity import DatabaseUnitOfWorkFactory
 from app.db.session import create_session_factory
 from app.errors import register_error_handlers
 from app.integrations.fake_auth_admin import FakeAuthAdmin
+from app.integrations.supabase_auth_admin import SupabaseAuthAdmin
 from app.routers.v1.assets import router as assets_router
 from app.routers.v1.auth import router as auth_router
 from app.routers.v1.cultivars import router as cultivars_router
@@ -55,7 +56,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     engine = create_db_engine(cfg.database_url.get_secret_value())
     identity_uow_factory = DatabaseUnitOfWorkFactory(engine)
     session_factory = create_session_factory(engine)
-    auth_admin = FakeAuthAdmin(issuer=cfg.auth_issuer)
+    auth_admin = (
+        SupabaseAuthAdmin.from_settings(cfg)
+        if cfg.auth_admin_backend == "supabase"
+        else FakeAuthAdmin(issuer=cfg.auth_issuer)
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
