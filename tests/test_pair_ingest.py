@@ -433,6 +433,18 @@ def test_ac5_replay_conflict_other_operator_and_concurrent_race(
         )
     assert (exc.value.status_code, exc.value.code) == (403, "forbidden")
 
+    # Changed bytes by a different authorized principal -> 403, not 409 (no slot disclosure)
+    with pytest.raises(PairIngestError) as exc:
+        service.ingest(
+            researcher,
+            session_id,
+            metadata=PairMetadataIn(frame_index=5, pairing_method="sequential_capture"),
+            rgb_source=io.BytesIO(rgb_b),
+            nir_source=io.BytesIO(nir_a),
+        )
+    assert (exc.value.status_code, exc.value.code) == (403, "forbidden")
+    assert service.get(admin, created.id).rgb_sha256 == _sha256(rgb_a)
+
     # Concurrent insert race on uq_image_pairs_session_frame -> catches and re-reads
     real_factory = CaptureUnitOfWorkFactory(owner_engine)
     race_armed = True

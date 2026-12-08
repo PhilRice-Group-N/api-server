@@ -157,15 +157,17 @@ class PairIngestService:
         manifest_sha256: str | None,
         request_id: str | None,
     ) -> tuple[ImagePairRecord, bool]:
+        # Principal check first: another principal must not learn whether the slot
+        # holds different content (403, never 409).
+        if existing.ingested_by_user_id != principal.user_id:
+            _best_effort_denial(self._identity_factory, UserCreator(principal.user_id), request_id)
+            raise _forbidden_error()
         if (
             existing.rgb_sha256 != rgb_sha256
             or existing.nir_sha256 != nir_sha256
             or existing.source_manifest_sha256 != manifest_sha256
         ):
             raise _immutable_error()
-        if existing.ingested_by_user_id != principal.user_id:
-            _best_effort_denial(self._identity_factory, UserCreator(principal.user_id), request_id)
-            raise _forbidden_error()
         return existing, True
 
     def ingest(
@@ -182,9 +184,10 @@ class PairIngestService:
         try:
             with self._factory.read() as scope:
                 session = scope.sessions.get(session_id)
+                # Look up the frame only after the caller is authorized for the session.
                 existing = (
                     scope.pairs.by_session_frame(session_id, metadata.frame_index)
-                    if session is not None
+                    if session is not None and _can_access_session(principal, session)
                     else None
                 )
         except StorageUnavailable:
