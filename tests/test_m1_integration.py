@@ -115,7 +115,8 @@ def test_ac1_empty_identity_round_trip_and_catalog_completeness(db_url: str) -> 
 
         inspector = inspect(engine)
         if postgres:
-            assert set(inspector.get_table_names(schema="gv")) == {"users", "audit_events"}
+            m1_tables = {"users", "audit_events"}
+            assert set(inspector.get_table_names(schema="gv")) & m1_tables == m1_tables
             with engine.connect() as conn:
                 triggers = conn.exec_driver_sql(
                     """
@@ -123,7 +124,8 @@ def test_ac1_empty_identity_round_trip_and_catalog_completeness(db_url: str) -> 
                     FROM pg_catalog.pg_trigger AS trg
                     JOIN pg_catalog.pg_class AS cls ON cls.oid = trg.tgrelid
                     JOIN pg_catalog.pg_namespace AS nsp ON nsp.oid = cls.relnamespace
-                    WHERE nsp.nspname = 'gv' AND NOT trg.tgisinternal
+                    WHERE nsp.nspname = 'gv' AND cls.relname IN ('users', 'audit_events')
+                      AND NOT trg.tgisinternal
                     """
                 ).all()
                 assert {tuple(row) for row in triggers} == {
@@ -137,7 +139,7 @@ def test_ac1_empty_identity_round_trip_and_catalog_completeness(db_url: str) -> 
                     """
                     SELECT tablename, policyname, roles::text, cmd
                     FROM pg_catalog.pg_policies
-                    WHERE schemaname = 'gv'
+                    WHERE schemaname = 'gv' AND tablename IN ('users', 'audit_events')
                     """
                 ).all()
                 assert {tuple(row) for row in policies} == {
@@ -148,11 +150,15 @@ def test_ac1_empty_identity_round_trip_and_catalog_completeness(db_url: str) -> 
                     ("audit_events", "audit_rt_insert", "{gv_runtime}", "INSERT"),
                 }
         else:
-            assert set(inspector.get_table_names()) == {"alembic_version", "users", "audit_events"}
+            m1_tables = {"alembic_version", "users", "audit_events"}
+            assert set(inspector.get_table_names()) & m1_tables == m1_tables
             with engine.connect() as conn:
                 assert conn.exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1
                 triggers = (
-                    conn.exec_driver_sql("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+                    conn.exec_driver_sql(
+                        "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+                        "AND tbl_name IN ('users', 'audit_events')"
+                    )
                     .scalars()
                     .all()
                 )
@@ -1106,16 +1112,27 @@ def test_ac8_route_inventory_declares_roles_and_openapi_bearer_security() -> Non
     assert declared == {
         ("GET", "/v1/health"): None,
         ("GET", "/v1/auth/me"): all_active_roles,
+        ("GET", "/v1/pending-accounts"): admin_only,
         ("GET", "/v1/users"): admin_only,
         ("POST", "/v1/users"): admin_only,
         ("GET", "/v1/users/{user_id}"): admin_only,
         ("PATCH", "/v1/users/{user_id}"): admin_only,
+        # BE-M2-01 provisional capture routes (handoff §9.6 c).
+        ("GET", "/v1/cultivars"): frozenset({"admin", "researcher", "operator"}),
+        ("POST", "/v1/cultivars"): frozenset({"admin", "researcher"}),
+        ("GET", "/v1/samples"): frozenset({"admin", "researcher", "operator"}),
+        ("POST", "/v1/samples"): frozenset({"admin", "researcher", "operator"}),
+        ("GET", "/v1/samples/{sample_id}"): frozenset({"admin", "researcher", "operator"}),
+        ("POST", "/v1/sessions"): frozenset({"admin", "researcher", "operator"}),
+        ("GET", "/v1/sessions/{session_id}"): frozenset({"admin", "researcher", "operator"}),
+        ("GET", "/v1/assets/{sha256}"): frozenset({"admin", "researcher", "operator"}),
     }
 
     schema = app.openapi()
     assert schema["paths"]["/v1/health"]["get"].get("security") is None
     for path, method in (
         ("/v1/auth/me", "get"),
+        ("/v1/pending-accounts", "get"),
         ("/v1/users", "get"),
         ("/v1/users", "post"),
         ("/v1/users/{user_id}", "get"),

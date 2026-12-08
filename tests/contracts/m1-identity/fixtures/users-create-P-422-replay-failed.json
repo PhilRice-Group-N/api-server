@@ -1,0 +1,39 @@
+{
+  "fixture_id": "users-create-P-422-replay-failed",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "P",
+  "covers": [
+    "A terminal definitive failure replays the same rejection without a provider write."
+  ],
+  "description": "A terminal definitive failure replays the same rejection without a provider write.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/users",
+    "headers": {
+      "Authorization": "Bearer <synthetic-access-token:admin-a>",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "idempotency_key": "8f0b2d4e-6a8c-4c0e-a2b4-3d5f7a9c1e6b",
+      "email": "new.operator@example.invalid",
+      "display_name": "New Operator N",
+      "role": "operator"
+    }
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_7a3f5a6cc6eb6f05ab3f511e688b7296"
+    },
+    "body": {
+      "error": "provisioning_rejected",
+      "message": "Account provisioning was rejected.",
+      "request_id": "req_7a3f5a6cc6eb6f05ab3f511e688b7296",
+      "details": {
+        "operation_id": "6e8a0c2d-4f6b-4a8c-9e0a-1c3e5a7b9d4f"
+      }
+    }
+  }
+}

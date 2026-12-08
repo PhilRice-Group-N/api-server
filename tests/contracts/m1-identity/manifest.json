@@ -1,0 +1,258 @@
+{
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "files": [
+    {
+      "path": "README.md",
+      "sha256": "619d9741f0ef889231111bf59141d347621d54aa799db1ffc26575c5e4fc4a0b"
+    },
+    {
+      "path": "fixtures/audit-correlation.json",
+      "sha256": "7952ee432d35e33c29e2b2ada752067ea3264146d014203258659981a69597cd"
+    },
+    {
+      "path": "fixtures/auth-me-200-active.json",
+      "sha256": "431dff7f5b59e96ca9599283b89c331bd5c9a913ebbfd8b3aa813b2c0033a304"
+    },
+    {
+      "path": "fixtures/auth-me-200-evaluator.json",
+      "sha256": "7c40acdacf54c79e3d7a970f6f89910e81dabe2ad599d6552d3c9e444f4d70d1"
+    },
+    {
+      "path": "fixtures/auth-me-200-stale-known-key.json",
+      "sha256": "6106d595f37c7dac2ef53b02d6b9754a96e481f335482e4d644d11f3e16e041c"
+    },
+    {
+      "path": "fixtures/auth-me-401-expired.json",
+      "sha256": "7683f4a4fa036c979ee72ccd0af9ca710c9bae74d4427e4f25d958dd16877fd4"
+    },
+    {
+      "path": "fixtures/auth-me-401-invalid.json",
+      "sha256": "d73893b3ed28aea43dbb52073300dd9fe8096218aad237ada74c84498f1b4616"
+    },
+    {
+      "path": "fixtures/auth-me-401-malformed.json",
+      "sha256": "4b65ce9fdcf1b5f3cb035ffa45783938170423eb0d3fc577edf8573ba63269bf"
+    },
+    {
+      "path": "fixtures/auth-me-401-missing.json",
+      "sha256": "5e93b023b66a56f60d6a423639b5172a81455191d9a27a634f3e27df31fe5832"
+    },
+    {
+      "path": "fixtures/auth-me-401-unknown-kid-success-cooldown.json",
+      "sha256": "dcd808ace6dab5d7b505576f07249a22126032bed6da130dd1b9f1c89d2ebbc1"
+    },
+    {
+      "path": "fixtures/auth-me-403-inactive.json",
+      "sha256": "333739a5277e20cf4a7ea43d5c39dafdb8c40461e65d6bf4d8b3bfa462a79b24"
+    },
+    {
+      "path": "fixtures/auth-me-403-not-provisioned.json",
+      "sha256": "df60e185dc4aa6c7509b8043545c616ae04dfc5466af5b61cde928331d0d58d9"
+    },
+    {
+      "path": "fixtures/auth-me-503-database-unavailable.json",
+      "sha256": "c52db9fa5d5a520642c90d5b6ee641f82355913ed71eb654430e41890e33f956"
+    },
+    {
+      "path": "fixtures/auth-me-503-keys-unavailable.json",
+      "sha256": "72aaed0a514bd01aa3f72c410eec6a55553c8c3ff2e8b88f597260ced27d2849"
+    },
+    {
+      "path": "fixtures/auth-me-503-stale-grace-expired.json",
+      "sha256": "863b5b9642bf601047765ff65373727e04bdc9f8aa3e479c8a4f9354b6d492f8"
+    },
+    {
+      "path": "fixtures/auth-me-503-unknown-kid-failed-cooldown.json",
+      "sha256": "afeca6ac5a8687a21ac4cbdf5186c9414f101274ba8cb95dda8207bccc7cb309"
+    },
+    {
+      "path": "fixtures/auth-me-503-unknown-kid-outage.json",
+      "sha256": "499fef7ec4a1cb5786615bfede43f98c97f47e8c8ae8bac4ce948fc754741f16"
+    },
+    {
+      "path": "fixtures/cors-actual-response-headers.json",
+      "sha256": "1c619699d9aebcf1f8d4d587dbf7fecdf250908f3bd58b63821befb76349aaf0"
+    },
+    {
+      "path": "fixtures/cors-preflight-allowed.json",
+      "sha256": "0250269d7ffa0a84d6f9b351c5c532bc5149484be91012fb261fe0dca0f11432"
+    },
+    {
+      "path": "fixtures/cors-preflight-disallowed.json",
+      "sha256": "c65faead09e681846067b106e2fc9e382e65813385a0435d458138c11e073ee5"
+    },
+    {
+      "path": "fixtures/pending-accounts-200-admin.json",
+      "sha256": "a6e923d4831843e667c4d73a72da8e2d6c14baf7a2702148030d6a82226e9d9e"
+    },
+    {
+      "path": "fixtures/pending-accounts-403-operator.json",
+      "sha256": "f6878ef2fd47da54299cb158bf24eda3d7c165fe9daec25bc92c71d323a587aa"
+    },
+    {
+      "path": "fixtures/pending-accounts-503-provider-unavailable.json",
+      "sha256": "737f42ec0e59ca92c7dbd03b8fbca82c383f2e040594cf3eadd9b2260b704749"
+    },
+    {
+      "path": "fixtures/users-create-422-validation-safe.json",
+      "sha256": "06315ccb953cab4ddd734431959c068d3b4678f5f778ff36a85e40566fc405a0"
+    },
+    {
+      "path": "fixtures/users-create-L-200-replay.json",
+      "sha256": "1b75c8bc0c9d2e11fc0ecb034769a74ba0849dc34c26012d2c0b16f6df2a64d5"
+    },
+    {
+      "path": "fixtures/users-create-L-201.json",
+      "sha256": "a60db26ececed28ebff2e569e08c614cc879407f0b7fb39ca608b3e9cc1bf7ba"
+    },
+    {
+      "path": "fixtures/users-create-L-409-already-exists.json",
+      "sha256": "fc2481781cc9f73acd311767960e2b610cddc2eae7baa2fb6fbc0ab535dcbfee"
+    },
+    {
+      "path": "fixtures/users-create-L-409-repeat-inactive.json",
+      "sha256": "ef2488741939bd1cce04fcfdce7a0475499de22d0f899a7d47ff65861b6f3f2f"
+    },
+    {
+      "path": "fixtures/users-create-L-409-repeat-name-changed.json",
+      "sha256": "63d72167c87e58ce24d3ecb832df133e2b6e00f5f3c4d3323ed921b6fb24bd7d"
+    },
+    {
+      "path": "fixtures/users-create-L-409-repeat-role-changed.json",
+      "sha256": "2402f50dc9c76a584ecb424a9d5382370f5c36fe14fc835ca0dd2a15aa779895"
+    },
+    {
+      "path": "fixtures/users-create-L-422-verification-failed.json",
+      "sha256": "4050c00f58eb75df379bebed62d9364849e2f50d44d1a1fc54efcc87b16f1abe"
+    },
+    {
+      "path": "fixtures/users-create-L-503-provider-unavailable.json",
+      "sha256": "0635662456da45a6fa5cb62d2d13d987c26846a1cc298383bc0e7190bc5227db"
+    },
+    {
+      "path": "fixtures/users-create-L-503-repeat-outage.json",
+      "sha256": "92a90499800f82e8b880838269295d9eea557bb262fca8a80867630bae839ca2"
+    },
+    {
+      "path": "fixtures/users-create-P-200-replay-completed-edited.json",
+      "sha256": "2825e8a9bf96830e387cfe2aa36c81adb3332b3edc40684528f0df4eaade00fd"
+    },
+    {
+      "path": "fixtures/users-create-P-200-replay-completed.json",
+      "sha256": "088479de272cd441e76cfd22e27728beccf65f82fbdf6846e94e0f6b656f6db4"
+    },
+    {
+      "path": "fixtures/users-create-P-201.json",
+      "sha256": "392f9e233c2ee34690252a7afb9932ef5a89808838ba0746a21887d32761b9dc"
+    },
+    {
+      "path": "fixtures/users-create-P-202-pending.json",
+      "sha256": "41e89d9fc2cdb9cfa337624a41abdc876904787597440d611b41b7ac3176a73f"
+    },
+    {
+      "path": "fixtures/users-create-P-202-replay-pending.json",
+      "sha256": "7af75e0b11dd0bf9361741f7ccf511c894008173cda9de75b7c695ba3944983d"
+    },
+    {
+      "path": "fixtures/users-create-P-409-identity-unlinked.json",
+      "sha256": "6866bc7ed4548a32c222fb3dd8819853f093d9ddf2a1e5dd17d78ac7386d36fb"
+    },
+    {
+      "path": "fixtures/users-create-P-409-in-progress.json",
+      "sha256": "94b5123b151ac3b7f0cec79d410e8b2877507e0b89f79e454d181dd14cb14b4f"
+    },
+    {
+      "path": "fixtures/users-create-P-409-key-reuse.json",
+      "sha256": "b50599bb1f36f5c1f077fff1798adf0ae6be4cb3f36f1b22278f12ec8a0784f1"
+    },
+    {
+      "path": "fixtures/users-create-P-409-replay-abandoned.json",
+      "sha256": "4ce0544549bd75f00fcac044648e059386c06a01f6bb287b5a958ac12088b974"
+    },
+    {
+      "path": "fixtures/users-create-P-409-replay-already-linked.json",
+      "sha256": "de3f021d39086042f539760a5a51c02740fc18b672e2fda4b34c29596a4ec705"
+    },
+    {
+      "path": "fixtures/users-create-P-409-replay-needs-attention.json",
+      "sha256": "cd79ca0bc77f3572f8ea59137199c6798bb7a56139be70b62e5d657a46dd7bee"
+    },
+    {
+      "path": "fixtures/users-create-P-422-provisioning-rejected.json",
+      "sha256": "b5cbe28b2bb21a9f2348ffff5798f7af0b2fa1b8e25118b71ff3b9d35bae975e"
+    },
+    {
+      "path": "fixtures/users-create-P-422-replay-failed.json",
+      "sha256": "a372fba4b9b57e41026d4f22a128f6503a27cbb3231ac80d3e3e9bedd240a98d"
+    },
+    {
+      "path": "fixtures/users-get-200-admin.json",
+      "sha256": "ac09436583fe691b79bfea7f5c05482986a84b2e2b9e2bd866177c4cd9fd83e1"
+    },
+    {
+      "path": "fixtures/users-get-403-evaluator-existing.json",
+      "sha256": "f9f56bdea068423fa0148a0f6dcf23de6ff4c7b4a291e6097495d62b5e65d10c"
+    },
+    {
+      "path": "fixtures/users-get-403-evaluator-nonexistent.json",
+      "sha256": "30dcf0327d61b7d6ec21155662750d776a48d08ad911e1febf49d58c403c1cc5"
+    },
+    {
+      "path": "fixtures/users-get-403-invalid-query.json",
+      "sha256": "6fb25773880727929e4ecfc29f03be55c6f02a191f68ed08f503d267ce95fddf"
+    },
+    {
+      "path": "fixtures/users-get-403-invalid-uuid.json",
+      "sha256": "ee7db93b0372ea626075247ae88fe6948aea026731bdcc929919695150d3d389"
+    },
+    {
+      "path": "fixtures/users-get-404-admin.json",
+      "sha256": "2452e9669b57f259b235126e10efb395b4972e7426777c5d943fe789778ff32f"
+    },
+    {
+      "path": "fixtures/users-get-422-invalid-query.json",
+      "sha256": "94d7e47d64e31bd9d7c7b983e50829515d0cdad05741c378cefdf1498be81b7a"
+    },
+    {
+      "path": "fixtures/users-get-422-invalid-uuid.json",
+      "sha256": "bcbebbaccdc7c859a2dea3c00c5b72052c610e73341e3eb1b3208308674a937c"
+    },
+    {
+      "path": "fixtures/users-list-200-admin.json",
+      "sha256": "c52aab7d92d392e281e086919afc744ccd7ced17da3ad550eaa63f8fdc1f7b0f"
+    },
+    {
+      "path": "fixtures/users-list-200-last-page.json",
+      "sha256": "8073dd3e3debfcbb5dfe2130d79dde6cb82df06a57e7eadbe206abd5b4d3e656"
+    },
+    {
+      "path": "fixtures/users-list-403-operator.json",
+      "sha256": "ae8f15712e8b3fc4c91a72955805b356526d52b40ff180f029ef58d6e438cdf7"
+    },
+    {
+      "path": "fixtures/users-patch-200-deactivate.json",
+      "sha256": "b12c53f113473ce37eaea0baf082b101f2ca62c4ca87db5e2a82f70de8d45d4c"
+    },
+    {
+      "path": "fixtures/users-patch-409-last-admin.json",
+      "sha256": "a008e204f360d3af3533b57d94c6b0d2062207562db98e57cc4c00f2d3ecff7d"
+    },
+    {
+      "path": "fixtures/users-patch-409-version-conflict.json",
+      "sha256": "7dda2abcfd2573bfdfcf5e2eec4c0123bcf53751e4686c822cf9788142f3d8a6"
+    },
+    {
+      "path": "fixtures/users-patch-422-malformed-json.json",
+      "sha256": "e2f9e14e81bd167e73e33ad8bb00bd98dfe80bd22da157c1c2b385a4dd7ecca2"
+    },
+    {
+      "path": "fixtures/users-post-422-malformed-json.json",
+      "sha256": "18305983904ac6071e7d00af743b6d621088bdf01dd6e1c62003bc441331f218"
+    },
+    {
+      "path": "openapi-compatibility-notes.md",
+      "sha256": "686e1ed4bf9521990fbd92a81c1d80817d0f0aff3c3db6e1ca656fbd79d8e32e"
+    }
+  ]
+}

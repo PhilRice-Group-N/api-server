@@ -61,14 +61,19 @@ services:
       GV_ENV: dev
       GV_DATABASE_URL: postgresql+psycopg://gv_api:gv_api_local_only_not_for_prod@postgres:5432/grainvision_dev
       GV_CORS_ALLOWED_ORIGINS: '["http://localhost:5173"]'
+      GV_BLOB_ROOT: /app/var/blobs
     ports:
       - "127.0.0.1:8000:8000"
+    volumes:
+      - gv-api-blobs:/app/var/blobs
     networks:
       - gv-api-net
 
 volumes:
   gv-api-pgdata:
     name: gv-api-pgdata
+  gv-api-blobs:
+    name: gv-api-blobs
 
 networks:
   gv-api-net:

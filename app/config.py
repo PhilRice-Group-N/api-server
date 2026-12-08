@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     auth_public_key: SecretStr | None = None
     auth_audience: str = "authenticated"
     auth_allowed_algorithms: list[Literal["ES256", "RS256"]] = ["ES256", "RS256"]
+    auth_admin_backend: Literal["fake", "supabase"] = "fake"
+    auth_admin_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
     auth_jwks_cache_ttl_seconds: int = Field(default=600, ge=1)
     auth_jwks_stale_grace_seconds: int = Field(default=1800, ge=0, le=1800)
     auth_jwks_refresh_interval_seconds: int = Field(default=60, ge=1)
@@ -134,6 +136,37 @@ class Settings(BaseSettings):
             ):
                 raise ValueError(
                     "Unsafe auth configuration: issuer, JWKS URL and audience mismatch"
+                )
+
+        if self.auth_admin_backend == "supabase":
+            from urllib.parse import urlsplit
+
+            parsed_url = urlsplit(self.supabase_url) if self.supabase_url else None
+            if (
+                not self.supabase_url
+                or self.supabase_url.endswith("/")
+                or parsed_url is None
+                or parsed_url.scheme != "https"
+                or not parsed_url.netloc
+                or parsed_url.path != ""
+                or parsed_url.query != ""
+                or parsed_url.fragment != ""
+            ):
+                raise ValueError(
+                    "Unsafe auth_admin_backend='supabase' configuration: invalid supabase_url"
+                )
+            if self.auth_issuer != f"{self.supabase_url}/auth/v1":
+                raise ValueError(
+                    "Unsafe auth_admin_backend='supabase' configuration: "
+                    "auth_issuer must match supabase_url"
+                )
+            if (
+                self.supabase_secret_key is None
+                or not self.supabase_secret_key.get_secret_value().startswith("sb_secret_")
+            ):
+                raise ValueError(
+                    "Unsafe auth_admin_backend='supabase' configuration: "
+                    "invalid supabase_secret_key"
                 )
 
         if self.env == "prod":

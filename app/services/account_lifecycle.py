@@ -318,6 +318,7 @@ class AccountLifecycleService:
                     actor=actor,
                     entity_id=user_id,
                     request_id=request_id,
+                    detail={"version": updated.version},
                 )
                 scope.commit()
                 return updated

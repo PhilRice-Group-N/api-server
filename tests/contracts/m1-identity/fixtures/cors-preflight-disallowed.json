@@ -1,0 +1,30 @@
+{
+  "fixture_id": "cors-preflight-disallowed",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "common",
+  "covers": [
+    "disallowed origin",
+    "browser CORS preflight"
+  ],
+  "description": "Rejects an OPTIONS preflight from a disallowed origin with Starlette 400 Disallowed CORS origin and no Access-Control-Allow-Origin header.",
+  "request": {
+    "method": "OPTIONS",
+    "path": "/v1/users",
+    "headers": {
+      "Origin": "https://evil.example.invalid",
+      "Access-Control-Request-Method": "PATCH",
+      "Access-Control-Request-Headers": "authorization,content-type"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Request-ID": "req_e99ea528a50158cd6f4ed78f4d202a64",
+      "Vary": "Origin, Access-Control-Request-Method, Access-Control-Request-Headers, Access-Control-Request-Private-Network"
+    },
+    "body": "Disallowed CORS origin"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "fixture_id": "users-create-L-201",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "L",
+  "covers": [
+    "admin account creation"
+  ],
+  "description": "Links verified existing provider subject for New Operator N in Package L and returns 201 UserCreated with Location.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/users",
+    "headers": {
+      "Authorization": "Bearer <synthetic-access-token:admin-a>",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "auth_user_id": "d4e5f6a7-b8c9-4d0e-9f1a-3b4c5d6e7f80",
+      "expected_email": "new.operator@example.invalid",
+      "display_name": "New Operator N",
+      "role": "operator"
+    }
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_a49c290ad3617585584c10e4846909b2",
+      "Location": "/v1/users/4a6c8e0f-2b4d-4f6a-88c0-9e1b3d5f7a2c"
+    },
+    "body": {
+      "user": {
+        "id": "4a6c8e0f-2b4d-4f6a-88c0-9e1b3d5f7a2c",
+        "display_name": "New Operator N",
+        "role": "operator",
+        "is_active": true,
+        "created_at": "2026-12-03T08:15:30.123456Z",
+        "updated_at": "2026-12-03T08:15:30.123456Z",
+        "created_by_user_id": "3f6c1a2e-8b4d-4c1e-9a7f-2d5e6b7c8a90",
+        "deactivated_at": null,
+        "version": 1
+      },
+      "operation_id": null
+    }
+  }
+}

@@ -47,8 +47,32 @@ def _hosted_tls_options(query: Mapping[str, str | tuple[str, ...]]) -> dict[str,
     raise ProvisioningError("Hosted provisioning requires a readable sslrootcert file in the URL.")
 
 
-def validate_local_target(database_url: str):
-    """Reject libpq overrides and prove a PostgreSQL URL resolves only to loopback."""
+def validate_local_target(
+    database_url: str, *, hosted: bool = False, authorization_ref: str | None = None
+):
+    """Reject libpq overrides and prove a PostgreSQL URL targets loopback or hosted TLS."""
+    if hosted:
+        if not authorization_ref or not authorization_ref.strip():
+            raise ProvisioningError("Hosted provisioning requires a non-empty --authorization-ref.")
+        routing_env = _ROUTING_ENV | {"PGLOADBALANCEHOSTS"}
+        if "PGSERVICE" in os.environ or any(os.environ.get(name, "") for name in routing_env):
+            raise ProvisioningError(
+                "Unset libpq connection override variables before provisioning."
+            )
+        if "%00" in database_url:
+            # A URL-encoded NUL can truncate the connection string passed to libpq.
+            raise ProvisioningError("Hosted provisioning refuses NUL bytes in the database URL.")
+        url = parse_database_url(database_url)
+        port = url.port or 5432
+        if (
+            url.drivername != "postgresql+psycopg"
+            or not url.host
+            or "," in url.host
+            or not url.database
+            or not url.username
+        ):
+            raise ProvisioningError("Supply an explicit PostgreSQL URL with a single host.")
+        return url, port, _hosted_tls_options(url.query)
     if any(os.environ.get(name, "").strip() for name in _ROUTING_ENV):
         raise ProvisioningError("Unset libpq connection override variables before provisioning.")
     url = parse_database_url(database_url)
@@ -72,29 +96,10 @@ def local_connection(
     database_url: str, *, hosted: bool = False, authorization_ref: str | None = None
 ) -> Iterator[psycopg.Connection]:
     """Validate the URL and live endpoint before any operator statement."""
-    if hosted and (not authorization_ref or not authorization_ref.strip()):
-        raise ProvisioningError("Hosted provisioning requires a non-empty --authorization-ref.")
-    routing_env = _ROUTING_ENV | {"PGLOADBALANCEHOSTS"} if hosted else _ROUTING_ENV
-    if (hosted and "PGSERVICE" in os.environ) or any(
-        value if hosted else value.strip()
-        for value in (os.environ.get(name, "") for name in routing_env)
-    ):
-        raise ProvisioningError("Unset libpq connection override variables before provisioning.")
-    if hosted and "%00" in database_url:
-        # A URL-encoded NUL can truncate the connection string passed to libpq.
-        raise ProvisioningError("Hosted provisioning refuses NUL bytes in the database URL.")
     if hosted:
-        url = parse_database_url(database_url)
-        port = url.port or 5432
-        if (
-            url.drivername != "postgresql+psycopg"
-            or not url.host
-            or "," in url.host
-            or not url.database
-            or not url.username
-        ):
-            raise ProvisioningError("Supply an explicit PostgreSQL URL with a single host.")
-        options = _hosted_tls_options(url.query)
+        url, port, options = validate_local_target(
+            database_url, hosted=True, authorization_ref=authorization_ref
+        )
     else:
         url, port, address = validate_local_target(database_url)
         # Pin a verified address to prevent another resolution when libpq connects.

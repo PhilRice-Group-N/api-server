@@ -1,0 +1,35 @@
+{
+  "fixture_id": "users-patch-409-last-admin",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "common",
+  "covers": [
+    "last-admin guard"
+  ],
+  "description": "Refuses self-demotion with 409 last_admin in a scenario where Admin A is the only active admin.",
+  "request": {
+    "method": "PATCH",
+    "path": "/v1/users/3f6c1a2e-8b4d-4c1e-9a7f-2d5e6b7c8a90",
+    "headers": {
+      "Authorization": "Bearer <synthetic-access-token:admin-a>",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "expected_version": 1,
+      "role": "researcher"
+    }
+  },
+  "response": {
+    "status": 409,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_0598d3f170d527892b513d0c98ab15d8"
+    },
+    "body": {
+      "error": "last_admin",
+      "message": "At least one active administrator account must remain.",
+      "request_id": "req_0598d3f170d527892b513d0c98ab15d8",
+      "details": {}
+    }
+  }
+}

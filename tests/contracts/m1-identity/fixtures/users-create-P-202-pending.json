@@ -1,0 +1,38 @@
+{
+  "fixture_id": "users-create-P-202-pending",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "P",
+  "covers": [
+    "pending provisioning"
+  ],
+  "description": "Returns 202 ProvisioningPending in state requested with Retry-After when the provider outcome is ambiguous after durable Txn A.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/users",
+    "headers": {
+      "Authorization": "Bearer <synthetic-access-token:admin-a>",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "idempotency_key": "8f0b2d4e-6a8c-4c0e-a2b4-3d5f7a9c1e6b",
+      "email": "new.operator@example.invalid",
+      "display_name": "New Operator N",
+      "role": "operator"
+    }
+  },
+  "response": {
+    "status": 202,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_dc674d59669de72fc3c6809ac607a655",
+      "Retry-After": "30"
+    },
+    "body": {
+      "operation_id": "6e8a0c2d-4f6b-4a8c-9e0a-1c3e5a7b9d4f",
+      "state": "requested",
+      "retry_after_seconds": 30,
+      "pending_reason": "provider_outcome"
+    }
+  }
+}

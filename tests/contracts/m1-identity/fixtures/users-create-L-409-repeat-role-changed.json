@@ -1,0 +1,39 @@
+{
+  "fixture_id": "users-create-L-409-repeat-role-changed",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "L",
+  "covers": [
+    "Identical LinkUserRequest conflicts after the local user is role changed."
+  ],
+  "description": "Identical LinkUserRequest conflicts after the local user is role changed.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/users",
+    "headers": {
+      "Authorization": "Bearer <synthetic-access-token:admin-a>",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "auth_user_id": "d4e5f6a7-b8c9-4d0e-9f1a-3b4c5d6e7f80",
+      "expected_email": "new.operator@example.invalid",
+      "display_name": "New Operator N",
+      "role": "operator"
+    }
+  },
+  "response": {
+    "status": 409,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_3ced06b06748471cfbdfcf01b4ca9581"
+    },
+    "body": {
+      "error": "account_already_exists",
+      "message": "A GrainVision account already exists for this identity.",
+      "request_id": "req_3ced06b06748471cfbdfcf01b4ca9581",
+      "details": {
+        "user_id": "4a6c8e0f-2b4d-4f6a-88c0-9e1b3d5f7a2c"
+      }
+    }
+  }
+}

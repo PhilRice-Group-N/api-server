@@ -1,0 +1,34 @@
+{
+  "fixture_id": "auth-me-401-expired",
+  "contract_version": "m1-identity/0.3.0-proposed",
+  "status": "PROPOSED \u2014 provisional, not frozen",
+  "package": "common",
+  "covers": [
+    "expired token"
+  ],
+  "description": "Rejects an access token whose exp is past the 30-second clock leeway with reason expired.",
+  "request": {
+    "method": "GET",
+    "path": "/v1/auth/me",
+    "headers": {
+      "Authorization": "Bearer <synthetic-access-token:expired>"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-ID": "req_689c5f4a41a4869b4e2eb3987383434a",
+      "WWW-Authenticate": "Bearer"
+    },
+    "body": {
+      "error": "not_authenticated",
+      "message": "Access token has expired.",
+      "request_id": "req_689c5f4a41a4869b4e2eb3987383434a",
+      "details": {
+        "reason": "expired"
+      }
+    }
+  }
+}

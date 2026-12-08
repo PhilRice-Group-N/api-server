@@ -18,15 +18,23 @@ from app.config import (
     extract_safe_validation_diagnostics,
     format_settings_validation_error,
 )
+from app.db.capture import CaptureUnitOfWorkFactory
 from app.db.engine import create_db_engine
 from app.db.identity import DatabaseUnitOfWorkFactory
 from app.db.session import create_session_factory
 from app.errors import register_error_handlers
 from app.integrations.fake_auth_admin import FakeAuthAdmin
+from app.integrations.supabase_auth_admin import SupabaseAuthAdmin
+from app.routers.v1.assets import router as assets_router
 from app.routers.v1.auth import router as auth_router
+from app.routers.v1.cultivars import router as cultivars_router
 from app.routers.v1.health import router as health_router
+from app.routers.v1.pending_accounts import router as pending_accounts_router
+from app.routers.v1.samples import router as samples_router
+from app.routers.v1.sessions import router as sessions_router
 from app.routers.v1.users import router as users_router
 from app.security.auth import HumanTokenVerifier
+from app.storage.local_fs import LocalFsBlobStore
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -48,7 +56,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     engine = create_db_engine(cfg.database_url.get_secret_value())
     identity_uow_factory = DatabaseUnitOfWorkFactory(engine)
     session_factory = create_session_factory(engine)
-    auth_admin = FakeAuthAdmin(issuer=cfg.auth_issuer)
+    auth_admin = (
+        SupabaseAuthAdmin.from_settings(cfg)
+        if cfg.auth_admin_backend == "supabase"
+        else FakeAuthAdmin(issuer=cfg.auth_issuer)
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -68,6 +80,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.db_engine = engine
     app.state.session_factory = session_factory
     app.state.identity_uow_factory = identity_uow_factory
+    app.state.capture_uow_factory = CaptureUnitOfWorkFactory(engine)
+    app.state.blob_store = LocalFsBlobStore(cfg.blob_root, ready_cache_seconds=5.0)
     app.state.auth_admin = auth_admin
     app.state.token_verifier = HumanTokenVerifier(
         issuer=cfg.auth_issuer,
@@ -103,4 +117,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(users_router)
+    app.include_router(pending_accounts_router)
+    app.include_router(cultivars_router)
+    app.include_router(samples_router)
+    app.include_router(sessions_router)
+    app.include_router(assets_router)
     return app

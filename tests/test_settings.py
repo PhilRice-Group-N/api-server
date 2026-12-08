@@ -191,3 +191,50 @@ def test_settings_validation_diagnostics_never_leak_secret_values(
     assert "Invalid GrainVision settings:" in proc.stderr
     assert synthetic_secret not in proc.stderr
     assert synthetic_secret not in proc.stdout
+
+
+def test_auth_admin_backend_defaults_to_fake() -> None:
+    settings = Settings(_env_file=None, env="test")
+    assert settings.auth_admin_backend == "fake"
+    assert settings.auth_admin_timeout_seconds == 5.0
+
+
+def test_auth_admin_backend_supabase_valid() -> None:
+    settings = Settings(
+        _env_file=None,
+        env="test",
+        auth_admin_backend="supabase",
+        supabase_url="https://example.supabase.co",
+        auth_issuer="https://example.supabase.co/auth/v1",
+        supabase_secret_key="sb_secret_" + "valid_test_key",
+    )
+    assert settings.auth_admin_backend == "supabase"
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"supabase_url": None},
+        {"supabase_url": "http://example.supabase.co"},
+        {"supabase_url": "https://example.supabase.co/"},
+        {"supabase_url": "https://example.supabase.co/extra"},
+        {"supabase_url": "https://example.supabase.co?x=1"},
+        {"auth_issuer": "https://other.supabase.co/auth/v1"},
+        {"supabase_secret_key": None},
+        {"supabase_secret_key": "legacy_service_role_secret_value"},
+    ],
+)
+def test_auth_admin_backend_supabase_refusals(overrides: dict[str, object]) -> None:
+    base: dict[str, object] = {
+        "_env_file": None,
+        "env": "test",
+        "auth_admin_backend": "supabase",
+        "supabase_url": "https://example.supabase.co",
+        "auth_issuer": "https://example.supabase.co/auth/v1",
+        "supabase_secret_key": "sb_secret_" + "valid_test_key",
+    }
+    base.update(overrides)
+    with pytest.raises(ValidationError) as exc_info:
+        Settings(**base)  # type: ignore[arg-type]
+    assert "legacy_service_role_secret_value" not in str(exc_info.value)
+    assert ("sb_secret_" + "valid_test_key") not in str(exc_info.value)
