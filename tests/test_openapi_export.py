@@ -97,7 +97,7 @@ def test_openapi_document_is_structurally_valid_and_has_complete_route_tiers() -
                 if param["in"] == "path" and param["required"]
             }
             assert path_names <= declared
-            if operation.get("x-contract-status") != "approved-foundation":
+            if operation.get("x-executable") is not True:
                 assert {"401", "403", "503"} <= set(operation["responses"])
     assert not ({"409", "501"} & set(document["paths"]["/v1/auth/me"]["get"]["responses"]))
 
@@ -134,7 +134,12 @@ def test_openapi_document_is_structurally_valid_and_has_complete_route_tiers() -
     for route in document["x-wg3-route-catalog"]["canonical_routes"]:
         assert route["x-contract-status"] == "canonical-blueprint-draft"
         operation = document["paths"][route["path"]][route["method"].lower()]
-        if operation["x-contract-status"] == "approved-foundation":
+        if operation["x-executable"] is True:
+            assert operation["x-contract-status"] in {
+                "approved-foundation",
+                "implemented-provisional",
+                "approved-m1-identity",
+            }
             assert operation["x-executable"] is True
         else:
             assert operation["x-contract-status"] == "canonical-blueprint-draft"
@@ -149,7 +154,8 @@ def test_openapi_document_is_structurally_valid_and_has_complete_route_tiers() -
         if route["path"] == "/v1/pending-accounts" and route["method"] == "GET"
     )
     assert pending_proposal["x-contract-status"] == "proposed-unapproved-adr007"
-    if pending["x-contract-status"] == "approved-foundation":
+    if pending["x-executable"] is True:
+        assert pending["x-contract-status"] == "implemented-provisional"
         assert pending["x-executable"] is True
     else:
         assert pending["x-contract-status"] == "proposed-unapproved-adr007"
@@ -235,21 +241,22 @@ def test_canonical_route_and_run_fixtures_match_draft_schemas() -> None:
     for route in fixtures["routes"]:
         path = route["path"].split("?")[0]
         operation = _find_template_path(document, path, route["method"])
-        live_operation = operation["x-contract-status"] == "approved-foundation"
+        live_operation = operation["x-executable"] is True
         if live_operation:
-            assert operation["x-executable"] is True
+            assert "x-consumer-request-example" not in operation
+            assert "x-consumer-response-examples" not in operation
         else:
             assert operation["x-contract-status"] == "canonical-blueprint-draft"
-        assert operation["x-consumer-request-example"] == route.get("request")
-        expected_responses = route.get("responses", [route.get("response")])
-        assert operation["x-consumer-response-examples"] == expected_responses
+            assert operation["x-consumer-request-example"] == route.get("request")
+            expected_responses = route.get("responses", [route.get("response")])
+            assert operation["x-consumer-response-examples"] == expected_responses
         draft_operation_id = operation["operationId"]
         if live_operation and route["method"] == "POST" and path == "/v1/sessions":
             draft_operation_id = "draft_create_session"
         request = route.get("request")
         if request is not None:
             dto = request_dtos.get(draft_operation_id)
-            if live_operation and dto:
+            if dto:
                 request_schema = run_schemas[dto]
             else:
                 content = operation["requestBody"]["content"]
@@ -260,8 +267,7 @@ def test_canonical_route_and_run_fixtures_match_draft_schemas() -> None:
                 request_schema, format_checker=Draft202012Validator.FORMAT_CHECKER
             ).validate(request)
             if dto:
-                if not live_operation:
-                    assert request_schema == run_schemas[dto]
+                assert request_schema == run_schemas[dto]
         for response in route.get("responses", [route.get("response", {})]):
             assert isinstance(response, dict)
             state = response.get("job_status", response.get("status"))

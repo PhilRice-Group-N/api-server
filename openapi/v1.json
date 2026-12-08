@@ -1082,6 +1082,133 @@
         "type": "object",
         "x-contract-status": "approved-foundation"
       },
+      "ImagePairResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "captured_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captured At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "frame_index": {
+            "title": "Frame Index",
+            "type": "integer"
+          },
+          "height_px": {
+            "title": "Height Px",
+            "type": "integer"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "title": "Image Pair Id",
+            "type": "string"
+          },
+          "ingested_via": {
+            "enum": [
+              "api_upload",
+              "edge_sync"
+            ],
+            "title": "Ingested Via",
+            "type": "string"
+          },
+          "nir_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nir Sha256"
+          },
+          "pairing_method": {
+            "enum": [
+              "sequential_capture",
+              "archival_timestamp_match",
+              "manual_pairing"
+            ],
+            "title": "Pairing Method",
+            "type": "string"
+          },
+          "qc_report": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qc Report"
+          },
+          "qc_status": {
+            "enum": [
+              "passed",
+              "flagged",
+              "failed"
+            ],
+            "title": "Qc Status",
+            "type": "string"
+          },
+          "rgb_sha256": {
+            "title": "Rgb Sha256",
+            "type": "string"
+          },
+          "session_id": {
+            "format": "uuid",
+            "title": "Session Id",
+            "type": "string"
+          },
+          "source_manifest_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Manifest Sha256"
+          },
+          "width_px": {
+            "title": "Width Px",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "image_pair_id",
+          "session_id",
+          "frame_index",
+          "rgb_sha256",
+          "nir_sha256",
+          "width_px",
+          "height_px",
+          "pairing_method",
+          "captured_at",
+          "source_manifest_sha256",
+          "qc_status",
+          "qc_report",
+          "ingested_via",
+          "created_at"
+        ],
+        "title": "ImagePairResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "KernelSummaryProjection": {
         "additionalProperties": false,
         "properties": {
@@ -2296,7 +2423,7 @@
         "tags": [
           "assets"
         ],
-        "x-contract-status": "approved-foundation",
+        "x-contract-status": "implemented-provisional",
         "x-executable": true
       }
     },
@@ -2531,7 +2658,7 @@
         "tags": [
           "cultivars"
         ],
-        "x-contract-status": "approved-foundation",
+        "x-contract-status": "implemented-provisional",
         "x-executable": true
       },
       "post": {
@@ -2578,7 +2705,7 @@
         "tags": [
           "cultivars"
         ],
-        "x-contract-status": "approved-foundation",
+        "x-contract-status": "implemented-provisional",
         "x-executable": true
       }
     },
@@ -2986,6 +3113,57 @@
         "x-executable": true
       }
     },
+    "/v1/image-pairs/{pair_id}": {
+      "get": {
+        "description": "Retrieve a committed image pair record.",
+        "operationId": "get_pair_v1_image_pairs__pair_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pair_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pair Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImagePairResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Pair",
+        "tags": [
+          "pairs"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
     "/v1/pending-accounts": {
       "get": {
         "operationId": "list_pending_accounts_v1_pending_accounts_get",
@@ -3050,7 +3228,7 @@
         "tags": [
           "pending-accounts"
         ],
-        "x-contract-status": "approved-foundation",
+        "x-contract-status": "implemented-provisional",
         "x-executable": true
       }
     },
@@ -4122,7 +4300,7 @@
         "tags": [
           "samples"
         ],
-        "x-contract-status": "approved-foundation",
+        "x-contract-status": "implemented-provisional",
         "x-executable": true
       },
       "post": {
@@ -4169,7 +4347,7 @@
         "tags": [
           "samples"
         ],
-        "x-contract-status": "approved-foundation",
+        "x-contract-status": "implemented-provisional",
         "x-executable": true
       }
     },
@@ -4220,7 +4398,7 @@
         "tags": [
           "samples"
         ],
-        "x-contract-status": "approved-foundation",
+        "x-contract-status": "implemented-provisional",
         "x-executable": true
       }
     },
@@ -4269,20 +4447,7 @@
         "tags": [
           "sessions"
         ],
-        "x-consumer-request-example": {
-          "capture_source": "dataset_replay",
-          "cultivar_id": "6f1c2a9e-0000-4000-8000-000000000011",
-          "device_id": "6f1c2a9e-0000-4000-8000-000000000010",
-          "sample_id": "6f1c2a9e-0000-4000-8000-000000000002",
-          "started_at": "2026-12-01T09:00:00Z"
-        },
-        "x-consumer-response-examples": [
-          {
-            "session_id": "6f1c2a9e-0000-4000-8000-000000000003",
-            "status": "created"
-          }
-        ],
-        "x-contract-status": "approved-foundation",
+        "x-contract-status": "implemented-provisional",
         "x-executable": true
       }
     },
@@ -4333,14 +4498,14 @@
         "tags": [
           "sessions"
         ],
-        "x-contract-status": "approved-foundation",
+        "x-contract-status": "implemented-provisional",
         "x-executable": true
       }
     },
     "/v1/sessions/{session_id}/pairs": {
       "post": {
-        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
-        "operationId": "draft_upload_pair",
+        "description": "Ingest or replay an RGB/NIR image pair into an existing capture session.",
+        "operationId": "ingest_pair_v1_sessions__session_id__pairs_post",
         "parameters": [
           {
             "in": "path",
@@ -4348,6 +4513,7 @@
             "required": true,
             "schema": {
               "format": "uuid",
+              "title": "Session Id",
               "type": "string"
             }
           }
@@ -4356,7 +4522,29 @@
           "content": {
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/PairUploadRequestDraft"
+                "properties": {
+                  "manifest": {
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "metadata": {
+                    "description": "Strict JSON string matching PairMetadataIn.",
+                    "type": "string"
+                  },
+                  "nir": {
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "rgb": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rgb",
+                  "metadata"
+                ],
+                "type": "object"
               }
             }
           },
@@ -4367,111 +4555,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PairUploadResponseDraft"
+                  "$ref": "#/components/schemas/ImagePairResponse"
                 }
               }
             },
-            "description": "Provisional response example; not an executable route."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "415": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
+            "description": "Successful Response"
           },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -4479,30 +4577,12 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Upload paired RGB and NIR images",
+        "summary": "Ingest Pair",
         "tags": [
-          "wg3-canonical-draft"
+          "pairs"
         ],
-        "x-auth-before-gate": true,
-        "x-consumer-request-example": {
-          "metadata": "{\"frame_index\":0,\"pairing_method\":\"fixture\",\"source_manifest_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
-          "nir": "nir-fixture-bytes",
-          "rgb": "rgb-fixture-bytes"
-        },
-        "x-consumer-response-examples": [
-          {
-            "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
-            "qc_status": "provisional"
-          }
-        ],
-        "x-contract-status": "canonical-blueprint-draft",
-        "x-executable": false,
-        "x-gate": "1",
-        "x-required-roles": [
-          "admin",
-          "researcher",
-          "operator"
-        ]
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
       }
     },
     "/v1/users": {

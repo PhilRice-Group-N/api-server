@@ -507,8 +507,9 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
                 operation["x-contract-status"] = "approved-m1-identity"
                 operation["x-executable"] = True
             elif operation.get("x-contract-status") is None:
-                operation["x-contract-status"] = "approved-foundation"
+                operation["x-contract-status"] = "implemented-provisional"
                 operation["x-executable"] = True
+    paths["/v1/health"]["get"]["x-contract-status"] = "approved-foundation"
     paths["/v1/health"]["get"]["x-executable"] = True
     identity_roles = {
         ("/v1/auth/me", "get"): ["admin", "researcher", "operator", "evaluator"],
@@ -565,6 +566,8 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
                 route["path"], fixture["path"]
             ):
                 operation = paths[route["path"]][route["method"].lower()]
+                if operation.get("x-executable") is True:
+                    break
                 operation["x-consumer-request-example"] = fixture.get("request")
                 operation["x-consumer-response-examples"] = fixture.get(
                     "responses", [fixture.get("response")]
@@ -784,8 +787,9 @@ def build_document() -> dict[str, Any]:
         for operation in path_item.values():
             if not isinstance(operation, dict):
                 continue
-            operation["x-contract-status"] = "approved-foundation"
+            operation["x-contract-status"] = "implemented-provisional"
             operation["x-executable"] = True
+    document["paths"]["/v1/health"]["get"]["x-contract-status"] = "approved-foundation"
     document["info"]["version"] = "v1-draft/0.2.0"
     document["info"]["description"] = (
         "Issue #12 parallel-start draft: live M1 identity API plus non-executable route "

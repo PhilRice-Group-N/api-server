@@ -517,6 +517,8 @@ def test_role_gate_and_registered_route_inventory():
         ("GET", "/v1/samples/{sample_id}"),
         ("POST", "/v1/sessions"),
         ("GET", "/v1/sessions/{session_id}"),
+        ("POST", "/v1/sessions/{session_id}/pairs"),
+        ("GET", "/v1/image-pairs/{pair_id}"),
         ("GET", "/v1/assets/{sha256}"),
     }
 
