@@ -36,6 +36,8 @@ def test_settings_default_starts_without_supabase(monkeypatch: pytest.MonkeyPatc
     assert settings.supabase_url is None
     assert settings.supabase_secret_key is None
     assert settings.blob_backend == "local_fs"
+    assert settings.max_upload_bytes == 52_428_800
+    assert settings.max_image_pixels == 40_000_000
 
 
 def test_settings_parses_comma_and_json_cors_origins() -> None:

@@ -14,6 +14,7 @@ from app.domain.capture_contract import (
     CaptureSessionRepository,
     CultivarRepository,
     DeviceRepository,
+    ImagePairRepository,
     SampleRepository,
 )
 from app.domain.identity_contract import StorageUnavailable
@@ -22,6 +23,7 @@ from app.repositories.capture import (
     SqlCaptureSessionRepository,
     SqlCultivarRepository,
     SqlDeviceRepository,
+    SqlImagePairRepository,
     SqlSampleRepository,
 )
 
@@ -43,6 +45,9 @@ class CaptureUnitOfWork:
             self._active_connection, self._write_connection
         )
         self.sessions: CaptureSessionRepository = SqlCaptureSessionRepository(
+            self._active_connection, self._write_connection
+        )
+        self.pairs: ImagePairRepository = SqlImagePairRepository(
             self._active_connection, self._write_connection
         )
 

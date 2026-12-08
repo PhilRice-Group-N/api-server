@@ -12,6 +12,9 @@ CaptureSource = Literal["dataset_replay", "legacy_rpi_noir", "pi5_conveyor_v2"]
 HalMode = Literal["replay", "legacy_pi", "pi5_conveyor"]
 DeviceStatus = Literal["active", "retired"]
 StorageBackend = Literal["local_fs", "supabase_storage"]
+PairingMethod = Literal["sequential_capture", "archival_timestamp_match", "manual_pairing"]
+QcStatus = Literal["passed", "flagged", "failed"]
+IngestedVia = Literal["api_upload", "edge_sync"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +100,27 @@ class CaptureSessionRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class ImagePairRecord:
+    id: UUID
+    session_id: UUID
+    frame_index: int
+    rgb_sha256: str
+    nir_sha256: str | None
+    width_px: int
+    height_px: int
+    captured_at: datetime | None
+    pairing_method: PairingMethod
+    camera_telemetry_json: dict[str, object] | None
+    qc_status: QcStatus
+    qc_report_json: dict[str, object] | None
+    source_manifest_sha256: str | None
+    ingested_via: IngestedVia
+    ingested_by_user_id: UUID | None
+    ingested_by_device_id: UUID | None
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class PageQuery:
     limit: int
     after: tuple[datetime, UUID] | None = None
@@ -162,12 +186,19 @@ class CaptureSessionRepository(Protocol):
     def add(self, record: CaptureSessionRecord) -> None: ...
 
 
+class ImagePairRepository(Protocol):
+    def get(self, pair_id: UUID) -> ImagePairRecord | None: ...
+    def by_session_frame(self, session_id: UUID, frame_index: int) -> ImagePairRecord | None: ...
+    def add(self, record: ImagePairRecord) -> None: ...
+
+
 class CaptureUnitOfWorkPort(Protocol):
     devices: DeviceRepository
     cultivars: CultivarRepository
     samples: SampleRepository
     assets: AssetRepository
     sessions: CaptureSessionRepository
+    pairs: ImagePairRepository
 
     def __enter__(self) -> CaptureUnitOfWorkPort: ...
     def __exit__(self, *args: object) -> None: ...

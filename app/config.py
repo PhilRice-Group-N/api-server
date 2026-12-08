@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     blob_backend: Literal["local_fs"] = "local_fs"
     blob_root: Path = Path("./var/blobs")
 
+    max_upload_bytes: int = Field(default=52_428_800, ge=1)
+    max_image_pixels: int = Field(default=40_000_000, ge=1)
+
     cors_allowed_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost:5173"]
     )

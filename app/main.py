@@ -18,6 +18,7 @@ from app.config import (
     extract_safe_validation_diagnostics,
     format_settings_validation_error,
 )
+from app.core_adapter import FixtureCaptureQc
 from app.db.capture import CaptureUnitOfWorkFactory
 from app.db.engine import create_db_engine
 from app.db.identity import DatabaseUnitOfWorkFactory
@@ -29,6 +30,7 @@ from app.routers.v1.assets import router as assets_router
 from app.routers.v1.auth import router as auth_router
 from app.routers.v1.cultivars import router as cultivars_router
 from app.routers.v1.health import router as health_router
+from app.routers.v1.pairs import router as pairs_router
 from app.routers.v1.pending_accounts import router as pending_accounts_router
 from app.routers.v1.samples import router as samples_router
 from app.routers.v1.sessions import router as sessions_router
@@ -82,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.identity_uow_factory = identity_uow_factory
     app.state.capture_uow_factory = CaptureUnitOfWorkFactory(engine)
     app.state.blob_store = LocalFsBlobStore(cfg.blob_root, ready_cache_seconds=5.0)
+    app.state.capture_qc_port = FixtureCaptureQc()
     app.state.auth_admin = auth_admin
     app.state.token_verifier = HumanTokenVerifier(
         issuer=cfg.auth_issuer,
@@ -121,5 +124,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(cultivars_router)
     app.include_router(samples_router)
     app.include_router(sessions_router)
+    app.include_router(pairs_router)
     app.include_router(assets_router)
     return app
