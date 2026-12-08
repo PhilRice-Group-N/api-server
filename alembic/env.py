@@ -14,7 +14,7 @@ from alembic import context
 from app.config import Settings
 from app.db.engine import create_db_engine, is_sqlite_url, parse_database_url
 from app.db.migrations import include_object, include_postgres_name
-from app.models import capture  # noqa: F401 - registers M2 tables on shared metadata
+from app.models import analysis, capture  # noqa: F401 - register M2/M3 tables
 from app.models.identity import IdentityBase
 
 config = context.config

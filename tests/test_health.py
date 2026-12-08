@@ -32,8 +32,8 @@ def test_health_ok_when_database_reachable_and_migrated(migrated_db_url: str) ->
         "status": "ok",
         "app_version": __version__,
         "database_reachable": True,
-        "alembic_current_revision": "0002_capture",
-        "alembic_head_revision": "0002_capture",
+        "alembic_current_revision": "0003_analysis",
+        "alembic_head_revision": "0003_analysis",
         "alembic_up_to_date": True,
         "blob_store_ready": True,
     }
@@ -84,7 +84,7 @@ def test_health_degraded_503_when_database_unreachable() -> None:
     assert body["app_version"] == __version__
     assert body["database_reachable"] is False
     assert body["alembic_current_revision"] is None
-    assert body["alembic_head_revision"] == "0002_capture"
+    assert body["alembic_head_revision"] == "0003_analysis"
     assert body["alembic_up_to_date"] is False
     assert body["blob_store_ready"] is True
     assert "local_only_pw" not in resp.text

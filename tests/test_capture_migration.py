@@ -342,7 +342,16 @@ def test_exact_capture_catalog_and_policies(owner_engine) -> None:
     schema = "gv" if postgres else None
     inspector = inspect(engine)
     assert set(inspector.get_table_names(schema=schema)) == (
-        CAPTURE_TABLES | {"users", "audit_events"} | (set() if postgres else {"alembic_version"})
+        CAPTURE_TABLES
+        | {
+            "users",
+            "audit_events",
+            "calibration_profiles",
+            "model_artifacts",
+            "job_queue",
+            "job_attempts",
+        }
+        | (set() if postgres else {"alembic_version"})
     )
     for table in CAPTURE_TABLES:
         columns = inspector.get_columns(table, schema=schema)
