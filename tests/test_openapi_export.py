@@ -299,7 +299,7 @@ def test_48_field_golden_fixture_and_projection_isolation() -> None:
     expected_enums = {
         "registration_status": ["converged", "failed", "not_required_rgb_only"],
         "residual_measurement_source": ["calibration_target", "embedded_landmarks", None],
-        "quantification_paradigm": ["paradigm_2_modular_nir"],
+        "quantification_paradigm": ["paradigm_1_end_to_end", "paradigm_2_modular_nir"],
         "measurement_validity": [
             "valid",
             "excluded_class",
