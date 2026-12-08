@@ -485,6 +485,260 @@
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft-provisional-core-release"
       },
+      "CreateCultivarRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "common_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Common Name"
+          },
+          "grain_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grain Type"
+          },
+          "nsic_code": {
+            "title": "Nsic Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nsic_code"
+        ],
+        "title": "CreateCultivarRequest",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "CreateSampleRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "cultivar_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cultivar Id"
+          },
+          "is_pilot": {
+            "title": "Is Pilot",
+            "type": "boolean"
+          },
+          "provenance_note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provenance Note"
+          },
+          "sample_code": {
+            "title": "Sample Code",
+            "type": "string"
+          },
+          "sample_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Id"
+          }
+        },
+        "required": [
+          "sample_code",
+          "is_pilot"
+        ],
+        "title": "CreateSampleRequest",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "CreateSessionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "capture_source": {
+            "enum": [
+              "dataset_replay",
+              "legacy_rpi_noir",
+              "pi5_conveyor_v2"
+            ],
+            "title": "Capture Source",
+            "type": "string"
+          },
+          "cultivar_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cultivar Id"
+          },
+          "device_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Id"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "sample_id": {
+            "format": "uuid",
+            "title": "Sample Id",
+            "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sample_id",
+          "capture_source",
+          "started_at"
+        ],
+        "title": "CreateSessionRequest",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "CultivarPageResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CultivarResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          }
+        },
+        "required": [
+          "items",
+          "next_after"
+        ],
+        "title": "CultivarPageResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "CultivarResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "common_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Common Name"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "cultivar_id": {
+            "format": "uuid",
+            "title": "Cultivar Id",
+            "type": "string"
+          },
+          "grain_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grain Type"
+          },
+          "nsic_code": {
+            "title": "Nsic Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cultivar_id",
+          "nsic_code",
+          "common_name",
+          "grain_type",
+          "created_at"
+        ],
+        "title": "CultivarResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "DashboardRunProjectionS1": {
         "additionalProperties": false,
         "properties": {
@@ -798,6 +1052,10 @@
             "title": "App Version",
             "type": "string"
           },
+          "blob_store_ready": {
+            "title": "Blob Store Ready",
+            "type": "boolean"
+          },
           "database_reachable": {
             "title": "Database Reachable",
             "type": "boolean"
@@ -817,7 +1075,8 @@
           "database_reachable",
           "alembic_current_revision",
           "alembic_head_revision",
-          "alembic_up_to_date"
+          "alembic_up_to_date",
+          "blob_store_ready"
         ],
         "title": "HealthResponse",
         "type": "object",
@@ -1065,6 +1324,65 @@
           "image_pair_id",
           "qc_status"
         ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "PendingAccountPageResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PendingAccountResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          }
+        },
+        "required": [
+          "items",
+          "next_after"
+        ],
+        "title": "PendingAccountPageResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "PendingAccountResponse": {
+        "properties": {
+          "auth_user_id": {
+            "format": "uuid",
+            "title": "Auth User Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "auth_user_id",
+          "email",
+          "provider",
+          "created_at"
+        ],
+        "title": "PendingAccountResponse",
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
@@ -1352,6 +1670,112 @@
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
+      "SamplePageResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SampleResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          }
+        },
+        "required": [
+          "items",
+          "next_after"
+        ],
+        "title": "SamplePageResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "SampleResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_user_id": {
+            "format": "uuid",
+            "title": "Created By User Id",
+            "type": "string"
+          },
+          "cultivar_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cultivar Id"
+          },
+          "is_pilot": {
+            "title": "Is Pilot",
+            "type": "boolean"
+          },
+          "provenance_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provenance Note"
+          },
+          "sample_code": {
+            "title": "Sample Code",
+            "type": "string"
+          },
+          "sample_id": {
+            "format": "uuid",
+            "title": "Sample Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sample_id",
+          "sample_code",
+          "cultivar_id",
+          "is_pilot",
+          "provenance_note",
+          "created_by_user_id",
+          "created_at",
+          "archived_at"
+        ],
+        "title": "SampleResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "SessionCreateRequestDraft": {
         "additionalProperties": false,
         "properties": {
@@ -1417,6 +1841,101 @@
           "session_id",
           "status"
         ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "SessionResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "capture_source": {
+            "enum": [
+              "dataset_replay",
+              "legacy_rpi_noir",
+              "pi5_conveyor_v2"
+            ],
+            "title": "Capture Source",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_device_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Device Id"
+          },
+          "created_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By User Id"
+          },
+          "device_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Id"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "sample_id": {
+            "format": "uuid",
+            "title": "Sample Id",
+            "type": "string"
+          },
+          "session_id": {
+            "format": "uuid",
+            "title": "Session Id",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "sample_id",
+          "device_id",
+          "capture_source",
+          "started_at",
+          "notes",
+          "created_by_user_id",
+          "created_by_device_id",
+          "created_at"
+        ],
+        "title": "SessionResponse",
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
@@ -1734,6 +2253,53 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/assets/{sha256}": {
+      "get": {
+        "description": "Stream a verified content-addressed image asset to authorized staff.",
+        "operationId": "get_asset_v1_assets__sha256__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sha256",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Sha256",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/*": {}
+            },
+            "description": "Verified content-addressed image asset."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Asset",
+        "tags": [
+          "assets"
+        ],
+        "x-contract-status": "approved-foundation",
+        "x-executable": true
+      }
+    },
     "/v1/auth/me": {
       "get": {
         "operationId": "auth_me_v1_auth_me_get",
@@ -1898,6 +2464,122 @@
           "researcher",
           "operator"
         ]
+      }
+    },
+    "/v1/cultivars": {
+      "get": {
+        "description": "Provisional D7: list cultivars in creation order.",
+        "operationId": "list_cultivars_v1_cultivars_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CultivarPageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Cultivars",
+        "tags": [
+          "cultivars"
+        ],
+        "x-contract-status": "approved-foundation",
+        "x-executable": true
+      },
+      "post": {
+        "description": "Provisional D7: register a cultivar.",
+        "operationId": "create_cultivar_v1_cultivars_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCultivarRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CultivarResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Cultivar",
+        "tags": [
+          "cultivars"
+        ],
+        "x-contract-status": "approved-foundation",
+        "x-executable": true
       }
     },
     "/v1/edge/sync": {
@@ -2282,7 +2964,7 @@
     },
     "/v1/health": {
       "get": {
-        "description": "Return service version, database reachability, and Alembic migration status.",
+        "description": "Return service version, database reachability, Alembic status, and blob-store readiness.",
         "operationId": "read_health_v1_health_get",
         "responses": {
           "200": {
@@ -2306,79 +2988,57 @@
     },
     "/v1/pending-accounts": {
       "get": {
-        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
-        "operationId": "proposal_list_pending_accounts",
+        "operationId": "list_pending_accounts_v1_pending_accounts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/PendingAccountPageResponse"
                 }
               }
             },
-            "description": "Provisional response example; not an executable route."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
+            "description": "Successful Response"
           },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -2386,17 +3046,12 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "List pending provider identities",
+        "summary": "List Pending Accounts",
         "tags": [
-          "proposed-unapproved"
+          "pending-accounts"
         ],
-        "x-auth-before-gate": true,
-        "x-contract-status": "proposed-unapproved-adr007",
-        "x-executable": false,
-        "x-gate": "1",
-        "x-required-roles": [
-          "admin"
-        ]
+        "x-contract-status": "approved-foundation",
+        "x-executable": true
       }
     },
     "/v1/pending-accounts/{auth_user_id}/deny": {
@@ -3392,15 +4047,92 @@
         ]
       }
     },
-    "/v1/sessions": {
+    "/v1/samples": {
+      "get": {
+        "description": "Provisional D7: list samples, excluding archived rows by default.",
+        "operationId": "list_samples_v1_samples_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Archived",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SamplePageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Samples",
+        "tags": [
+          "samples"
+        ],
+        "x-contract-status": "approved-foundation",
+        "x-executable": true
+      },
       "post": {
-        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied. Device credentials are scoped to sessions owned by the authenticated device.",
-        "operationId": "draft_create_session",
+        "description": "Provisional D7: register or replay a physical sample.",
+        "operationId": "create_sample_v1_samples_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SessionCreateRequestDraft"
+                "$ref": "#/components/schemas/CreateSampleRequest"
               }
             }
           },
@@ -3411,97 +4143,132 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SessionCreateResponseDraft"
+                  "$ref": "#/components/schemas/SampleResponse"
                 }
               }
             },
-            "description": "Provisional response example; not an executable route."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
+            "description": "Successful Response"
           },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
+            "description": "Validation Error"
           }
         },
         "security": [
           {
             "HTTPBearer": []
-          },
-          {
-            "DeviceID": [],
-            "DeviceToken": []
           }
         ],
-        "summary": "Create capture session",
+        "summary": "Create Sample",
         "tags": [
-          "wg3-canonical-draft"
+          "samples"
         ],
-        "x-auth-before-gate": true,
+        "x-contract-status": "approved-foundation",
+        "x-executable": true
+      }
+    },
+    "/v1/samples/{sample_id}": {
+      "get": {
+        "description": "Provisional D7: retrieve a sample, including an archived row.",
+        "operationId": "get_sample_v1_samples__sample_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sample_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Sample Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SampleResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Sample",
+        "tags": [
+          "samples"
+        ],
+        "x-contract-status": "approved-foundation",
+        "x-executable": true
+      }
+    },
+    "/v1/sessions": {
+      "post": {
+        "description": "Provisional D7: register or replay a capture session.",
+        "operationId": "create_session_v1_sessions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Session",
+        "tags": [
+          "sessions"
+        ],
         "x-consumer-request-example": {
           "capture_source": "dataset_replay",
           "cultivar_id": "6f1c2a9e-0000-4000-8000-000000000011",
@@ -3515,15 +4282,59 @@
             "status": "created"
           }
         ],
-        "x-contract-status": "canonical-blueprint-draft",
-        "x-executable": false,
-        "x-gate": "1",
-        "x-required-roles": [
-          "admin",
-          "researcher",
-          "operator",
-          "device"
-        ]
+        "x-contract-status": "approved-foundation",
+        "x-executable": true
+      }
+    },
+    "/v1/sessions/{session_id}": {
+      "get": {
+        "description": "Provisional D7: retrieve a capture session.",
+        "operationId": "get_session_v1_sessions__session_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Session",
+        "tags": [
+          "sessions"
+        ],
+        "x-contract-status": "approved-foundation",
+        "x-executable": true
       }
     },
     "/v1/sessions/{session_id}/pairs": {
@@ -4229,6 +5040,7 @@
     "canonical_routes": [
       {
         "auth": "human_or_device",
+        "device_scope": "Authenticated devices may create sessions only for their own device_id.",
         "gate": 1,
         "method": "POST",
         "operation_id": "draft_create_session",

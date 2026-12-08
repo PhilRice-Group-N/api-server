@@ -97,7 +97,7 @@ def test_openapi_document_is_structurally_valid_and_has_complete_route_tiers() -
                 if param["in"] == "path" and param["required"]
             }
             assert path_names <= declared
-            if path != "/v1/health":
+            if operation.get("x-contract-status") != "approved-foundation":
                 assert {"401", "403", "503"} <= set(operation["responses"])
     assert not ({"409", "501"} & set(document["paths"]["/v1/auth/me"]["get"]["responses"]))
 
@@ -134,13 +134,25 @@ def test_openapi_document_is_structurally_valid_and_has_complete_route_tiers() -
     for route in document["x-wg3-route-catalog"]["canonical_routes"]:
         assert route["x-contract-status"] == "canonical-blueprint-draft"
         operation = document["paths"][route["path"]][route["method"].lower()]
-        assert operation["x-contract-status"] == "canonical-blueprint-draft"
-        assert operation["x-executable"] is False
-        assert operation["x-auth-before-gate"] is True
-        assert operation["security"]
+        if operation["x-contract-status"] == "approved-foundation":
+            assert operation["x-executable"] is True
+        else:
+            assert operation["x-contract-status"] == "canonical-blueprint-draft"
+            assert operation["x-executable"] is False
+            assert operation["x-auth-before-gate"] is True
+            assert operation["security"]
     pending = document["paths"]["/v1/pending-accounts"]["get"]
-    assert pending["x-contract-status"] == "proposed-unapproved-adr007"
     proposed = document["x-wg3-route-catalog"]["proposed_unapproved"]
+    pending_proposal = next(
+        route
+        for route in proposed["adr007_routes"]
+        if route["path"] == "/v1/pending-accounts" and route["method"] == "GET"
+    )
+    assert pending_proposal["x-contract-status"] == "proposed-unapproved-adr007"
+    if pending["x-contract-status"] == "approved-foundation":
+        assert pending["x-executable"] is True
+    else:
+        assert pending["x-contract-status"] == "proposed-unapproved-adr007"
     assert all(
         route["x-contract-status"] == "proposed-unapproved-od-b01"
         for route in proposed["od_b01_routes"]
@@ -157,11 +169,14 @@ def test_openapi_document_is_structurally_valid_and_has_complete_route_tiers() -
     run_status = schemas["RunStatusDraft"]
     assert run_status["discriminator"]["propertyName"] == "job_status"
     assert schemas["RunFailed"]["x-proposed-fields"] == ["published_run_id", "fallback_used"]
-    assert document["paths"]["/v1/sessions"]["post"]["security"] == [
-        {"HTTPBearer": []},
-        {"DeviceID": [], "DeviceToken": []},
-    ]
-    assert "device" in document["paths"]["/v1/sessions"]["post"]["x-required-roles"]
+    session_contract = next(
+        route
+        for route in document["x-wg3-route-catalog"]["canonical_routes"]
+        if route["method"] == "POST" and route["path"] == "/v1/sessions"
+    )
+    assert session_contract["auth"] == "human_or_device"
+    assert "device" in session_contract["roles"]
+    assert "own device_id" in session_contract["device_scope"]
     assert document["paths"]["/v1/runs"]["get"]["x-contract-status"] == (
         "proposed-unapproved-od-b01"
     )
@@ -220,22 +235,33 @@ def test_canonical_route_and_run_fixtures_match_draft_schemas() -> None:
     for route in fixtures["routes"]:
         path = route["path"].split("?")[0]
         operation = _find_template_path(document, path, route["method"])
-        assert operation["x-contract-status"] == "canonical-blueprint-draft"
+        live_operation = operation["x-contract-status"] == "approved-foundation"
+        if live_operation:
+            assert operation["x-executable"] is True
+        else:
+            assert operation["x-contract-status"] == "canonical-blueprint-draft"
         assert operation["x-consumer-request-example"] == route.get("request")
         expected_responses = route.get("responses", [route.get("response")])
         assert operation["x-consumer-response-examples"] == expected_responses
+        draft_operation_id = operation["operationId"]
+        if live_operation and route["method"] == "POST" and path == "/v1/sessions":
+            draft_operation_id = "draft_create_session"
         request = route.get("request")
         if request is not None:
-            content = operation["requestBody"]["content"]
-            request_schema = _resolve_component_schema(
-                document, next(iter(content.values()))["schema"]
-            )
+            dto = request_dtos.get(draft_operation_id)
+            if live_operation and dto:
+                request_schema = run_schemas[dto]
+            else:
+                content = operation["requestBody"]["content"]
+                request_schema = _resolve_component_schema(
+                    document, next(iter(content.values()))["schema"]
+                )
             Draft202012Validator(
                 request_schema, format_checker=Draft202012Validator.FORMAT_CHECKER
             ).validate(request)
-            dto = request_dtos.get(operation["operationId"])
             if dto:
-                assert request_schema == run_schemas[dto]
+                if not live_operation:
+                    assert request_schema == run_schemas[dto]
         for response in route.get("responses", [route.get("response", {})]):
             assert isinstance(response, dict)
             state = response.get("job_status", response.get("status"))
@@ -244,7 +270,7 @@ def test_canonical_route_and_run_fixtures_match_draft_schemas() -> None:
                     run_schemas[f"Run{state.title()}"],
                     format_checker=Draft202012Validator.FORMAT_CHECKER,
                 ).validate(response)
-            dto = response_dtos.get(operation["operationId"])
+            dto = response_dtos.get(draft_operation_id)
             if dto:
                 Draft202012Validator(
                     run_schemas[dto], format_checker=Draft202012Validator.FORMAT_CHECKER

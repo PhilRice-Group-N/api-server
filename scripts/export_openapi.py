@@ -785,6 +785,7 @@ def build_document() -> dict[str, Any]:
             if not isinstance(operation, dict):
                 continue
             operation["x-contract-status"] = "approved-foundation"
+            operation["x-executable"] = True
     document["info"]["version"] = "v1-draft/0.2.0"
     document["info"]["description"] = (
         "Issue #12 parallel-start draft: live M1 identity API plus non-executable route "
