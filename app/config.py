@@ -6,7 +6,14 @@ import json
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
+from pydantic import (
+    AliasChoices,
+    Field,
+    SecretStr,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.db.engine import DatabaseUrlError, parse_database_url
@@ -42,6 +49,16 @@ class Settings(BaseSettings):
 
     max_upload_bytes: int = Field(default=52_428_800, ge=1)
     max_image_pixels: int = Field(default=40_000_000, ge=1)
+
+    lease_ttl_seconds: int = Field(default=120, gt=0)
+    heartbeat_seconds: int = Field(default=40, gt=0)
+    poll_seconds: int = Field(default=2, gt=0)
+    max_attempts: int = Field(default=3, gt=0)
+    retry_backoff_base_seconds: int = Field(
+        default=10,
+        gt=0,
+        validation_alias=AliasChoices("GV_RETRY_BACKOFF_SECONDS", "retry_backoff_base_seconds"),
+    )
 
     cors_allowed_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost:5173"]
@@ -119,6 +136,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_runtime_safety(self) -> Settings:
+        if self.heartbeat_seconds * 3 > self.lease_ttl_seconds:
+            raise ValueError("heartbeat_seconds * 3 must not exceed lease_ttl_seconds")
         db_url = self.database_url.get_secret_value()
 
         local_auth_disabled = (
