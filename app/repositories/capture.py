@@ -16,18 +16,20 @@ from app.domain.capture_contract import (
     CaptureSessionRecord,
     CultivarRecord,
     DeviceRecord,
+    ImagePairRecord,
     Page,
     PageQuery,
     SampleRecord,
     UniquenessConflict,
 )
-from app.models.capture import Asset, CaptureSession, Cultivar, Device, Sample
+from app.models.capture import Asset, CaptureSession, Cultivar, Device, ImagePair, Sample
 
 _DEVICES = Device.__table__
 _CULTIVARS = Cultivar.__table__
 _SAMPLES = Sample.__table__
 _ASSETS = Asset.__table__
 _SESSIONS = CaptureSession.__table__
+_PAIRS = ImagePair.__table__
 
 
 def _record(record_type, row: RowMapping | None):
@@ -44,6 +46,8 @@ def _uniqueness_error(exc: IntegrityError) -> UniquenessConflict | None:
         "uq_samples_sample_code": "sample_code",
         "assets_pkey": "sha256",
         "capture_sessions_pkey": "session_id",
+        "image_pairs_pkey": "image_pair_id",
+        "uq_image_pairs_session_frame": "session_frame",
     }
     if name in names:
         return UniquenessConflict(names[name])
@@ -59,6 +63,8 @@ def _uniqueness_error(exc: IntegrityError) -> UniquenessConflict | None:
             ("samples.sample_code", "sample_code"),
             ("assets.sha256", "sha256"),
             ("capture_sessions.id", "session_id"),
+            ("image_pairs.id", "image_pair_id"),
+            ("image_pairs.session_id, image_pairs.frame_index", "session_frame"),
         ):
             if message == f"UNIQUE constraint failed: {columns}":
                 return UniquenessConflict(field)
@@ -207,3 +213,37 @@ class SqlCaptureSessionRepository:
 
     def add(self, record: CaptureSessionRecord) -> None:
         _add(self._write_connection(), _SESSIONS, record)
+
+
+class SqlImagePairRepository:
+    def __init__(
+        self, read_connection: Callable[[], Connection], write_connection: Callable[[], Connection]
+    ) -> None:
+        self._read_connection = read_connection
+        self._write_connection = write_connection
+
+    def get(self, pair_id: UUID) -> ImagePairRecord | None:
+        row = (
+            self._read_connection()
+            .execute(select(_PAIRS).where(_PAIRS.c.id == pair_id))
+            .mappings()
+            .one_or_none()
+        )
+        return _record(ImagePairRecord, row)
+
+    def by_session_frame(self, session_id: UUID, frame_index: int) -> ImagePairRecord | None:
+        row = (
+            self._read_connection()
+            .execute(
+                select(_PAIRS).where(
+                    _PAIRS.c.session_id == session_id,
+                    _PAIRS.c.frame_index == frame_index,
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+        return _record(ImagePairRecord, row)
+
+    def add(self, record: ImagePairRecord) -> None:
+        _add(self._write_connection(), _PAIRS, record)
