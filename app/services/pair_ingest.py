@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from typing import BinaryIO, Protocol
 from uuid import UUID, uuid4
 
-from app.core_adapter.capture_qc import CaptureQcPort
+from app.core_adapter.capture_qc import CaptureQcPort, CaptureQcUnavailable
 from app.db.utc import utc_now
 from app.domain.capture_contract import (
     CaptureSessionRecord,
@@ -321,11 +321,18 @@ class PairIngestService:
                     "RGB and NIR originals must have distinct content digests.",
                 )
 
-            qc_result = self._qc_port.evaluate(
-                rgb=rgb_probe,
-                nir=nir_probe,
-                capture_source=session.capture_source,
-            )
+            try:
+                qc_result = self._qc_port.evaluate(
+                    rgb=rgb_probe,
+                    nir=nir_probe,
+                    capture_source=session.capture_source,
+                    rgb_source=rgb_upload.rewind(),
+                    nir_source=nir_upload.rewind() if nir_upload is not None else None,
+                )
+            except CaptureQcUnavailable:
+                raise _error(
+                    "capture_qc_unavailable", 503, "Capture QC is temporarily unavailable."
+                ) from None
 
             try:
                 self._asset_service.register(

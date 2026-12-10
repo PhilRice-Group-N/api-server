@@ -13,6 +13,7 @@ APP_DIR = REPO_ROOT / "app"
 GLOBAL_BANNED_IMPORTS: frozenset[str] = frozenset(
     {
         "torch",
+        "cv2",
         "supabase",
         "argon2",
         "jwt",
@@ -165,6 +166,11 @@ def check_source_layering(layer: str | None, source: str, file_label: str) -> li
     for mod in imported:
         for banned in GLOBAL_BANNED_IMPORTS:
             if _matches_prefix(mod, banned):
+                if (
+                    banned == "grainvision_core"
+                    and file_label == "app/core_adapter/grainvision_qc.py"
+                ):
+                    continue
                 violations.append(f"{file_label}: globally forbidden import '{mod}'")
         if layer and layer in LAYER_FORBIDDEN_IMPORTS:
             for banned in LAYER_FORBIDDEN_IMPORTS[layer]:

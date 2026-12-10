@@ -8,7 +8,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 COPY requirements.lock ./
-RUN pip install --no-cache-dir --require-hashes -r requirements.lock
+COPY vendor/ ./vendor/
+RUN pip install --no-cache-dir --require-hashes --find-links ./vendor -r requirements.lock && \
+    rm -rf ./vendor
 
 COPY alembic.ini ./
 COPY alembic ./alembic

@@ -49,6 +49,8 @@ class Settings(BaseSettings):
 
     max_upload_bytes: int = Field(default=52_428_800, ge=1)
     max_image_pixels: int = Field(default=40_000_000, ge=1)
+    capture_qc_engine: Literal["fixture", "grainvision_core"] = "fixture"
+    capture_qc_max_concurrency: int = Field(default=2, ge=1)
 
     lease_ttl_seconds: int = Field(default=120, gt=0)
     heartbeat_seconds: int = Field(default=40, gt=0)
@@ -192,6 +194,8 @@ class Settings(BaseSettings):
                 )
 
         if self.env == "prod":
+            if self.capture_qc_engine == "fixture":
+                raise ValueError("Unsafe prod configuration: genuine Capture QC is required")
             if self.debug or self.log_level == "DEBUG":
                 raise ValueError(
                     "Unsafe prod configuration: debug mode and DEBUG logs are forbidden"

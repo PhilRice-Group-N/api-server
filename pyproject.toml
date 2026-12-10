@@ -11,6 +11,7 @@ dependencies = [
     "alembic>=1.14,<2.0",
     "cryptography>=43,<46",
     "fastapi>=0.115,<1.0",
+    "grainvision-core==0.1.0",
     "pillow>=11.0,<13.0",
     "psycopg[binary]>=3.2,<4.0",
     "pydantic>=2.9,<3.0",
@@ -47,7 +48,8 @@ select = ["E", "F", "I", "UP", "B", "TID"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "torch".msg = "PyTorch must never be imported or bundled in api-server (ADR-3)."
+"cv2".msg = "Image science belongs in grainvision_core (ADR-3)."
 "supabase".msg = "The supabase Python client is not permitted; use SQLAlchemy/psycopg or app.integrations (SB-01..SB-04)."
 "argon2".msg = "Password hashing is not used in api-server; human identity uses Supabase Auth (SB-02)."
 "jwt".msg = "JWT verification is out of scope for WG-1 and belongs in app.security in WG-4."
-"grainvision_core".msg = "grainvision_core is out of scope for WG-1 and may only be imported via app.core_adapter in later work groups."
+"grainvision_core".msg = "grainvision_core may only be imported in app.core_adapter.grainvision_qc (ADR-3)."
