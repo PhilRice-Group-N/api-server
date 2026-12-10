@@ -863,7 +863,36 @@
       "EdgeSyncResponseDraft": {
         "additionalProperties": false,
         "properties": {
+          "assets_checksum_verified": {
+            "const": true
+          },
+          "device_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "durable_commit_verified": {
+            "const": true
+          },
+          "idempotency_key": {
+            "minLength": 1,
+            "type": "string"
+          },
           "image_pair_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payload_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "receipt_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "run_id": {
             "format": "uuid",
             "type": [
               "string",
@@ -872,14 +901,21 @@
           },
           "status": {
             "enum": [
-              "acknowledged",
+              "committed",
               "acknowledged_replay"
             ]
           }
         },
         "required": [
           "status",
-          "image_pair_id"
+          "receipt_id",
+          "device_id",
+          "idempotency_key",
+          "payload_sha256",
+          "image_pair_id",
+          "run_id",
+          "durable_commit_verified",
+          "assets_checksum_verified"
         ],
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
@@ -1599,6 +1635,28 @@
           "published_run_id",
           "fallback_used"
         ]
+      },
+      "RunKernelSummariesPageDraft": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/KernelSummaryProjection"
+            },
+            "type": "array"
+          },
+          "next_after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_after"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft-projection"
       },
       "RunKernelsPageDraft": {
         "properties": {
@@ -2832,13 +2890,20 @@
           "idempotency_key": "edge-fixture-001",
           "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
           "payload": {},
-          "payload_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "payload_sha256": "e88643ed03cbfa3b0a672b38d2ca455a9af854f05de2477c739cdd9be52cfefb",
           "run_id": "6f1c2a9e-0000-4000-8000-000000000006"
         },
         "x-consumer-response-examples": [
           {
+            "assets_checksum_verified": true,
+            "device_id": "6f1c2a9e-0000-4000-8000-000000000010",
+            "durable_commit_verified": true,
+            "idempotency_key": "edge-fixture-001",
             "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
-            "status": "acknowledged"
+            "payload_sha256": "e88643ed03cbfa3b0a672b38d2ca455a9af854f05de2477c739cdd9be52cfefb",
+            "receipt_id": "6f1c2a9e-0000-4000-8000-000000000013",
+            "run_id": "6f1c2a9e-0000-4000-8000-000000000006",
+            "status": "committed"
           }
         ],
         "x-contract-status": "canonical-blueprint-draft",
@@ -3967,15 +4032,12 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "$ref": "#/components/schemas/RunKernelsPageDraft"
                     },
                     {
-                      "items": {
-                        "$ref": "#/components/schemas/KernelSummaryProjection"
-                      },
-                      "type": "array"
+                      "$ref": "#/components/schemas/RunKernelSummariesPageDraft"
                     }
                   ]
                 }

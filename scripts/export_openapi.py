@@ -223,10 +223,27 @@ DRAFT_DTO_SCHEMAS: dict[str, dict[str, Any]] = {
     },
     "EdgeSyncResponseDraft": {
         "type": "object",
-        "required": ["status", "image_pair_id"],
+        "required": [
+            "status",
+            "receipt_id",
+            "device_id",
+            "idempotency_key",
+            "payload_sha256",
+            "image_pair_id",
+            "run_id",
+            "durable_commit_verified",
+            "assets_checksum_verified",
+        ],
         "properties": {
-            "status": {"enum": ["acknowledged", "acknowledged_replay"]},
+            "status": {"enum": ["committed", "acknowledged_replay"]},
+            "receipt_id": {"type": "string", "format": "uuid"},
+            "device_id": {"type": "string", "format": "uuid"},
+            "idempotency_key": {"type": "string", "minLength": 1},
+            "payload_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
             "image_pair_id": {"type": ["string", "null"], "format": "uuid"},
+            "run_id": {"type": ["string", "null"], "format": "uuid"},
+            "durable_commit_verified": {"const": True},
+            "assets_checksum_verified": {"const": True},
         },
         "additionalProperties": False,
     },
@@ -674,6 +691,18 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
                 },
                 "x-contract-status": "canonical-blueprint-draft",
             },
+            "RunKernelSummariesPageDraft": {
+                "type": "object",
+                "required": ["items", "next_after"],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {"$ref": "#/components/schemas/KernelSummaryProjection"},
+                    },
+                    "next_after": {"type": ["string", "null"]},
+                },
+                "x-contract-status": "canonical-blueprint-draft-projection",
+            },
             "KernelSummaryProjection": {
                 "type": "object",
                 "required": [
@@ -772,9 +801,9 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
     ]["schema"] = {"$ref": "#/components/schemas/RunKernelsPageDraft"}
     kernel_operation = document["paths"]["/v1/runs/{run_id}/kernels"]["get"]
     kernel_operation["responses"]["200"]["content"]["application/json"]["schema"] = {
-        "oneOf": [
+        "anyOf": [
             {"$ref": "#/components/schemas/RunKernelsPageDraft"},
-            {"type": "array", "items": {"$ref": "#/components/schemas/KernelSummaryProjection"}},
+            {"$ref": "#/components/schemas/RunKernelSummariesPageDraft"},
         ]
     }
 

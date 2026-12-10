@@ -317,11 +317,54 @@ def test_uuid_and_kernel_identifiers_are_disjoint() -> None:
         UUID(identifiers["kernel_id"])
 
 
+def test_edge_sync_receipt_and_digest_match_approved_wire_contract() -> None:
+    document = _json("openapi/v1.json")
+    schema = document["components"]["schemas"]["EdgeSyncResponseDraft"]
+    route = next(
+        route
+        for route in _json("fixtures/wg3/canonical-routes-v1.json")["routes"]
+        if route["path"] == "/v1/edge/sync"
+    )
+    request, response = route["request"], route["response"]
+    digest_body = {
+        key: request[key] for key in ("event_type", "payload", "assets", "image_pair_id", "run_id")
+    }
+    digest_body["assets"] = sorted(
+        digest_body["assets"], key=lambda asset: (asset["role"], asset["sha256"])
+    )
+    canonical = json.dumps(digest_body, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    assert request["payload_sha256"] == hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    assert response["status"] == "committed"
+    assert response["device_id"] == "6f1c2a9e-0000-4000-8000-000000000010"
+    assert UUID(response["receipt_id"])
+    for key in ("idempotency_key", "payload_sha256", "image_pair_id", "run_id"):
+        assert response[key] == request[key]
+    Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER).validate(
+        response
+    )
+    replay = dict(response, status="acknowledged_replay")
+    Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER).validate(
+        replay
+    )
+    for invalid in (
+        dict(response, status="acknowledged"),
+        dict(response, durable_commit_verified=False),
+    ):
+        with pytest.raises(ValidationError):
+            Draft202012Validator(schema).validate(invalid)
+    for required in schema["required"]:
+        with pytest.raises(ValidationError):
+            Draft202012Validator(schema).validate(
+                {key: value for key, value in response.items() if key != required}
+            )
+
+
 def test_48_field_golden_fixture_and_projection_isolation() -> None:
     schema = _json("fixtures/wg3/kernel-v1-schema-draft.json")
     golden = _json("fixtures/wg3/kernel-v1-golden-provisional.json")["record"]
     assert len(schema["properties"]) == 48
     assert set(golden) == set(schema["properties"])
+    assert golden["kernel_id"] == f"{golden['run_id']}:k{golden['kernel_index']}"
     assert golden["registration_status"] == "converged"
     assert golden["residual_measurement_source"] == "calibration_target"
     assert golden["quantification_paradigm"] == "paradigm_2_modular_nir"
@@ -368,6 +411,29 @@ def test_48_field_golden_fixture_and_projection_isolation() -> None:
     openapi_schemas = json.loads(OUTPUT.read_text(encoding="utf-8"))["components"]["schemas"]
     assert "CanonicalKernelRecordV1Draft" not in projections
     assert set(projections["KernelSummaryProjection"]) != set(golden)
+    summary = projections["KernelSummaryProjection"]
+    summary_schema = openapi_schemas["KernelSummaryProjection"]
+    assert set(summary) == set(summary_schema["required"])
+    assert summary == {key: golden[key] for key in summary_schema["required"]}
+    Draft202012Validator(
+        summary_schema, format_checker=Draft202012Validator.FORMAT_CHECKER
+    ).validate(summary)
+    summary_page_schema = openapi_schemas["RunKernelSummariesPageDraft"]
+    assert summary_page_schema["required"] == ["items", "next_after"]
+    assert summary_page_schema["properties"]["items"]["items"] == {
+        "$ref": "#/components/schemas/KernelSummaryProjection"
+    }
+    response_schema = document["paths"]["/v1/runs/{run_id}/kernels"]["get"]["responses"]["200"][
+        "content"
+    ]["application/json"]["schema"]
+    assert {branch["$ref"] for branch in response_schema["anyOf"]} == {
+        "#/components/schemas/RunKernelsPageDraft",
+        "#/components/schemas/RunKernelSummariesPageDraft",
+    }
+    summary_page_schema["properties"]["items"]["items"] = summary_schema
+    Draft202012Validator(summary_page_schema).validate({"items": [summary], "next_after": "1"})
+    with pytest.raises(ValidationError):
+        Draft202012Validator(summary_page_schema).validate({"items": [summary]})
     assert set(projections["DashboardRunProjectionS1"]) != set(golden)
     Draft202012Validator(openapi_schemas["DashboardRunProjectionS1"]).validate(
         projections["DashboardRunProjectionS1"]

@@ -2,10 +2,30 @@
   "contract_status": "provisional-draft-with-unapproved-consumer-proposal",
   "schemas": {
     "KernelSummaryProjection": {
-      "kernel_id": "6f1c2a9e-0000-4000-8000-000000000001:k0",
-      "kernel_index": 0,
+      "kernel_id": "6f1c2a9e-0000-4000-8000-000000000001:k1",
+      "kernel_index": 1,
       "r_chalk": 0.5,
-      "is_chalky_at_050": true
+      "is_chalky_at_050": true,
+      "is_exact_zero": false,
+      "is_borderline_040_060": true,
+      "exploratory_severity_band": "high",
+      "grain_pixels": 10,
+      "chalky_pixels": 5,
+      "chalky_component_count": 2,
+      "measurement_validity": "valid",
+      "invalid_reason": null,
+      "grain_class": "milled_grain",
+      "is_eligible_for_chalkiness": true,
+      "registration_status": "converged",
+      "registration_residual_px": 0.62,
+      "residual_measurement_source": "calibration_target",
+      "ecc_correlation": 0.964,
+      "calibration_valid": true,
+      "px_per_mm": 1.0,
+      "length_mm": 5.0,
+      "width_mm": 2.0,
+      "confidence_grain": 0.94,
+      "confidence_chalky": 0.88
     },
     "DashboardRunProjectionS1": {
       "count_chalky_pct": 12.5,

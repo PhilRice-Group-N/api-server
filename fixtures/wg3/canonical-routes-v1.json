@@ -145,15 +145,22 @@
       "request": {
         "event_type": "capture_pair_upload",
         "idempotency_key": "edge-fixture-001",
-        "payload_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "payload_sha256": "e88643ed03cbfa3b0a672b38d2ca455a9af854f05de2477c739cdd9be52cfefb",
         "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
         "run_id": "6f1c2a9e-0000-4000-8000-000000000006",
         "assets": [],
         "payload": {}
       },
       "response": {
-        "status": "acknowledged",
-        "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004"
+        "status": "committed",
+        "receipt_id": "6f1c2a9e-0000-4000-8000-000000000013",
+        "device_id": "6f1c2a9e-0000-4000-8000-000000000010",
+        "idempotency_key": "edge-fixture-001",
+        "payload_sha256": "e88643ed03cbfa3b0a672b38d2ca455a9af854f05de2477c739cdd9be52cfefb",
+        "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
+        "run_id": "6f1c2a9e-0000-4000-8000-000000000006",
+        "durable_commit_verified": true,
+        "assets_checksum_verified": true
       }
     },
     {

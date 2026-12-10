@@ -35,7 +35,7 @@
     "calibration_profile_id": "cal_syn_001",
     "calibration_valid": true,
     "px_per_mm": 1.0,
-    "kernel_id": "6f1c2a9e-0000-4000-8000-000000000001:k0",
+    "kernel_id": "6f1c2a9e-0000-4000-8000-000000000001:k1",
     "kernel_index": 1,
     "grain_class": "milled_grain",
     "is_eligible_for_chalkiness": true,
