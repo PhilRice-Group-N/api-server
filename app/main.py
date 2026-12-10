@@ -18,7 +18,7 @@ from app.config import (
     extract_safe_validation_diagnostics,
     format_settings_validation_error,
 )
-from app.core_adapter import FixtureCaptureQc
+from app.core_adapter import FixtureCaptureQc, GrainvisionCoreCaptureQc
 from app.db.capture import CaptureUnitOfWorkFactory
 from app.db.engine import create_db_engine
 from app.db.identity import DatabaseUnitOfWorkFactory
@@ -84,7 +84,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.identity_uow_factory = identity_uow_factory
     app.state.capture_uow_factory = CaptureUnitOfWorkFactory(engine)
     app.state.blob_store = LocalFsBlobStore(cfg.blob_root, ready_cache_seconds=5.0)
-    app.state.capture_qc_port = FixtureCaptureQc()
+    app.state.capture_qc_port = (
+        GrainvisionCoreCaptureQc(cfg.capture_qc_max_concurrency)
+        if cfg.capture_qc_engine == "grainvision_core"
+        else FixtureCaptureQc()
+    )
     app.state.auth_admin = auth_admin
     app.state.token_verifier = HumanTokenVerifier(
         issuer=cfg.auth_issuer,

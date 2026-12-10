@@ -110,8 +110,20 @@ def test_ac9_fixture_qc_deterministic_and_never_passed() -> None:
         sha256="c" * 64,
     )
 
-    complete: QcResult = qc.evaluate(rgb=rgb_png, nir=nir_16, capture_source="pi5_conveyor_v2")
-    assert complete == qc.evaluate(rgb=rgb_png, nir=nir_16, capture_source="pi5_conveyor_v2")
+    complete: QcResult = qc.evaluate(
+        rgb=rgb_png,
+        nir=nir_16,
+        capture_source="pi5_conveyor_v2",
+        rgb_source=io.BytesIO(),
+        nir_source=None,
+    )
+    assert complete == qc.evaluate(
+        rgb=rgb_png,
+        nir=nir_16,
+        capture_source="pi5_conveyor_v2",
+        rgb_source=io.BytesIO(),
+        nir_source=None,
+    )
     assert complete.status == "flagged"
     assert complete.status != "passed"
     assert complete.report == {
@@ -120,7 +132,13 @@ def test_ac9_fixture_qc_deterministic_and_never_passed() -> None:
         "causes": ["qc_not_evaluated"],
     }
 
-    missing = qc.evaluate(rgb=rgb_png, nir=None, capture_source="pi5_conveyor_v2")
+    missing = qc.evaluate(
+        rgb=rgb_png,
+        nir=None,
+        capture_source="pi5_conveyor_v2",
+        rgb_source=io.BytesIO(),
+        nir_source=None,
+    )
     assert missing.status == "failed"
     assert missing.status != "passed"
     assert missing.report == {
@@ -129,7 +147,13 @@ def test_ac9_fixture_qc_deterministic_and_never_passed() -> None:
         "causes": ["nir_missing"],
     }
 
-    replay_jpeg = qc.evaluate(rgb=rgb_jpeg, nir=nir_16, capture_source="dataset_replay")
+    replay_jpeg = qc.evaluate(
+        rgb=rgb_jpeg,
+        nir=nir_16,
+        capture_source="dataset_replay",
+        rgb_source=io.BytesIO(),
+        nir_source=None,
+    )
     assert replay_jpeg.status == "flagged"
     assert replay_jpeg.status != "passed"
     assert replay_jpeg.report == {
@@ -138,7 +162,13 @@ def test_ac9_fixture_qc_deterministic_and_never_passed() -> None:
         "causes": ["qc_not_evaluated", "lossy_archival_jpeg"],
     }
 
-    replay_missing_jpeg = qc.evaluate(rgb=rgb_jpeg, nir=None, capture_source="dataset_replay")
+    replay_missing_jpeg = qc.evaluate(
+        rgb=rgb_jpeg,
+        nir=None,
+        capture_source="dataset_replay",
+        rgb_source=io.BytesIO(),
+        nir_source=None,
+    )
     assert replay_missing_jpeg.status == "failed"
     assert replay_missing_jpeg.status != "passed"
     assert replay_missing_jpeg.report == {

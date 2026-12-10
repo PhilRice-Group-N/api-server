@@ -38,6 +38,8 @@ def test_settings_default_starts_without_supabase(monkeypatch: pytest.MonkeyPatc
     assert settings.blob_backend == "local_fs"
     assert settings.max_upload_bytes == 52_428_800
     assert settings.max_image_pixels == 40_000_000
+    assert settings.capture_qc_engine == "fixture"
+    assert settings.capture_qc_max_concurrency == 2
 
 
 def test_settings_parses_comma_and_json_cors_origins() -> None:
@@ -91,6 +93,7 @@ def test_settings_accepts_valid_prod_configuration() -> None:
         env="prod",
         debug=False,
         log_level="INFO",
+        capture_qc_engine="grainvision_core",
         database_url="postgresql+psycopg://gv_app:s3cure_r0tated_val@db.example.org:5432/gv",
         cors_allowed_origins=["https://grainvision.example.org"],
         supabase_url="https://project.supabase.co",

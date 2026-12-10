@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import BinaryIO, Protocol
 
 from app.domain.capture_contract import QcStatus
 
@@ -26,6 +26,10 @@ class QcResult:
     report: dict[str, object]
 
 
+class CaptureQcUnavailable(RuntimeError):
+    """Image decoding or the genuine QC engine failed."""
+
+
 class CaptureQcPort(Protocol):
     def evaluate(
         self,
@@ -33,6 +37,8 @@ class CaptureQcPort(Protocol):
         rgb: ProbeSummary,
         nir: ProbeSummary | None,
         capture_source: str,
+        rgb_source: BinaryIO,
+        nir_source: BinaryIO | None,
     ) -> QcResult: ...
 
 
@@ -48,6 +54,8 @@ class FixtureCaptureQc:
         rgb: ProbeSummary,
         nir: ProbeSummary | None,
         capture_source: str,
+        rgb_source: BinaryIO,
+        nir_source: BinaryIO | None,
     ) -> QcResult:
         causes: list[str] = []
         if nir is None:

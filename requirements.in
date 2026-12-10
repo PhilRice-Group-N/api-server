@@ -1,5 +1,6 @@
 # Direct runtime dependencies for WG-1 (compiled to requirements.lock with hashes)
 alembic>=1.14,<2.0
+grainvision-core==0.1.0
 fastapi>=0.115,<1.0
 cryptography>=43,<46
 pillow>=11.0,<13.0
