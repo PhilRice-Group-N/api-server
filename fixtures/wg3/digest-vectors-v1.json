@@ -1,0 +1,92 @@
+{
+  "algorithm": "SHA-256",
+  "canonicalization": "UTF-8 JSON, object keys sorted lexicographically, no insignificant whitespace; assets sorted by role then sha256; numeric payload values are integers only pending a shared RFC 8785 implementation",
+  "input_fields": [
+    "event_type",
+    "payload",
+    "assets",
+    "image_pair_id",
+    "run_id"
+  ],
+  "maturity": "provisional-draft",
+  "vectors": [
+    {
+      "name": "empty-capture-envelope",
+      "value": {
+        "event_type": "capture_pair_upload",
+        "payload": {},
+        "assets": [],
+        "image_pair_id": null,
+        "run_id": null
+      },
+      "canonical_json": "{\"assets\":[],\"event_type\":\"capture_pair_upload\",\"image_pair_id\":null,\"payload\":{},\"run_id\":null}",
+      "sha256": "b776a48237766820d543bb0b493ef275691b5a81270f62fe58ffb3c5906f1e4f"
+    },
+    {
+      "name": "asset-order-independent",
+      "value": {
+        "event_type": "capture_pair_upload",
+        "payload": {},
+        "assets": [
+          {
+            "role": "rgb",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "role": "nir",
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "image_pair_id": null,
+        "run_id": null
+      },
+      "canonical_json": "{\"assets\":[{\"role\":\"nir\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"role\":\"rgb\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"event_type\":\"capture_pair_upload\",\"image_pair_id\":null,\"payload\":{},\"run_id\":null}",
+      "sha256": "b28bb65554e3587d6d674293de048321082f7be5f0909fd2304be58550f05205"
+    },
+    {
+      "name": "numeric-unicode-nested-and-identifiers",
+      "value": {
+        "event_type": "capture_pair_upload",
+        "payload": {
+          "measurements": {
+            "integer": 1,
+            "count": 10,
+            "small_integer": 7
+          },
+          "cultivar": "NSIC Rc 222 — Malagkit (Pula)"
+        },
+        "assets": [],
+        "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
+        "run_id": "6f1c2a9e-0000-4000-8000-000000000006"
+      },
+      "canonical_json": "{\"assets\":[],\"event_type\":\"capture_pair_upload\",\"image_pair_id\":\"6f1c2a9e-0000-4000-8000-000000000004\",\"payload\":{\"cultivar\":\"NSIC Rc 222 — Malagkit (Pula)\",\"measurements\":{\"count\":10,\"integer\":1,\"small_integer\":7}},\"run_id\":\"6f1c2a9e-0000-4000-8000-000000000006\"}",
+      "sha256": "debca13c89dda58f13a4d435e0d1e0eeaaaa6b50baa01722be2e3415527a3482"
+    },
+    {
+      "name": "unsorted-assets-normalized",
+      "value": {
+        "event_type": "capture_pair_upload",
+        "payload": {
+          "nested": {
+            "z": 2,
+            "a": 1
+          }
+        },
+        "assets": [
+          {
+            "role": "rgb",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "role": "nir",
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
+        "run_id": "6f1c2a9e-0000-4000-8000-000000000006"
+      },
+      "canonical_json": "{\"assets\":[{\"role\":\"nir\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"role\":\"rgb\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"event_type\":\"capture_pair_upload\",\"image_pair_id\":\"6f1c2a9e-0000-4000-8000-000000000004\",\"payload\":{\"nested\":{\"a\":1,\"z\":2}},\"run_id\":\"6f1c2a9e-0000-4000-8000-000000000006\"}",
+      "sha256": "5ef9094d2860a32dffb3f5c5e17fb597f566789704cb20efd5f6a22cc90cdd23"
+    }
+  ]
+}

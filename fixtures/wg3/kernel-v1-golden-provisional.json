@@ -1,0 +1,78 @@
+{
+  "fixture_version": "wg3-kernel-fixtures/0.2.0",
+  "contract_status": "canonical-blueprint-draft-provisional-core-release",
+  "fixture_id": "synthetic-valid-kernel",
+  "schema_name": "CanonicalKernelRecordV1Draft",
+  "record": {
+    "schema_version": "gv-kernel-v1.0",
+    "run_id": "6f1c2a9e-0000-4000-8000-000000000001",
+    "sample_id": "6f1c2a9e-0000-4000-8000-000000000002",
+    "session_id": "6f1c2a9e-0000-4000-8000-000000000003",
+    "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
+    "cultivar_code": "NSIC Rc 222",
+    "dataset_version": "synthetic-v0.1",
+    "capture_source": "dataset_replay",
+    "inference_location": "host_api",
+    "hardware_profile": "x86_64-linux-host-api-fixture",
+    "ai_core_version": "0.1.0-dev",
+    "model_family": "yolo26n-seg",
+    "model_arm": "D_4ch_early_fusion",
+    "model_version": "syn-0.1.0",
+    "model_artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "secondary_artifact_sha256": null,
+    "runtime_config": {
+      "backend": "onnxruntime",
+      "precision": "fp32",
+      "input_size": 640,
+      "config_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "quantification_paradigm": "paradigm_2_modular_nir",
+    "registration_status": "converged",
+    "registration_residual_px": 0.62,
+    "residual_measurement_source": "calibration_target",
+    "ecc_correlation": 0.964,
+    "registration_transform_ref": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "calibration_profile_id": "cal_syn_001",
+    "calibration_valid": true,
+    "px_per_mm": 1.0,
+    "kernel_id": "6f1c2a9e-0000-4000-8000-000000000001:k1",
+    "kernel_index": 1,
+    "grain_class": "milled_grain",
+    "is_eligible_for_chalkiness": true,
+    "measurement_validity": "valid",
+    "invalid_reason": null,
+    "grain_pixels": 10,
+    "chalky_pixels": 5,
+    "chalky_component_count": 2,
+    "r_chalk": 0.5,
+    "operational_threshold": 0.5,
+    "is_chalky_at_050": true,
+    "is_exact_zero": false,
+    "exploratory_severity_band": "high",
+    "is_borderline_040_060": true,
+    "confidence_grain": 0.94,
+    "confidence_chalky": 0.88,
+    "length_mm": 5.0,
+    "width_mm": 2.0,
+    "bbox_xyxy_px": [
+      10,
+      20,
+      15,
+      22
+    ],
+    "grain_mask_rle": {
+      "size": [
+        64,
+        64
+      ],
+      "counts": "dd02n10000000\\Q3"
+    },
+    "clipped_chalk_rle": {
+      "size": [
+        64,
+        64
+      ],
+      "counts": "dd01o100001[S3"
+    }
+  }
+}

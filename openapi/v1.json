@@ -1,0 +1,5682 @@
+{
+  "components": {
+    "schemas": {
+      "AuthMeResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "role",
+          "is_active"
+        ],
+        "title": "AuthMeResponse",
+        "type": "object",
+        "x-contract-status": "approved-m1-identity"
+      },
+      "BenchmarkRecordDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "metrics": {
+            "additionalProperties": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "object"
+          },
+          "model_arm": {
+            "type": "string"
+          },
+          "model_family": {
+            "type": "string"
+          },
+          "quantification_paradigm": {
+            "type": "string"
+          },
+          "seed": {
+            "type": "integer"
+          },
+          "stratum": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_family",
+          "model_arm",
+          "quantification_paradigm",
+          "seed",
+          "stratum",
+          "metrics"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "BenchmarksResponseDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "contract_status": {
+            "const": "canonical-blueprint-draft"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BenchmarkRecordDraft"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "contract_status"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "BlindedTaskResponseDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_labels_hidden": {
+            "const": true
+          },
+          "assignment_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "image_pair_id",
+          "ai_labels_hidden"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "CanonicalKernelRecordV1Draft": {
+        "$id": "https://grainvision.invalid/contracts/gv-kernel-v1.0.schema.json",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "Blueprint's 48-field schema; provisional pending GV-ARCH-02 core release.",
+        "properties": {
+          "ai_core_version": {
+            "type": "string"
+          },
+          "bbox_xyxy_px": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "calibration_profile_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "calibration_valid": {
+            "type": "boolean"
+          },
+          "capture_source": {
+            "type": "string"
+          },
+          "chalky_component_count": {
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "chalky_pixels": {
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "clipped_chalk_rle": {
+            "additionalProperties": false,
+            "properties": {
+              "counts": {
+                "type": "string"
+              },
+              "size": {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              }
+            },
+            "required": [
+              "size",
+              "counts"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "confidence_chalky": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "confidence_grain": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cultivar_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dataset_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ecc_correlation": {
+            "maximum": 1,
+            "minimum": -1,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "exploratory_severity_band": {
+            "enum": [
+              "trace_or_clear",
+              "moderate",
+              "high",
+              "severe",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grain_class": {
+            "enum": [
+              "milled_grain",
+              "discolored",
+              "red",
+              "paddy_admixture",
+              "foreign_matter"
+            ],
+            "type": "string"
+          },
+          "grain_mask_rle": {
+            "additionalProperties": false,
+            "properties": {
+              "counts": {
+                "type": "string"
+              },
+              "size": {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              }
+            },
+            "required": [
+              "size",
+              "counts"
+            ],
+            "type": "object"
+          },
+          "grain_pixels": {
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "hardware_profile": {
+            "type": "string"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inference_location": {
+            "type": "string"
+          },
+          "invalid_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_borderline_040_060": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "is_chalky_at_050": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "is_eligible_for_chalkiness": {
+            "type": "boolean"
+          },
+          "is_exact_zero": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "kernel_id": {
+            "pattern": "^.+:k[0-9]+$",
+            "type": "string"
+          },
+          "kernel_index": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "length_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "measurement_validity": {
+            "enum": [
+              "valid",
+              "excluded_class",
+              "invalid_registration",
+              "invalid_missing_nir",
+              "invalid_geometry",
+              "invalid_ambiguous_association",
+              "invalid_uncertain_roi"
+            ],
+            "type": "string"
+          },
+          "model_arm": {
+            "type": "string"
+          },
+          "model_artifact_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "model_family": {
+            "type": "string"
+          },
+          "model_version": {
+            "type": "string"
+          },
+          "operational_threshold": {
+            "const": 0.5
+          },
+          "px_per_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "quantification_paradigm": {
+            "enum": [
+              "paradigm_1_end_to_end",
+              "paradigm_2_modular_nir"
+            ],
+            "type": "string"
+          },
+          "r_chalk": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "registration_residual_px": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "registration_status": {
+            "enum": [
+              "converged",
+              "failed",
+              "not_required_rgb_only"
+            ],
+            "type": "string"
+          },
+          "registration_transform_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "residual_measurement_source": {
+            "enum": [
+              "calibration_target",
+              "embedded_landmarks",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "run_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "runtime_config": {
+            "type": "object"
+          },
+          "sample_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "gv-kernel-v1.0"
+          },
+          "secondary_artifact_sha256": {
+            "pattern": "^([0-9a-f]{64})?$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "width_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "run_id",
+          "sample_id",
+          "session_id",
+          "image_pair_id",
+          "cultivar_code",
+          "dataset_version",
+          "capture_source",
+          "inference_location",
+          "hardware_profile",
+          "ai_core_version",
+          "model_family",
+          "model_arm",
+          "model_version",
+          "model_artifact_sha256",
+          "secondary_artifact_sha256",
+          "runtime_config",
+          "quantification_paradigm",
+          "registration_status",
+          "registration_residual_px",
+          "residual_measurement_source",
+          "ecc_correlation",
+          "registration_transform_ref",
+          "calibration_profile_id",
+          "calibration_valid",
+          "px_per_mm",
+          "kernel_id",
+          "kernel_index",
+          "grain_class",
+          "is_eligible_for_chalkiness",
+          "measurement_validity",
+          "invalid_reason",
+          "grain_pixels",
+          "chalky_pixels",
+          "chalky_component_count",
+          "r_chalk",
+          "operational_threshold",
+          "is_chalky_at_050",
+          "is_exact_zero",
+          "exploratory_severity_band",
+          "is_borderline_040_060",
+          "confidence_grain",
+          "confidence_chalky",
+          "length_mm",
+          "width_mm",
+          "bbox_xyxy_px",
+          "grain_mask_rle",
+          "clipped_chalk_rle"
+        ],
+        "title": "CanonicalKernelRecordV1Draft",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft-provisional-core-release"
+      },
+      "CreateCultivarRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "common_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Common Name"
+          },
+          "grain_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grain Type"
+          },
+          "nsic_code": {
+            "title": "Nsic Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nsic_code"
+        ],
+        "title": "CreateCultivarRequest",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "CreateSampleRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "cultivar_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cultivar Id"
+          },
+          "is_pilot": {
+            "title": "Is Pilot",
+            "type": "boolean"
+          },
+          "provenance_note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provenance Note"
+          },
+          "sample_code": {
+            "title": "Sample Code",
+            "type": "string"
+          },
+          "sample_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Id"
+          }
+        },
+        "required": [
+          "sample_code",
+          "is_pilot"
+        ],
+        "title": "CreateSampleRequest",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "CreateSessionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "capture_source": {
+            "enum": [
+              "dataset_replay",
+              "legacy_rpi_noir",
+              "pi5_conveyor_v2"
+            ],
+            "title": "Capture Source",
+            "type": "string"
+          },
+          "cultivar_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cultivar Id"
+          },
+          "device_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Id"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "sample_id": {
+            "format": "uuid",
+            "title": "Sample Id",
+            "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sample_id",
+          "capture_source",
+          "started_at"
+        ],
+        "title": "CreateSessionRequest",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "CultivarPageResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CultivarResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          }
+        },
+        "required": [
+          "items",
+          "next_after"
+        ],
+        "title": "CultivarPageResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "CultivarResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "common_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Common Name"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "cultivar_id": {
+            "format": "uuid",
+            "title": "Cultivar Id",
+            "type": "string"
+          },
+          "grain_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grain Type"
+          },
+          "nsic_code": {
+            "title": "Nsic Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cultivar_id",
+          "nsic_code",
+          "common_name",
+          "grain_type",
+          "created_at"
+        ],
+        "title": "CultivarResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "DashboardRunProjectionS1": {
+        "additionalProperties": false,
+        "properties": {
+          "contract_status": {
+            "const": "proposed-unapproved-ADR-007-S-1"
+          },
+          "count_chalky_pct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "estimated": {
+            "const": true
+          },
+          "estimated_pns_grade": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mean_r_chalk": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object",
+        "x-contract-status": "proposed-unapproved-adr007"
+      },
+      "DraftErrorEnvelope": {
+        "additionalProperties": false,
+        "properties": {
+          "details": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "request_id": {
+            "pattern": "^req_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "message",
+          "request_id",
+          "details"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "EdgeSyncRequestDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "assets": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "role": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "role",
+                "sha256"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "idempotency_key": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payload": {
+            "type": "object"
+          },
+          "payload_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "run_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "event_type",
+          "idempotency_key",
+          "payload_sha256",
+          "image_pair_id",
+          "run_id",
+          "assets",
+          "payload"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "EdgeSyncResponseDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "assets_checksum_verified": {
+            "const": true
+          },
+          "device_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "durable_commit_verified": {
+            "const": true
+          },
+          "idempotency_key": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payload_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "receipt_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "run_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "committed",
+              "acknowledged_replay"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "receipt_id",
+          "device_id",
+          "idempotency_key",
+          "payload_sha256",
+          "image_pair_id",
+          "run_id",
+          "durable_commit_verified",
+          "assets_checksum_verified"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "ErrorEnvelope": {
+        "description": "Canonical GrainVision API error envelope.",
+        "properties": {
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "message",
+          "request_id"
+        ],
+        "title": "ErrorEnvelope",
+        "type": "object",
+        "x-contract-status": "approved-m1-identity"
+      },
+      "EvaluationSubmissionRequestDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "annotation_version": {
+            "type": "string"
+          },
+          "assignment_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "chalk_mask_rle": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "chalk_mask_status": {
+            "type": "string"
+          },
+          "grain_mask_rle": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "judgment": {
+            "type": "string"
+          },
+          "reference_kernel_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "reference_kernel_id",
+          "judgment",
+          "annotation_version",
+          "chalk_mask_status"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "EvaluationSubmissionResponseDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_labels_hidden": {
+            "const": true
+          },
+          "submission_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "submission_id",
+          "ai_labels_hidden"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "ExportJSONResponseDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "kernels": {
+            "items": {
+              "$ref": "#/components/schemas/CanonicalKernelRecordV1Draft"
+            },
+            "type": "array"
+          },
+          "manifest": {
+            "additionalProperties": false,
+            "properties": {
+              "run_id": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "run_id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "manifest",
+          "kernels"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "HealthResponse": {
+        "description": "Response payload for GET /v1/health (contains no secrets or local paths).",
+        "properties": {
+          "alembic_current_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alembic Current Revision"
+          },
+          "alembic_head_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alembic Head Revision"
+          },
+          "alembic_up_to_date": {
+            "title": "Alembic Up To Date",
+            "type": "boolean"
+          },
+          "app_version": {
+            "title": "App Version",
+            "type": "string"
+          },
+          "blob_store_ready": {
+            "title": "Blob Store Ready",
+            "type": "boolean"
+          },
+          "database_reachable": {
+            "title": "Database Reachable",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "app_version",
+          "database_reachable",
+          "alembic_current_revision",
+          "alembic_head_revision",
+          "alembic_up_to_date",
+          "blob_store_ready"
+        ],
+        "title": "HealthResponse",
+        "type": "object",
+        "x-contract-status": "approved-foundation"
+      },
+      "ImagePairResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "captured_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captured At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "frame_index": {
+            "title": "Frame Index",
+            "type": "integer"
+          },
+          "height_px": {
+            "title": "Height Px",
+            "type": "integer"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "title": "Image Pair Id",
+            "type": "string"
+          },
+          "ingested_via": {
+            "enum": [
+              "api_upload",
+              "edge_sync"
+            ],
+            "title": "Ingested Via",
+            "type": "string"
+          },
+          "nir_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nir Sha256"
+          },
+          "pairing_method": {
+            "enum": [
+              "sequential_capture",
+              "archival_timestamp_match",
+              "manual_pairing"
+            ],
+            "title": "Pairing Method",
+            "type": "string"
+          },
+          "qc_report": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qc Report"
+          },
+          "qc_status": {
+            "enum": [
+              "passed",
+              "flagged",
+              "failed"
+            ],
+            "title": "Qc Status",
+            "type": "string"
+          },
+          "rgb_sha256": {
+            "title": "Rgb Sha256",
+            "type": "string"
+          },
+          "session_id": {
+            "format": "uuid",
+            "title": "Session Id",
+            "type": "string"
+          },
+          "source_manifest_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Manifest Sha256"
+          },
+          "width_px": {
+            "title": "Width Px",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "image_pair_id",
+          "session_id",
+          "frame_index",
+          "rgb_sha256",
+          "nir_sha256",
+          "width_px",
+          "height_px",
+          "pairing_method",
+          "captured_at",
+          "source_manifest_sha256",
+          "qc_status",
+          "qc_report",
+          "ingested_via",
+          "created_at"
+        ],
+        "title": "ImagePairResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "KernelSummaryProjection": {
+        "additionalProperties": false,
+        "properties": {
+          "calibration_valid": {
+            "type": "boolean"
+          },
+          "chalky_component_count": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "chalky_pixels": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "confidence_chalky": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "confidence_grain": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "ecc_correlation": {
+            "maximum": 1,
+            "minimum": -1,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "exploratory_severity_band": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grain_class": {
+            "type": "string"
+          },
+          "grain_pixels": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "invalid_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_borderline_040_060": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "is_chalky_at_050": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "is_eligible_for_chalkiness": {
+            "type": "boolean"
+          },
+          "is_exact_zero": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "kernel_id": {
+            "pattern": ".+:k[0-9]+$",
+            "type": "string"
+          },
+          "kernel_index": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "length_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "measurement_validity": {
+            "type": "string"
+          },
+          "px_per_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "r_chalk": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "registration_residual_px": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "registration_status": {
+            "type": "string"
+          },
+          "residual_measurement_source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "width_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kernel_id",
+          "kernel_index",
+          "r_chalk",
+          "is_chalky_at_050",
+          "is_exact_zero",
+          "is_borderline_040_060",
+          "exploratory_severity_band",
+          "grain_pixels",
+          "chalky_pixels",
+          "chalky_component_count",
+          "measurement_validity",
+          "invalid_reason",
+          "grain_class",
+          "is_eligible_for_chalkiness",
+          "registration_status",
+          "registration_residual_px",
+          "residual_measurement_source",
+          "ecc_correlation",
+          "calibration_valid",
+          "px_per_mm",
+          "length_mm",
+          "width_mm",
+          "confidence_grain",
+          "confidence_chalky"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft-projection"
+      },
+      "LinkUserRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "auth_user_id": {
+            "format": "uuid",
+            "title": "Auth User Id",
+            "type": "string"
+          },
+          "display_name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "expected_email": {
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Expected Email",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "researcher",
+              "operator",
+              "evaluator"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "auth_user_id",
+          "expected_email",
+          "display_name",
+          "role"
+        ],
+        "title": "LinkUserRequest",
+        "type": "object",
+        "x-contract-status": "approved-m1-identity"
+      },
+      "PairUploadRequestDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "metadata": {
+            "contentMediaType": "application/json",
+            "type": "string"
+          },
+          "nir": {
+            "format": "binary",
+            "type": "string"
+          },
+          "rgb": {
+            "format": "binary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rgb",
+          "nir",
+          "metadata"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "PairUploadResponseDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "image_pair_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "qc_status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "image_pair_id",
+          "qc_status"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "PendingAccountPageResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PendingAccountResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          }
+        },
+        "required": [
+          "items",
+          "next_after"
+        ],
+        "title": "PendingAccountPageResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "PendingAccountResponse": {
+        "properties": {
+          "auth_user_id": {
+            "format": "uuid",
+            "title": "Auth User Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "auth_user_id",
+          "email",
+          "provider",
+          "created_at"
+        ],
+        "title": "PendingAccountResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "RunEnqueueRequestDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "calibration_profile_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "idempotency_key": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "model_artifact_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "paradigm": {
+            "enum": [
+              "paradigm_1_end_to_end",
+              "paradigm_2_modular_nir"
+            ]
+          },
+          "parent_masks_source_run_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "runtime_config": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "image_pair_id",
+          "model_artifact_id",
+          "paradigm",
+          "runtime_config"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "RunFailed": {
+        "description": "Missing or checksum-mismatched model artifact fails the job; no run is published and no fallback artifact is used.",
+        "properties": {
+          "fallback_used": {
+            "const": false,
+            "description": "Proposed addition; absent from the approved blueprint."
+          },
+          "job_status": {
+            "const": "failed"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "last_error_class": {
+            "type": "string"
+          },
+          "published_run_id": {
+            "description": "Proposed addition; absent from the approved blueprint.",
+            "type": "null"
+          },
+          "run_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_status",
+          "run_id",
+          "last_error_class",
+          "last_error"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft",
+        "x-proposed-fields": [
+          "published_run_id",
+          "fallback_used"
+        ]
+      },
+      "RunKernelSummariesPageDraft": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/KernelSummaryProjection"
+            },
+            "type": "array"
+          },
+          "next_after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_after"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft-projection"
+      },
+      "RunKernelsPageDraft": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CanonicalKernelRecordV1Draft"
+            },
+            "type": "array"
+          },
+          "next_after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_after"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "RunListQueryDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "job_status": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ]
+          },
+          "limit": {
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "model_artifact_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sample_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "RunQueued": {
+        "properties": {
+          "job_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "job_status": {
+            "const": "queued"
+          },
+          "run_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_status",
+          "run_id",
+          "job_id"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "RunRunning": {
+        "properties": {
+          "attempt_count": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "job_status": {
+            "const": "running"
+          },
+          "run_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_status",
+          "run_id",
+          "attempt_count"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "RunStatusDraft": {
+        "discriminator": {
+          "propertyName": "job_status"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RunQueued"
+          },
+          {
+            "$ref": "#/components/schemas/RunRunning"
+          },
+          {
+            "$ref": "#/components/schemas/RunSucceeded"
+          },
+          {
+            "$ref": "#/components/schemas/RunFailed"
+          }
+        ],
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "RunSucceeded": {
+        "properties": {
+          "area_weighted_chalky_pct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "count_chalky_pct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "job_status": {
+            "const": "succeeded"
+          },
+          "kernel_schema_version": {
+            "const": "gv-kernel-v1.0"
+          },
+          "mean_r_chalk": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "official_gravimetric_chalky_pct": {
+            "type": "null"
+          },
+          "provenance": {
+            "type": "object"
+          },
+          "run_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_status",
+          "run_id",
+          "kernel_schema_version",
+          "provenance",
+          "count_chalky_pct",
+          "mean_r_chalk",
+          "area_weighted_chalky_pct",
+          "official_gravimetric_chalky_pct"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "RunsPageDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RunStatusDraft"
+            },
+            "type": "array"
+          },
+          "next_after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_after"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "SamplePageResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SampleResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          }
+        },
+        "required": [
+          "items",
+          "next_after"
+        ],
+        "title": "SamplePageResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "SampleResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_user_id": {
+            "format": "uuid",
+            "title": "Created By User Id",
+            "type": "string"
+          },
+          "cultivar_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cultivar Id"
+          },
+          "is_pilot": {
+            "title": "Is Pilot",
+            "type": "boolean"
+          },
+          "provenance_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provenance Note"
+          },
+          "sample_code": {
+            "title": "Sample Code",
+            "type": "string"
+          },
+          "sample_id": {
+            "format": "uuid",
+            "title": "Sample Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sample_id",
+          "sample_code",
+          "cultivar_id",
+          "is_pilot",
+          "provenance_note",
+          "created_by_user_id",
+          "created_at",
+          "archived_at"
+        ],
+        "title": "SampleResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "SessionCreateRequestDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "capture_source": {
+            "type": "string"
+          },
+          "cultivar_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "device_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sample_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "session_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sample_id",
+          "capture_source",
+          "started_at"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "SessionCreateResponseDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "session_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "const": "created"
+          }
+        },
+        "required": [
+          "session_id",
+          "status"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "SessionResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "capture_source": {
+            "enum": [
+              "dataset_replay",
+              "legacy_rpi_noir",
+              "pi5_conveyor_v2"
+            ],
+            "title": "Capture Source",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_device_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Device Id"
+          },
+          "created_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By User Id"
+          },
+          "device_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Id"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "sample_id": {
+            "format": "uuid",
+            "title": "Sample Id",
+            "type": "string"
+          },
+          "session_id": {
+            "format": "uuid",
+            "title": "Session Id",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "sample_id",
+          "device_id",
+          "capture_source",
+          "started_at",
+          "notes",
+          "created_by_user_id",
+          "created_by_device_id",
+          "created_at"
+        ],
+        "title": "SessionResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "SweepResponseDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "points": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "count_chalky_pct": {
+                  "maximum": 100,
+                  "minimum": 0,
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "threshold": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "threshold",
+                "count_chalky_pct"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "read_only": {
+            "const": true
+          },
+          "stored_operational_threshold": {
+            "const": 0.5
+          }
+        },
+        "required": [
+          "read_only",
+          "stored_operational_threshold",
+          "points"
+        ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "UpdateUserRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "expected_version": {
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "admin",
+                  "researcher",
+                  "operator",
+                  "evaluator"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "UpdateUserRequest",
+        "type": "object",
+        "x-contract-status": "approved-m1-identity"
+      },
+      "UserCreatedResponse": {
+        "properties": {
+          "operation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operation Id"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserResponse"
+          }
+        },
+        "required": [
+          "user"
+        ],
+        "title": "UserCreatedResponse",
+        "type": "object",
+        "x-contract-status": "approved-m1-identity"
+      },
+      "UserPageResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UserResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          }
+        },
+        "required": [
+          "items",
+          "next_after"
+        ],
+        "title": "UserPageResponse",
+        "type": "object",
+        "x-contract-status": "approved-m1-identity"
+      },
+      "UserResponse": {
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "created_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By User Id"
+          },
+          "deactivated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deactivated At"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "researcher",
+              "operator",
+              "evaluator"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "role",
+          "is_active",
+          "created_at",
+          "updated_at",
+          "created_by_user_id",
+          "deactivated_at",
+          "version"
+        ],
+        "title": "UserResponse",
+        "type": "object",
+        "x-contract-status": "approved-m1-identity"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      }
+    },
+    "securitySchemes": {
+      "DeviceID": {
+        "description": "Provisional device identity header; WG-3 draft only.",
+        "in": "header",
+        "name": "X-Device-ID",
+        "type": "apiKey"
+      },
+      "DeviceToken": {
+        "description": "Provisional device credential; never expose to browser clients.",
+        "in": "header",
+        "name": "X-Device-Token",
+        "type": "apiKey"
+      },
+      "HTTPBearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Issue #12 parallel-start draft: live M1 identity API plus non-executable route proposals. Not frozen; Gate 0 has not passed.",
+    "title": "GrainVision API Server",
+    "version": "v1-draft/0.2.0",
+    "x-contract-version": "v1-draft/0.2.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/assets/{sha256}": {
+      "get": {
+        "description": "Stream a verified content-addressed image asset to authorized staff.",
+        "operationId": "get_asset_v1_assets__sha256__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sha256",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Sha256",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/*": {}
+            },
+            "description": "Verified content-addressed image asset."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Asset",
+        "tags": [
+          "assets"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
+    "/v1/auth/me": {
+      "get": {
+        "operationId": "auth_me_v1_auth_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthMeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Request validation failed; details use the safe M1 envelope."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Auth Me",
+        "tags": [
+          "auth"
+        ],
+        "x-consumer-request-example": null,
+        "x-consumer-response-examples": [
+          {
+            "display_name": "Synthetic Admin A",
+            "id": "3f6c1a2e-8b4d-4c1e-9a7f-2d5e6b7c8a90",
+            "is_active": true,
+            "role": "admin"
+          }
+        ],
+        "x-contract-status": "approved-m1-identity",
+        "x-executable": true,
+        "x-required-roles": [
+          "admin",
+          "researcher",
+          "operator",
+          "evaluator"
+        ]
+      }
+    },
+    "/v1/benchmarks": {
+      "get": {
+        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
+        "operationId": "draft_list_benchmarks",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchmarksResponseDraft"
+                }
+              }
+            },
+            "description": "Provisional response example; not an executable route."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 3A gate behavior is provisional."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 3A gate behavior is provisional."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 3A gate behavior is provisional."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 3A gate behavior is provisional."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List evaluation benchmarks",
+        "tags": [
+          "wg3-canonical-draft"
+        ],
+        "x-auth-before-gate": true,
+        "x-consumer-request-example": null,
+        "x-consumer-response-examples": [
+          {
+            "contract_status": "canonical-blueprint-draft",
+            "items": []
+          }
+        ],
+        "x-contract-status": "canonical-blueprint-draft",
+        "x-executable": false,
+        "x-gate": "3A",
+        "x-required-roles": [
+          "admin",
+          "researcher",
+          "operator"
+        ]
+      }
+    },
+    "/v1/cultivars": {
+      "get": {
+        "description": "Provisional D7: list cultivars in creation order.",
+        "operationId": "list_cultivars_v1_cultivars_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CultivarPageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Cultivars",
+        "tags": [
+          "cultivars"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      },
+      "post": {
+        "description": "Provisional D7: register a cultivar.",
+        "operationId": "create_cultivar_v1_cultivars_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCultivarRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CultivarResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Cultivar",
+        "tags": [
+          "cultivars"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
+    "/v1/edge/sync": {
+      "post": {
+        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
+        "operationId": "draft_edge_sync",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EdgeSyncRequestDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EdgeSyncResponseDraft"
+                }
+              }
+            },
+            "description": "Provisional response example; not an executable route."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EdgeSyncResponseDraft"
+                }
+              }
+            },
+            "description": "Provisional response example; not an executable route."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          }
+        },
+        "security": [
+          {
+            "DeviceID": [],
+            "DeviceToken": []
+          }
+        ],
+        "summary": "Synchronize edge events",
+        "tags": [
+          "wg3-canonical-draft"
+        ],
+        "x-auth-before-gate": true,
+        "x-consumer-request-example": {
+          "assets": [],
+          "event_type": "capture_pair_upload",
+          "idempotency_key": "edge-fixture-001",
+          "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
+          "payload": {},
+          "payload_sha256": "e88643ed03cbfa3b0a672b38d2ca455a9af854f05de2477c739cdd9be52cfefb",
+          "run_id": "6f1c2a9e-0000-4000-8000-000000000006"
+        },
+        "x-consumer-response-examples": [
+          {
+            "assets_checksum_verified": true,
+            "device_id": "6f1c2a9e-0000-4000-8000-000000000010",
+            "durable_commit_verified": true,
+            "idempotency_key": "edge-fixture-001",
+            "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
+            "payload_sha256": "e88643ed03cbfa3b0a672b38d2ca455a9af854f05de2477c739cdd9be52cfefb",
+            "receipt_id": "6f1c2a9e-0000-4000-8000-000000000013",
+            "run_id": "6f1c2a9e-0000-4000-8000-000000000006",
+            "status": "committed"
+          }
+        ],
+        "x-contract-status": "canonical-blueprint-draft",
+        "x-executable": false,
+        "x-gate": "1",
+        "x-required-roles": [
+          "device"
+        ]
+      }
+    },
+    "/v1/evaluator/submissions": {
+      "post": {
+        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
+        "operationId": "draft_submit_evaluation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluationSubmissionRequestDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationSubmissionResponseDraft"
+                }
+              }
+            },
+            "description": "Provisional response example; not an executable route."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 3A gate behavior is provisional."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 3A gate behavior is provisional."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 3A gate behavior is provisional."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 3A gate behavior is provisional."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 3A gate behavior is provisional."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 3A gate behavior is provisional."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 3A gate behavior is provisional."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 3A gate behavior is provisional."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Submit immutable evaluation",
+        "tags": [
+          "wg3-canonical-draft"
+        ],
+        "x-auth-before-gate": true,
+        "x-consumer-request-example": {
+          "annotation_version": "synthetic-v1",
+          "assignment_id": "6f1c2a9e-0000-4000-8000-000000000008",
+          "chalk_mask_status": "available",
+          "judgment": "chalky",
+          "reference_kernel_id": "6f1c2a9e-0000-4000-8000-000000000012"
+        },
+        "x-consumer-response-examples": [
+          {
+            "ai_labels_hidden": true,
+            "submission_id": "6f1c2a9e-0000-4000-8000-000000000009"
+          }
+        ],
+        "x-contract-status": "canonical-blueprint-draft",
+        "x-executable": false,
+        "x-gate": "3A",
+        "x-required-roles": [
+          "evaluator"
+        ]
+      }
+    },
+    "/v1/evaluator/tasks/{pair_id}/blinded": {
+      "get": {
+        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
+        "operationId": "draft_get_blinded_task",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pair_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlindedTaskResponseDraft"
+                }
+              }
+            },
+            "description": "Provisional response example; not an executable route."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 3A gate behavior is provisional."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 3A gate behavior is provisional."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 3A gate behavior is provisional."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 3A gate behavior is provisional."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 3A gate behavior is provisional."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get assigned blinded task",
+        "tags": [
+          "wg3-canonical-draft"
+        ],
+        "x-auth-before-gate": true,
+        "x-consumer-request-example": null,
+        "x-consumer-response-examples": [
+          {
+            "ai_labels_hidden": true,
+            "assignment_id": "6f1c2a9e-0000-4000-8000-000000000008",
+            "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004"
+          }
+        ],
+        "x-contract-status": "canonical-blueprint-draft",
+        "x-executable": false,
+        "x-gate": "3A",
+        "x-required-roles": [
+          "evaluator"
+        ]
+      }
+    },
+    "/v1/health": {
+      "get": {
+        "description": "Return service version, database reachability, Alembic status, and blob-store readiness.",
+        "operationId": "read_health_v1_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Service and database health check",
+        "tags": [
+          "health"
+        ],
+        "x-contract-status": "approved-foundation",
+        "x-executable": true
+      }
+    },
+    "/v1/image-pairs/{pair_id}": {
+      "get": {
+        "description": "Retrieve a committed image pair record.",
+        "operationId": "get_pair_v1_image_pairs__pair_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pair_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pair Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImagePairResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Pair",
+        "tags": [
+          "pairs"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
+    "/v1/pending-accounts": {
+      "get": {
+        "operationId": "list_pending_accounts_v1_pending_accounts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingAccountPageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Pending Accounts",
+        "tags": [
+          "pending-accounts"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
+    "/v1/pending-accounts/{auth_user_id}/deny": {
+      "post": {
+        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
+        "operationId": "proposal_deny_pending_account",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "auth_user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Provisional response example; not an executable route."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Deny pending provider identity",
+        "tags": [
+          "proposed-unapproved"
+        ],
+        "x-auth-before-gate": true,
+        "x-contract-status": "proposed-unapproved-adr007",
+        "x-executable": false,
+        "x-gate": "1",
+        "x-required-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/runs": {
+      "get": {
+        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
+        "operationId": "proposal_list_runs",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sample_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "image_pair_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model_artifact_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "job_status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "queued",
+                "running",
+                "succeeded",
+                "failed"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunsPageDraft"
+                }
+              }
+            },
+            "description": "Provisional response example; not an executable route."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List runs with filters",
+        "tags": [
+          "proposed-unapproved"
+        ],
+        "x-auth-before-gate": true,
+        "x-consumer-query-example": {
+          "after": null,
+          "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
+          "job_status": "queued",
+          "limit": 100,
+          "model_artifact_id": "6f1c2a9e-0000-4000-8000-000000000005",
+          "sample_id": "6f1c2a9e-0000-4000-8000-000000000002"
+        },
+        "x-contract-status": "proposed-unapproved-od-b01",
+        "x-executable": false,
+        "x-gate": "1",
+        "x-request-query-schema": {
+          "$ref": "#/components/schemas/RunListQueryDraft"
+        },
+        "x-required-roles": [
+          "admin",
+          "researcher",
+          "operator"
+        ]
+      },
+      "post": {
+        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
+        "operationId": "draft_enqueue_run",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunEnqueueRequestDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunQueued"
+                }
+              }
+            },
+            "description": "Provisional response example; not an executable route."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Enqueue inference run",
+        "tags": [
+          "wg3-canonical-draft"
+        ],
+        "x-auth-before-gate": true,
+        "x-consumer-request-example": {
+          "idempotency_key": "fixture-run-001",
+          "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
+          "model_artifact_id": "6f1c2a9e-0000-4000-8000-000000000005",
+          "paradigm": "paradigm_1_end_to_end",
+          "runtime_config": {}
+        },
+        "x-consumer-response-examples": [
+          {
+            "job_id": "6f1c2a9e-0000-4000-8000-000000000007",
+            "job_status": "queued",
+            "run_id": "6f1c2a9e-0000-4000-8000-000000000006"
+          }
+        ],
+        "x-contract-status": "canonical-blueprint-draft",
+        "x-executable": false,
+        "x-gate": "1",
+        "x-required-roles": [
+          "admin",
+          "researcher",
+          "operator"
+        ]
+      }
+    },
+    "/v1/runs/{run_id}": {
+      "get": {
+        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
+        "operationId": "draft_get_run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStatusDraft"
+                }
+              }
+            },
+            "description": "Provisional response example; not an executable route."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get run status or result",
+        "tags": [
+          "wg3-canonical-draft"
+        ],
+        "x-auth-before-gate": true,
+        "x-consumer-request-example": null,
+        "x-consumer-response-examples": [
+          {
+            "job_id": "6f1c2a9e-0000-4000-8000-000000000007",
+            "job_status": "queued",
+            "run_id": "6f1c2a9e-0000-4000-8000-000000000006"
+          },
+          {
+            "attempt_count": 1,
+            "job_status": "running",
+            "run_id": "6f1c2a9e-0000-4000-8000-000000000006"
+          },
+          {
+            "area_weighted_chalky_pct": null,
+            "count_chalky_pct": null,
+            "job_status": "succeeded",
+            "kernel_schema_version": "gv-kernel-v1.0",
+            "mean_r_chalk": null,
+            "official_gravimetric_chalky_pct": null,
+            "provenance": {},
+            "run_id": "6f1c2a9e-0000-4000-8000-000000000006"
+          },
+          {
+            "fallback_used": false,
+            "job_status": "failed",
+            "last_error": "Pinned artifact is missing or failed checksum verification.",
+            "last_error_class": "model_artifact_unavailable",
+            "published_run_id": null,
+            "run_id": "6f1c2a9e-0000-4000-8000-000000000006"
+          },
+          {
+            "job_status": "failed",
+            "last_error": "Pinned artifact is missing or failed checksum verification.",
+            "last_error_class": "model_artifact_unavailable",
+            "run_id": "6f1c2a9e-0000-4000-8000-000000000006"
+          }
+        ],
+        "x-contract-status": "canonical-blueprint-draft",
+        "x-executable": false,
+        "x-gate": "1",
+        "x-required-roles": [
+          "admin",
+          "researcher",
+          "operator"
+        ]
+      }
+    },
+    "/v1/runs/{run_id}/export": {
+      "get": {
+        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
+        "operationId": "draft_export_run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": true,
+            "schema": {
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportJSONResponseDraft"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Provisional response example; not an executable route."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export sealed run data",
+        "tags": [
+          "wg3-canonical-draft"
+        ],
+        "x-auth-before-gate": true,
+        "x-consumer-request-example": null,
+        "x-consumer-response-examples": [
+          {
+            "kernels": [],
+            "manifest": {
+              "run_id": "6f1c2a9e-0000-4000-8000-000000000006"
+            }
+          }
+        ],
+        "x-contract-status": "canonical-blueprint-draft",
+        "x-executable": false,
+        "x-gate": "1",
+        "x-required-roles": [
+          "admin",
+          "researcher",
+          "operator"
+        ]
+      }
+    },
+    "/v1/runs/{run_id}/kernels": {
+      "get": {
+        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
+        "operationId": "draft_list_run_kernels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "view",
+            "required": true,
+            "schema": {
+              "enum": [
+                "full",
+                "summary"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RunKernelsPageDraft"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RunKernelSummariesPageDraft"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Provisional response example; not an executable route."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List canonical kernel records",
+        "tags": [
+          "wg3-canonical-draft"
+        ],
+        "x-auth-before-gate": true,
+        "x-consumer-request-example": null,
+        "x-consumer-response-examples": [
+          {
+            "items": [],
+            "next_after": null
+          }
+        ],
+        "x-contract-status": "canonical-blueprint-draft",
+        "x-executable": false,
+        "x-gate": "1",
+        "x-required-roles": [
+          "admin",
+          "researcher",
+          "operator"
+        ]
+      }
+    },
+    "/v1/runs/{run_id}/sweep": {
+      "get": {
+        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
+        "operationId": "draft_run_sweep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "step",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SweepResponseDraft"
+                }
+              }
+            },
+            "description": "Provisional response example; not an executable route."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe error envelope; 1 gate behavior is provisional."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Explore read-only threshold sweep",
+        "tags": [
+          "wg3-canonical-draft"
+        ],
+        "x-auth-before-gate": true,
+        "x-consumer-request-example": null,
+        "x-consumer-response-examples": [
+          {
+            "points": [
+              {
+                "count_chalky_pct": 12.5,
+                "threshold": 0.5
+              }
+            ],
+            "read_only": true,
+            "stored_operational_threshold": 0.5
+          }
+        ],
+        "x-contract-status": "canonical-blueprint-draft",
+        "x-executable": false,
+        "x-gate": "1",
+        "x-required-roles": [
+          "admin",
+          "researcher",
+          "operator"
+        ]
+      }
+    },
+    "/v1/samples": {
+      "get": {
+        "description": "Provisional D7: list samples, excluding archived rows by default.",
+        "operationId": "list_samples_v1_samples_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Archived",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SamplePageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Samples",
+        "tags": [
+          "samples"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      },
+      "post": {
+        "description": "Provisional D7: register or replay a physical sample.",
+        "operationId": "create_sample_v1_samples_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSampleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SampleResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Sample",
+        "tags": [
+          "samples"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
+    "/v1/samples/{sample_id}": {
+      "get": {
+        "description": "Provisional D7: retrieve a sample, including an archived row.",
+        "operationId": "get_sample_v1_samples__sample_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sample_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Sample Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SampleResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Sample",
+        "tags": [
+          "samples"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
+    "/v1/sessions": {
+      "post": {
+        "description": "Provisional D7: register or replay a capture session.",
+        "operationId": "create_session_v1_sessions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Session",
+        "tags": [
+          "sessions"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
+    "/v1/sessions/{session_id}": {
+      "get": {
+        "description": "Provisional D7: retrieve a capture session.",
+        "operationId": "get_session_v1_sessions__session_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Session",
+        "tags": [
+          "sessions"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
+    "/v1/sessions/{session_id}/pairs": {
+      "post": {
+        "description": "Ingest or replay an RGB/NIR image pair into an existing capture session.",
+        "operationId": "ingest_pair_v1_sessions__session_id__pairs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "manifest": {
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "metadata": {
+                    "description": "Strict JSON string matching PairMetadataIn.",
+                    "type": "string"
+                  },
+                  "nir": {
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "rgb": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rgb",
+                  "metadata"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImagePairResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ingest Pair",
+        "tags": [
+          "pairs"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
+    "/v1/users": {
+      "get": {
+        "operationId": "list_users_v1_users_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role"
+            }
+          },
+          {
+            "in": "query",
+            "name": "is_active",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Is Active"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Request validation failed; details use the safe M1 envelope."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Users",
+        "tags": [
+          "users"
+        ],
+        "x-consumer-request-example": null,
+        "x-consumer-response-examples": [
+          {
+            "items": [
+              {
+                "created_at": "2026-12-01T09:00:00Z",
+                "created_by_user_id": null,
+                "deactivated_at": null,
+                "display_name": "Synthetic Admin A",
+                "id": "3f6c1a2e-8b4d-4c1e-9a7f-2d5e6b7c8a90",
+                "is_active": true,
+                "role": "admin",
+                "updated_at": "2026-12-01T09:00:00Z",
+                "version": 1
+              }
+            ],
+            "next_after": null
+          }
+        ],
+        "x-contract-status": "approved-m1-identity",
+        "x-executable": true,
+        "x-required-roles": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "link_user_v1_users_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkUserRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserCreatedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Request validation failed; details use the safe M1 envelope."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Link User",
+        "tags": [
+          "users"
+        ],
+        "x-consumer-request-example": {
+          "auth_user_id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+          "display_name": "Synthetic New User",
+          "expected_email": "admin@example.invalid",
+          "role": "operator"
+        },
+        "x-consumer-response-examples": [
+          {
+            "operation_id": null,
+            "user": {
+              "created_at": "2026-12-06T00:00:00Z",
+              "created_by_user_id": "3f6c1a2e-8b4d-4c1e-9a7f-2d5e6b7c8a90",
+              "deactivated_at": null,
+              "display_name": "Synthetic New User",
+              "id": "4a6c8e0f-2b4d-4f6a-88c0-9e1b3d5f7a2c",
+              "is_active": true,
+              "role": "operator",
+              "updated_at": "2026-12-06T00:00:00Z",
+              "version": 1
+            }
+          }
+        ],
+        "x-contract-status": "approved-m1-identity",
+        "x-executable": true,
+        "x-required-roles": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/users/{user_id}": {
+      "get": {
+        "operationId": "get_user_v1_users__user_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Request validation failed; details use the safe M1 envelope."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get User",
+        "tags": [
+          "users"
+        ],
+        "x-consumer-request-example": {
+          "user_id": "3f6c1a2e-8b4d-4c1e-9a7f-2d5e6b7c8a90"
+        },
+        "x-consumer-response-examples": [
+          {
+            "created_at": "2026-12-01T09:00:00Z",
+            "created_by_user_id": null,
+            "deactivated_at": null,
+            "display_name": "Synthetic Admin A",
+            "id": "3f6c1a2e-8b4d-4c1e-9a7f-2d5e6b7c8a90",
+            "is_active": true,
+            "role": "admin",
+            "updated_at": "2026-12-01T09:00:00Z",
+            "version": 1
+          }
+        ],
+        "x-contract-status": "approved-m1-identity",
+        "x-executable": true,
+        "x-required-roles": [
+          "admin"
+        ]
+      },
+      "patch": {
+        "operationId": "patch_user_v1_users__user_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Request validation failed; details use the safe M1 envelope."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Standard M1 safe API error envelope."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Patch User",
+        "tags": [
+          "users"
+        ],
+        "x-consumer-request-example": {
+          "display_name": "Synthetic Updated User",
+          "expected_version": 1
+        },
+        "x-consumer-response-examples": [
+          {
+            "created_at": "2026-12-06T00:00:00Z",
+            "created_by_user_id": "3f6c1a2e-8b4d-4c1e-9a7f-2d5e6b7c8a90",
+            "deactivated_at": null,
+            "display_name": "Synthetic Updated User",
+            "id": "4a6c8e0f-2b4d-4f6a-88c0-9e1b3d5f7a2c",
+            "is_active": true,
+            "role": "operator",
+            "updated_at": "2026-12-06T00:00:01Z",
+            "version": 2
+          }
+        ],
+        "x-contract-status": "approved-m1-identity",
+        "x-executable": true,
+        "x-required-roles": [
+          "admin"
+        ]
+      }
+    }
+  },
+  "x-contract-scope": {
+    "maturity": "proposed",
+    "notice": "Live FastAPI routes are combined with explicitly non-executable WG-3 canonical draft operations. Issue #12 remains proposed; this is not a freeze or Gate 0 pass."
+  },
+  "x-proposed-unapproved": {
+    "adr": "ADR-007 (documentation-and-architecture PR #15, merged; ADR remains proposed)",
+    "dashboard_issue": "web-dashboard#3 (S-1 chalkiness-first / estimated PNS fields)",
+    "note": "These consumer expectations are not approved API contract fields or routes.",
+    "status": "proposed-unapproved"
+  },
+  "x-wg3-route-catalog": {
+    "canonical_routes": [
+      {
+        "auth": "human_or_device",
+        "device_scope": "Authenticated devices may create sessions only for their own device_id.",
+        "gate": 1,
+        "method": "POST",
+        "operation_id": "draft_create_session",
+        "path": "/v1/sessions",
+        "roles": [
+          "admin",
+          "researcher",
+          "operator",
+          "device"
+        ],
+        "summary": "Create capture session",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      {
+        "auth": "human",
+        "gate": 1,
+        "method": "POST",
+        "operation_id": "draft_upload_pair",
+        "path": "/v1/sessions/{session_id}/pairs",
+        "roles": [
+          "admin",
+          "researcher",
+          "operator"
+        ],
+        "summary": "Upload paired RGB and NIR images",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      {
+        "auth": "human",
+        "gate": 1,
+        "method": "POST",
+        "operation_id": "draft_enqueue_run",
+        "path": "/v1/runs",
+        "roles": [
+          "admin",
+          "researcher",
+          "operator"
+        ],
+        "summary": "Enqueue inference run",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      {
+        "auth": "human",
+        "gate": 1,
+        "method": "GET",
+        "operation_id": "draft_get_run",
+        "path": "/v1/runs/{run_id}",
+        "roles": [
+          "admin",
+          "researcher",
+          "operator"
+        ],
+        "summary": "Get run status or result",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      {
+        "auth": "human",
+        "gate": 1,
+        "method": "GET",
+        "operation_id": "draft_list_run_kernels",
+        "path": "/v1/runs/{run_id}/kernels",
+        "roles": [
+          "admin",
+          "researcher",
+          "operator"
+        ],
+        "summary": "List canonical kernel records",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      {
+        "auth": "human",
+        "gate": 1,
+        "method": "GET",
+        "operation_id": "draft_run_sweep",
+        "path": "/v1/runs/{run_id}/sweep",
+        "roles": [
+          "admin",
+          "researcher",
+          "operator"
+        ],
+        "summary": "Explore read-only threshold sweep",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      {
+        "auth": "human",
+        "gate": "3A",
+        "method": "GET",
+        "operation_id": "draft_get_blinded_task",
+        "path": "/v1/evaluator/tasks/{pair_id}/blinded",
+        "roles": [
+          "evaluator"
+        ],
+        "summary": "Get assigned blinded task",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      {
+        "auth": "human",
+        "gate": "3A",
+        "method": "POST",
+        "operation_id": "draft_submit_evaluation",
+        "path": "/v1/evaluator/submissions",
+        "roles": [
+          "evaluator"
+        ],
+        "summary": "Submit immutable evaluation",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      {
+        "auth": "device",
+        "gate": 1,
+        "method": "POST",
+        "operation_id": "draft_edge_sync",
+        "path": "/v1/edge/sync",
+        "roles": [
+          "device"
+        ],
+        "summary": "Synchronize edge events",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      {
+        "auth": "human",
+        "gate": "3A",
+        "method": "GET",
+        "operation_id": "draft_list_benchmarks",
+        "path": "/v1/benchmarks",
+        "roles": [
+          "admin",
+          "researcher",
+          "operator"
+        ],
+        "summary": "List evaluation benchmarks",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      {
+        "auth": "human",
+        "gate": 1,
+        "method": "GET",
+        "operation_id": "draft_export_run",
+        "path": "/v1/runs/{run_id}/export",
+        "roles": [
+          "admin",
+          "researcher",
+          "operator"
+        ],
+        "summary": "Export sealed run data",
+        "x-contract-status": "canonical-blueprint-draft"
+      }
+    ],
+    "contract_version": "wg3-consumer-draft/0.2.0",
+    "gate0": "pending",
+    "identity_routes": {
+      "maturity": "approved-m1-identity",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/v1/auth/me",
+          "x-contract-status": "approved-m1-identity"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/users",
+          "x-contract-status": "approved-m1-identity"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/users/{user_id}",
+          "x-contract-status": "approved-m1-identity"
+        },
+        {
+          "method": "POST",
+          "path": "/v1/users",
+          "x-contract-status": "approved-m1-identity"
+        },
+        {
+          "method": "PATCH",
+          "path": "/v1/users/{user_id}",
+          "x-contract-status": "approved-m1-identity"
+        }
+      ],
+      "source_contract": "M1 implementation merged to origin/main (PRs #28, #29, #33, #34)"
+    },
+    "issue_status": "proposed",
+    "maturity": "provisional-draft",
+    "note": "Draft route entries are not executable app routes and do not pass Gate 0.",
+    "proposed_unapproved": {
+      "adr": "ADR-007 (documentation-and-architecture PR #15, open proposal)",
+      "adr007_routes": [
+        {
+          "auth": "human",
+          "gate": 1,
+          "method": "GET",
+          "operation_id": "proposal_list_pending_accounts",
+          "path": "/v1/pending-accounts",
+          "roles": [
+            "admin"
+          ],
+          "summary": "List pending provider identities",
+          "x-contract-status": "proposed-unapproved-adr007"
+        },
+        {
+          "auth": "human",
+          "gate": 1,
+          "method": "POST",
+          "operation_id": "proposal_deny_pending_account",
+          "path": "/v1/pending-accounts/{auth_user_id}/deny",
+          "roles": [
+            "admin"
+          ],
+          "summary": "Deny pending provider identity",
+          "x-contract-status": "proposed-unapproved-adr007"
+        }
+      ],
+      "od_b01_routes": [
+        {
+          "method": "POST",
+          "path": "/v1/samples",
+          "roles": [
+            "admin",
+            "researcher",
+            "operator"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/samples",
+          "roles": [
+            "admin",
+            "researcher",
+            "operator"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/samples/{sample_id}",
+          "roles": [
+            "admin",
+            "researcher",
+            "operator"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/cultivars",
+          "roles": [
+            "admin",
+            "researcher",
+            "operator"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "POST",
+          "path": "/v1/cultivars",
+          "roles": [
+            "admin",
+            "researcher"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/sessions/{session_id}",
+          "roles": [
+            "admin",
+            "researcher",
+            "operator"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/image-pairs/{image_pair_id}",
+          "roles": [
+            "admin",
+            "researcher",
+            "operator"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/runs",
+          "roles": [
+            "admin",
+            "researcher",
+            "operator"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/runs/{run_id}/manifest",
+          "roles": [
+            "admin",
+            "researcher",
+            "operator"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/assets/{sha256}",
+          "roles": [
+            "admin",
+            "researcher",
+            "operator"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/model-artifacts",
+          "roles": [
+            "admin",
+            "researcher",
+            "operator"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "POST",
+          "path": "/v1/model-artifacts",
+          "roles": [
+            "admin"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "POST",
+          "path": "/v1/devices",
+          "roles": [
+            "admin"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/devices",
+          "roles": [
+            "admin"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "DELETE",
+          "path": "/v1/devices/{device_id}/credentials/{credential_id}",
+          "roles": [
+            "admin"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/edge/samples",
+          "roles": [
+            "device"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "PUT",
+          "path": "/v1/edge/assets/{sha256}",
+          "roles": [
+            "device"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/sync/conflicts",
+          "roles": [
+            "admin"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "POST",
+          "path": "/v1/sync/conflicts/{conflict_id}/resolve",
+          "roles": [
+            "admin"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "POST",
+          "path": "/v1/calibration-profiles",
+          "roles": [
+            "admin",
+            "researcher",
+            "device"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/calibration-profiles",
+          "roles": [
+            "admin",
+            "researcher",
+            "operator"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "POST",
+          "path": "/v1/edge/runs",
+          "roles": [
+            "device"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/edge/runs/{run_id}",
+          "roles": [
+            "device"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/evaluator/assets/{assignment_id}/{asset_type}",
+          "roles": [
+            "evaluator"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "POST",
+          "path": "/v1/evaluation/assignments",
+          "roles": [
+            "admin",
+            "researcher"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "POST",
+          "path": "/v1/evaluation/reference-kernels",
+          "roles": [
+            "admin",
+            "researcher"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/evaluator/adjudications/{assignment_id}/{reference_kernel_id}",
+          "roles": [
+            "evaluator"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "POST",
+          "path": "/v1/evaluator/adjudications",
+          "roles": [
+            "evaluator"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/evaluation/agreement",
+          "roles": [
+            "admin",
+            "researcher"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "POST",
+          "path": "/v1/evaluation-reports",
+          "roles": [
+            "admin",
+            "researcher"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        },
+        {
+          "method": "POST",
+          "path": "/v1/evaluation/matches:import",
+          "roles": [
+            "admin",
+            "researcher"
+          ],
+          "x-contract-status": "proposed-unapproved-od-b01"
+        }
+      ],
+      "status": "proposed-unapproved",
+      "web_dashboard_issue": "web-dashboard#3 S-1: chalkiness-first display and estimated PNS grade"
+    }
+  }
+}
