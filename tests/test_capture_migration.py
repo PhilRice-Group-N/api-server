@@ -350,6 +350,10 @@ def test_exact_capture_catalog_and_policies(owner_engine) -> None:
             "model_artifacts",
             "job_queue",
             "job_attempts",
+            "analysis_runs",
+            "predicted_instances",
+            "kernel_measurements",
+            "run_seals",
         }
         | (set() if postgres else {"alembic_version"})
     )

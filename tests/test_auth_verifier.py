@@ -520,6 +520,13 @@ def test_role_gate_and_registered_route_inventory():
         ("POST", "/v1/sessions/{session_id}/pairs"),
         ("GET", "/v1/image-pairs/{pair_id}"),
         ("GET", "/v1/assets/{sha256}"),
+        ("GET", "/v1/runs"),
+        ("GET", "/v1/runs/{run_id}"),
+        ("GET", "/v1/runs/{run_id}/kernels"),
+        ("GET", "/v1/runs/{run_id}/manifest"),
+        ("GET", "/v1/runs/{run_id}/sweep"),
+        ("GET", "/v1/runs/{run_id}/export.{format}"),
+        ("GET", "/v1/runs/{run_id}/assets/{sha256}"),
     }
 
     app = create_app(Settings(_env_file=None, env="test", database_url="sqlite://"))

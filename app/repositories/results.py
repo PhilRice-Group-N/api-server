@@ -8,7 +8,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.analysis import JobQueue
-from app.models.capture import ImagePair
+from app.models.capture import CaptureSession, ImagePair
 from app.models.results import AnalysisRun, KernelMeasurement, RunSeal
 
 
@@ -34,13 +34,26 @@ class ResultsRepository:
         limit: int,
         image_pair_id: UUID | None,
         owner_id: UUID | None,
+        operator_id: UUID | None = None,
     ) -> list[tuple[JobQueue, AnalysisRun | None]]:
         query = select(JobQueue, AnalysisRun).outerjoin(
             AnalysisRun, AnalysisRun.job_id == JobQueue.id
         )
         if image_pair_id is not None:
             query = query.where(JobQueue.image_pair_id == image_pair_id)
-        if owner_id is not None:
+        if operator_id is not None:
+            query = (
+                query.outerjoin(ImagePair, ImagePair.id == JobQueue.image_pair_id)
+                .outerjoin(CaptureSession, CaptureSession.id == ImagePair.session_id)
+                .where(
+                    or_(
+                        JobQueue.requested_by_user_id == operator_id,
+                        CaptureSession.created_by_user_id == operator_id,
+                        CaptureSession.operator_user_id == operator_id,
+                    )
+                )
+            )
+        elif owner_id is not None:
             query = query.where(JobQueue.requested_by_user_id == owner_id)
         if after is not None:
             query = query.where(
@@ -78,3 +91,19 @@ class ResultsRepository:
 
     def pair(self, pair_id: UUID) -> ImagePair | None:
         return self.session.get(ImagePair, pair_id)
+
+    def operator_pair_access(self, pair_id: UUID, user_id: UUID) -> bool:
+        return (
+            self.session.execute(
+                select(CaptureSession.id)
+                .join(ImagePair, ImagePair.session_id == CaptureSession.id)
+                .where(
+                    ImagePair.id == pair_id,
+                    or_(
+                        CaptureSession.created_by_user_id == user_id,
+                        CaptureSession.operator_user_id == user_id,
+                    ),
+                )
+            ).scalar_one_or_none()
+            is not None
+        )

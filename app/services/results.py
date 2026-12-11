@@ -12,7 +12,7 @@ from app.domain.identity_contract import Principal
 from app.repositories.results import ResultsRepository
 from app.schemas.results import KernelsPage, RunManifest, RunsPage, RunStatus
 
-_STAFF = frozenset({"admin", "researcher", "operator"})
+_STAFF = frozenset({"admin", "researcher"})
 _SUMMARY = (
     "kernel_id",
     "kernel_index",
@@ -38,15 +38,21 @@ class ResultsService:
         self.factory = factory
 
     @staticmethod
-    def _authorize(job, principal: Principal) -> None:
-        if principal.role not in _STAFF and job.requested_by_user_id != principal.user_id:
+    def _authorize(repo: ResultsRepository, job, principal: Principal) -> None:
+        if principal.role in _STAFF or job.requested_by_user_id == principal.user_id:
+            return
+        if principal.role == "operator" and repo.operator_pair_access(
+            job.image_pair_id, principal.user_id
+        ):
+            return
+        else:
             raise ResultReadError("forbidden", 403)
 
     def _job(self, repo: ResultsRepository, run_id: UUID, principal: Principal):
         job = repo.job(run_id)
         if job is None:
             raise ResultReadError("not_found", 404)
-        self._authorize(job, principal)
+        self._authorize(repo, job, principal)
         return job
 
     @staticmethod
@@ -84,6 +90,7 @@ class ResultsService:
                 limit=limit + 1,
                 image_pair_id=image_pair_id,
                 owner_id=None if principal.role in _STAFF else principal.user_id,
+                operator_id=principal.user_id if principal.role == "operator" else None,
             )
             items = [self._status(job, run) for job, run in rows[:limit]]
             next_after = None

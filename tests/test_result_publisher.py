@@ -9,9 +9,15 @@ import pytest
 from sqlalchemy import event, func, select, text
 from sqlalchemy.exc import DBAPIError
 
+from app.core_adapter.grainvision_results import validate_mask
 from app.db.engine import create_db_engine
 from app.models.results import AnalysisRun, KernelMeasurement, PredictedInstance, RunSeal
-from app.services.result_publisher import PublishPayload, build_publish
+from app.services.result_publisher import (
+    MaskTooLarge,
+    PublishPayload,
+    ResultPublishError,
+    build_publish,
+)
 from tests.test_job_queue import enqueue
 
 pytest_plugins = ("tests.test_job_queue",)
@@ -81,6 +87,36 @@ def test_partial_failure_rolls_back_all_result_rows(queue_env):
     assert _counts(engine, claimed.run_id) == (1, 0, 1, 1)
 
 
+def test_oversized_mask_rejects_without_truncation(queue_env):
+    enqueue(queue_env)
+    engine, service = queue_env[:2]
+    claimed = service.claim_next("worker")
+    payload = _payload(claimed, queue_env)
+    oversized = {"size": [1, 1], "counts": "A" * 65536}
+    payload = replace(
+        payload,
+        predicted_instances=(
+            {"class_code": "grain", "mask_rle": oversized, "bbox_xyxy_px": [0, 0, 1, 1]},
+        ),
+    )
+    with pytest.raises(MaskTooLarge, match="mask_too_large"):
+        service.complete(claimed, build_publish(payload))
+    assert _counts(engine, claimed.run_id) == (0, 0, 0, 0)
+
+
+def test_malformed_second_record_rolls_back(queue_env):
+    enqueue(queue_env)
+    engine, service = queue_env[:2]
+    claimed = service.claim_next("worker")
+    payload = _payload(claimed, queue_env)
+    malformed = {**payload.kernels[0], "kernel_id": "broken", "kernel_index": 2, "grain_pixels": -1}
+    with pytest.raises(ResultPublishError, match="invalid core kernel record"):
+        service.complete(
+            claimed, build_publish(replace(payload, kernels=(*payload.kernels, malformed)))
+        )
+    assert _counts(engine, claimed.run_id) == (0, 0, 0, 0)
+
+
 def test_sealed_results_reject_late_children_and_mutation(queue_env):
     enqueue(queue_env)
     engine, service = queue_env[:2]
@@ -96,6 +132,13 @@ def test_sealed_results_reject_late_children_and_mutation(queue_env):
     )
     assert service.complete(claimed, build_publish(payload))
     assert _counts(engine, claimed.run_id) == (1, 1, 1, 1)
+    with engine.connect() as conn:
+        stored = conn.execute(
+            select(PredictedInstance.mask_rle_json, PredictedInstance.mask_sha256).where(
+                PredictedInstance.run_id == claimed.run_id
+            )
+        ).one()
+    assert stored.mask_sha256 == validate_mask(stored.mask_rle_json)[0]
 
     for model, changes in (
         (PredictedInstance, {"id": uuid4(), "instance_index": 2}),

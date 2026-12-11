@@ -13,12 +13,14 @@ from app.config import Settings
 from app.domain.identity_contract import Principal
 from app.main import create_app
 from app.models.capture import Asset, CaptureSession, ImagePair
+from app.models.identity import User
 from app.models.results import AnalysisRun, KernelMeasurement, PredictedInstance, RunSeal
 from app.security.dependencies import get_principal
-from app.services.result_publisher import build_publish
+from app.services.result_publisher import PublishPayload, build_publish
 from tests.capture_support import NOW, seed_pair, seed_session
 from tests.test_job_queue import enqueue
 from tests.test_result_publisher import _payload
+from tests.test_results_conformance import _variants
 
 pytest_plugins = ("tests.test_job_queue",)
 
@@ -197,3 +199,90 @@ def test_history_cursor_has_no_duplicates_or_gaps(queue_env):
         assert client.get("/v1/runs", params={"after": cursor or "bad"}).status_code == 422
         assert client.get("/v1/runs").json()["items"] == []
         app.dependency_overrides[get_principal] = lambda: owner
+
+
+def test_operator_session_scope_on_all_run_reads(queue_env):
+    payload = b"operator-asset"
+    digest = hashlib.sha256(payload).hexdigest()
+    engine = queue_env[0]
+    with engine.begin() as conn:
+        conn.execute(
+            Asset.__table__.insert().values(
+                sha256=digest,
+                first_registered_role="rgb",
+                media_type="image/png",
+                byte_size=len(payload),
+                width_px=1,
+                height_px=1,
+                storage_backend="local_fs",
+                created_at=NOW,
+                purged_at=None,
+            )
+        )
+        operator_id = conn.execute(
+            select(User.id).where(User.role == "operator", User.is_active.is_(True))
+        ).scalar_one()
+    with engine.connect() as conn:
+        sample_id = conn.execute(
+            select(CaptureSession.sample_id)
+            .join(ImagePair, ImagePair.session_id == CaptureSession.id)
+            .where(ImagePair.id == queue_env[3])
+        ).scalar_one()
+    capture = seed_session(engine, sample_id, user_id=operator_id)
+    pair = seed_pair(engine, capture, rgb_sha256=digest, user_id=operator_id)
+    env = (engine, queue_env[1], queue_env[2], pair, queue_env[4])
+    app, claimed, _ = _setup(env)
+    app.state.blob_store.put(io.BytesIO(payload), expected_sha256=digest)
+    run = str(claimed.run_id)
+    asset = f"/v1/runs/{run}/assets/{digest}"
+    paths = (
+        f"/v1/runs/{run}",
+        f"/v1/runs/{run}/kernels",
+        f"/v1/runs/{run}/manifest",
+        f"/v1/runs/{run}/export.json",
+        asset,
+    )
+    with TestClient(app) as client:
+        app.dependency_overrides[get_principal] = lambda: Principal(uuid4(), "operator", "Other")
+        for path in paths:
+            assert client.get(path).status_code == 403
+        assert client.get("/v1/runs").json()["items"] == []
+        app.dependency_overrides[get_principal] = lambda: Principal(operator_id, "operator", "Own")
+        for path in paths:
+            assert client.get(path).status_code == 200
+        assert [item["run_id"] for item in client.get("/v1/runs").json()["items"]] == [run]
+
+
+def test_kernels_three_page_walk(queue_env):
+    enqueue(queue_env)
+    engine, queue = queue_env[:2]
+    claimed = queue.claim_next("worker")
+    variants = _variants(claimed, queue_env)[:3]
+    assert queue.complete(
+        claimed, build_publish(PublishPayload(claimed.run_id, {"fixture": "provisional"}, variants))
+    )
+    app = create_app(
+        Settings(
+            _env_file=None,
+            env="test",
+            database_url=engine.url.render_as_string(hide_password=False),
+        )
+    )
+    app.dependency_overrides[get_principal] = lambda: Principal(
+        queue_env[2].user_id, "evaluator", "Owner"
+    )
+    seen = []
+    after = None
+    with TestClient(app) as client:
+        while True:
+            response = client.get(
+                f"/v1/runs/{claimed.run_id}/kernels",
+                params={"limit": 1, **({"after": after} if after is not None else {})},
+            )
+            assert response.status_code == 200
+            page = response.json()
+            seen.extend(item["kernel_index"] for item in page["items"])
+            after = page["next_after"]
+            if after is None:
+                break
+    assert seen == [1, 2, 3]

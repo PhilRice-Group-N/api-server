@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from typing import Any
+from typing import Any, get_args
 
 from grainvision_core import (  # noqa: TID251
     GV_KERNEL_SCHEMA_VERSION,
@@ -26,7 +26,14 @@ __all__ = [
     "sweep",
     "validate_mask",
     "validate_record",
+    "measurement_validities",
 ]
+
+
+def measurement_validities() -> frozenset[str]:
+    return frozenset(
+        get_args(KernelMeasurementRecord.model_fields["measurement_validity"].annotation)
+    )
 
 
 def validate_record(value: dict[str, Any]) -> KernelMeasurementRecord:

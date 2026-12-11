@@ -4,13 +4,16 @@ import csv
 import hashlib
 import io
 import json
+import re
 from pathlib import Path
 
-from sqlalchemy import select
+import pytest
+from sqlalchemy import inspect, select
 
 from app.core_adapter.grainvision_results import (
     decode_coco_rle,
     encode_coco_rle,
+    measurement_validities,
     sample_summary,
     validate_mask,
     validate_record,
@@ -88,6 +91,42 @@ def test_core_partition_denominators_and_exact_boundary(queue_env):
     )
 
 
+def test_db_validity_literals_match_core(queue_env):
+    engine = queue_env[0]
+    checks = inspect(engine).get_check_constraints(
+        "kernel_measurements", schema="gv" if engine.dialect.name == "postgresql" else None
+    )
+    expression = next(check["sqltext"] for check in checks if check["name"] == "ck_kernel_validity")
+    assert set(re.findall(r"'([^']+)'", expression)) == measurement_validities()
+
+
+@pytest.mark.parametrize("validity", sorted(measurement_validities() - {"valid"}))
+def test_publish_each_nonvalid_core_validity(queue_env, validity):
+    enqueue(queue_env)
+    engine, queue = queue_env[:2]
+    claimed = queue.claim_next("worker")
+    record = _variants(claimed, queue_env)[3 if validity == "excluded_class" else 2]
+    record = {**record, "kernel_index": 1, "measurement_validity": validity}
+    assert queue.complete(
+        claimed, build_publish(PublishPayload(claimed.run_id, {"fixture": "provisional"}, [record]))
+    )
+    with engine.connect() as conn:
+        assert (
+            conn.execute(
+                select(KernelMeasurement.measurement_validity).where(
+                    KernelMeasurement.run_id == claimed.run_id
+                )
+            ).scalar_one()
+            == validity
+        )
+        assert (
+            conn.execute(
+                select(RunSeal.run_id).where(RunSeal.run_id == claimed.run_id)
+            ).scalar_one()
+            == claimed.run_id
+        )
+
+
 def test_db_json_csv_json_zero_null_and_rle(queue_env):
     enqueue(queue_env)
     engine, queue = queue_env[:2]
@@ -107,7 +146,9 @@ def test_db_json_csv_json_zero_null_and_rle(queue_env):
             .all()
         )
         seal = conn.execute(
-            select(RunSeal.json_bytes, RunSeal.csv_bytes).where(RunSeal.run_id == claimed.run_id)
+            select(RunSeal.json_bytes, RunSeal.csv_bytes, RunSeal.json_sha256).where(
+                RunSeal.run_id == claimed.run_id
+            )
         ).one()
     json_records = json.loads(seal.json_bytes)["kernels"]
     csv_records = list(csv.DictReader(io.StringIO(seal.csv_bytes.decode())))
@@ -126,6 +167,4 @@ def test_db_json_csv_json_zero_null_and_rle(queue_env):
         assert encode_coco_rle(decoded) == mask
         assert (height, width) == tuple(mask["size"])
         assert len(digest) == 64
-    assert hashlib.sha256(seal.json_bytes).hexdigest() == json.loads(seal.json_bytes)[
-        "manifest"
-    ].get("json_sha256", hashlib.sha256(seal.json_bytes).hexdigest())
+    assert hashlib.sha256(seal.json_bytes).hexdigest() == seal.json_sha256

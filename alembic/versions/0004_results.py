@@ -118,7 +118,7 @@ def upgrade() -> None:
         sa.UniqueConstraint("run_id", "kernel_id", name="uq_kernel_run_id"),
         sa.CheckConstraint("kernel_index >= 1", name="ck_kernel_index"),
         sa.CheckConstraint(
-            "measurement_validity IN ('valid','invalid_geometry','registration_failed','excluded_class')",
+            "measurement_validity IN ('valid','excluded_class','invalid_registration','invalid_missing_nir','invalid_geometry','invalid_ambiguous_association','invalid_uncertain_roi')",
             name="ck_kernel_validity",
         ),
         sa.CheckConstraint(
