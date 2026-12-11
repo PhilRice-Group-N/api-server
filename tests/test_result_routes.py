@@ -1,6 +1,7 @@
 """Sealed result read routes on SQLite and local PostgreSQL."""
 
 import hashlib
+import io
 import json
 from pathlib import Path
 from uuid import uuid4
@@ -11,9 +12,11 @@ from sqlalchemy import func, select
 from app.config import Settings
 from app.domain.identity_contract import Principal
 from app.main import create_app
+from app.models.capture import Asset, CaptureSession, ImagePair
 from app.models.results import AnalysisRun, KernelMeasurement, PredictedInstance, RunSeal
 from app.security.dependencies import get_principal
 from app.services.result_publisher import build_publish
+from tests.capture_support import NOW, seed_pair, seed_session
 from tests.test_job_queue import enqueue
 from tests.test_result_publisher import _payload
 
@@ -109,3 +112,88 @@ def test_sweep_read_only_and_exports_are_sealed_bytes(queue_env):
         ).one()
     assert counts_before == counts_after
     assert tuple(hashes_after) == (sealed["json"][1], sealed["csv"][1])
+
+
+def test_private_asset_link_and_stream_authorization(queue_env):
+    payload = b"\x89PNG\r\n\x1a\nprivate-run-image"
+    digest = hashlib.sha256(payload).hexdigest()
+    engine = queue_env[0]
+    with engine.begin() as conn:
+        conn.execute(
+            Asset.__table__.insert().values(
+                sha256=digest,
+                first_registered_role="rgb",
+                media_type="image/png",
+                byte_size=len(payload),
+                width_px=1,
+                height_px=1,
+                storage_backend="local_fs",
+                created_at=NOW,
+                purged_at=None,
+            )
+        )
+    with engine.connect() as conn:
+        sample_id = conn.execute(
+            select(CaptureSession.sample_id)
+            .join(ImagePair, ImagePair.session_id == CaptureSession.id)
+            .where(ImagePair.id == queue_env[3])
+        ).scalar_one()
+    capture_id = seed_session(engine, sample_id, user_id=queue_env[2].user_id)
+    pair_id = seed_pair(engine, capture_id, rgb_sha256=digest, user_id=queue_env[2].user_id)
+    env = (engine, queue_env[1], queue_env[2], pair_id, queue_env[4])
+    app, claimed, owner = _setup(env)
+    app.state.blob_store.put(io.BytesIO(payload), expected_sha256=digest)
+    run = str(claimed.run_id)
+    missing = "f" * 64
+    with TestClient(app) as client:
+        manifest = client.get(f"/v1/runs/{run}/manifest")
+        assert manifest.status_code == 200
+        link = manifest.json()["assets"]["rgb"]
+        assert link == f"/v1/runs/{run}/assets/{digest}"
+        response = client.get(link)
+        assert response.status_code == 200 and response.content == payload
+
+        app.dependency_overrides[get_principal] = lambda: Principal(uuid4(), "researcher", "Staff")
+        assert client.get(f"/v1/runs/{run}/manifest").status_code == 200
+        response = client.get(link)
+        assert response.status_code == 200 and response.content == payload
+
+        app.dependency_overrides[get_principal] = lambda: Principal(uuid4(), "evaluator", "Other")
+        assert client.get(f"/v1/runs/{run}/manifest").status_code == 403
+        assert client.get(link).status_code == 403
+        assert client.get(f"/v1/runs/{run}/assets/{missing}").status_code == 403
+        assert client.get(f"/v1/runs/{uuid4()}/assets/{digest}").status_code == 404
+
+        app.dependency_overrides.pop(get_principal)
+        assert client.get(f"/v1/runs/{run}/manifest").status_code == 401
+        assert client.get(link).status_code == 401
+        app.dependency_overrides[get_principal] = lambda: owner
+        assert client.get(f"/v1/runs/{run}/assets/{missing}").status_code == 404
+
+
+def test_history_cursor_has_no_duplicates_or_gaps(queue_env):
+    app, claimed, owner = _setup(queue_env)
+    additional = [enqueue(queue_env, key) for key in ("second", "third")]
+    expected = {str(claimed.run_id), *(str(row.run_id) for row in additional)}
+    with TestClient(app) as client:
+        seen = []
+        cursor = None
+        while True:
+            response = client.get(
+                "/v1/runs", params={"limit": 1, **({"after": cursor} if cursor else {})}
+            )
+            assert response.status_code == 200
+            page = response.json()
+            seen.extend(item["run_id"] for item in page["items"])
+            cursor = page["next_after"]
+            if cursor is None:
+                break
+            assert len(seen) <= len(expected)
+        assert len(seen) == len(expected)
+        assert set(seen) == expected
+        for invalid in ("not-a-cursor", "2026-12-11T00:00:00|not-a-uuid"):
+            assert client.get("/v1/runs", params={"after": invalid}).status_code == 422
+        app.dependency_overrides[get_principal] = lambda: Principal(uuid4(), "evaluator", "Other")
+        assert client.get("/v1/runs", params={"after": cursor or "bad"}).status_code == 422
+        assert client.get("/v1/runs").json()["items"] == []
+        app.dependency_overrides[get_principal] = lambda: owner
