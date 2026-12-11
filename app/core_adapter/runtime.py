@@ -1,0 +1,211 @@
+"""Core runtime boundary for model identity and inference."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from grainvision_core import encode_coco_rle  # noqa: TID251
+from grainvision_core.quantification import (  # noqa: TID251
+    Paradigm2Config,
+    quantify_paradigm_1,
+    quantify_paradigm_2,
+)
+from grainvision_core.registration import register_nir_to_rgb_ecc  # noqa: TID251
+from grainvision_core.runtime import (  # noqa: TID251
+    ModelArmManifest,
+    OnnxArmPredictor,
+    compute_artifact_identity_sha256,
+    fuse_model_c_dual_branch,
+)
+
+
+def model_manifest(row, primary: Path, secondary: Path | None = None) -> ModelArmManifest:
+    names = row.class_map_json.get("class_names")
+    kwargs = {"class_names": tuple(names)} if names else {}
+    return ModelArmManifest(
+        model_family=row.family,
+        model_arm=row.arm_code,
+        model_version=row.version_tag,
+        primary_onnx_path=primary,
+        primary_sha256=row.sha256,
+        secondary_onnx_path=secondary,
+        secondary_sha256=row.secondary_sha256,
+        input_size=row.input_size,
+        **kwargs,
+    )
+
+
+__all__ = [
+    "OnnxArmPredictor",
+    "Paradigm2Config",
+    "compute_artifact_identity_sha256",
+    "encode_coco_rle",
+    "fuse_model_c_dual_branch",
+    "model_manifest",
+    "quantify_paradigm_1",
+    "quantify_paradigm_2",
+    "register_nir_to_rgb_ecc",
+]
+
+
+def infer(manifest, predictor, rgb_bytes: bytes, nir_bytes: bytes | None, context: dict):
+    """Run core registration, prediction and quantification; return publisher-shaped plain data."""
+    from importlib.metadata import version
+    from io import BytesIO
+
+    import numpy as np
+    import onnxruntime
+    from PIL import Image
+
+    with Image.open(BytesIO(rgb_bytes)) as image:
+        rgb = np.asarray(image.convert("RGB"), dtype=np.uint8)[:, :, ::-1]
+    nir = None
+    if nir_bytes is not None:
+        with Image.open(BytesIO(nir_bytes)) as image:
+            nir = np.asarray(image.convert("L"), dtype=np.uint8)
+    if manifest.model_arm in ("B_nir", "C_dual_branch", "D_4ch_early_fusion") and nir is None:
+        raise ValueError("input_channel_mismatch")
+    registration = register_nir_to_rgb_ecc(rgb, nir) if nir is not None else None
+    aligned = (
+        registration.aligned_nir if registration and registration.status == "converged" else None
+    )
+    if manifest.model_arm == "A_rgb":
+        predictions = predictor.predict(rgb)
+        nir_predictions = []
+    elif manifest.model_arm == "B_nir":
+        predictions = predictor.predict(np.repeat(nir[:, :, None], 3, axis=2))
+        nir_predictions = []
+    elif manifest.model_arm == "D_4ch_early_fusion":
+        if aligned is None:
+            raise ValueError("registration_failed")
+        predictions = predictor.predict(np.dstack((rgb, aligned)))
+        nir_predictions = []
+    else:
+        if aligned is None:
+            raise ValueError("registration_failed")
+        predictions, nir_predictions = predictor.predict_dual_branch(
+            rgb, np.repeat(aligned[:, :, None], 3, axis=2)
+        )
+    parents = [item for item in predictions if item.class_name != "chalky_region"]
+    children = [item for item in predictions if item.class_name == "chalky_region"]
+    status = registration.status if registration else "not_required_rgb_only"
+    overlap = registration.valid_overlap_mask if registration else None
+    paradigm = context["quantification_paradigm"]
+    if manifest.model_arm == "C_dual_branch" and paradigm == "paradigm_1_end_to_end":
+        nir_parents = [item for item in nir_predictions if item.class_name != "chalky_region"]
+        nir_children = [item for item in nir_predictions if item.class_name == "chalky_region"]
+        outcomes, _ = fuse_model_c_dual_branch(
+            [item.mask for item in parents],
+            [item.class_name for item in parents],
+            [item.mask for item in nir_parents],
+            [item.mask for item in nir_children],
+            [item.confidence for item in nir_children],
+            registration_status=status,
+            valid_overlap_mask=overlap,
+        )
+    elif paradigm == "paradigm_1_end_to_end":
+        outcomes = quantify_paradigm_1(
+            [item.mask for item in parents],
+            [item.class_name for item in parents],
+            [item.mask for item in children],
+            [item.confidence for item in children],
+            registration_status=status,
+            nir_present=nir is not None,
+            requires_nir=manifest.model_arm != "A_rgb",
+            valid_overlap_mask=overlap,
+        )
+    elif paradigm == "paradigm_2_modular_nir":
+        calibration = context.get("calibration")
+        if calibration is None or not calibration["is_valid"]:
+            raise ValueError("calibration_invalid")
+        config = Paradigm2Config(
+            nir_chalky_polarity=calibration["nir_chalky_polarity"],
+            clear_ref_intensity=(calibration["nir_clear_min"] + calibration["nir_clear_max"]) / 2,
+            chalky_ref_intensity=(calibration["nir_chalky_min"] + calibration["nir_chalky_max"])
+            / 2,
+        )
+        outcomes = quantify_paradigm_2(
+            [item.mask for item in parents],
+            [item.class_name for item in parents],
+            aligned,
+            config,
+            registration_status=status,
+            valid_overlap_mask=overlap,
+        )
+    else:
+        raise ValueError("quantification_unsupported")
+    common = dict(
+        run_id=context["run_id"],
+        sample_id=context["sample_id"],
+        session_id=context["session_id"],
+        image_pair_id=context["image_pair_id"],
+        cultivar_code=context.get("cultivar_code"),
+        dataset_version=context.get("dataset_version"),
+        capture_source=context["capture_source"],
+        inference_location=context["inference_location"],
+        hardware_profile=context["hardware_profile"],
+        ai_core_version=version("grainvision-core"),
+        model_family=manifest.model_family,
+        model_arm=manifest.model_arm,
+        model_version=manifest.model_version,
+        model_artifact_sha256=manifest.primary_sha256,
+        secondary_artifact_sha256=manifest.secondary_sha256,
+        runtime_config=dict(
+            backend="onnxruntime",
+            precision=context["precision"],
+            input_size=manifest.input_size,
+            config_sha256=context["config_sha256"],
+        ),
+        quantification_paradigm=paradigm,
+        registration_status=status,
+        registration_residual_px=registration.registration_residual_px if registration else None,
+        residual_measurement_source=registration.residual_measurement_source
+        if registration
+        else None,
+        ecc_correlation=registration.ecc_correlation if registration else None,
+        calibration_profile_id=context.get("calibration_profile_id"),
+        calibration_valid=bool((context.get("calibration") or {}).get("is_valid")),
+        px_per_mm=(context.get("calibration") or {}).get("px_per_mm"),
+    )
+    kernels = []
+    for index, (parent, outcome) in enumerate(zip(parents, outcomes, strict=True), 1):
+        values = {key: value for key, value in vars(outcome).items() if key != "clipped_chalk_mask"}
+        kernels.append(
+            {
+                **common,
+                **values,
+                "kernel_id": f"{context['run_id']}:k{index}",
+                "kernel_index": index,
+                "grain_class": parent.class_name,
+                "confidence_grain": parent.confidence,
+                "bbox_xyxy_px": parent.bbox_xyxy_px,
+                "grain_mask_rle": encode_coco_rle(parent.mask),
+                "clipped_chalk_rle": encode_coco_rle(outcome.clipped_chalk_mask)
+                if outcome.clipped_chalk_mask is not None
+                else None,
+            }
+        )
+    instances = [
+        {
+            "class_code": item.class_name,
+            "mask_rle": encode_coco_rle(item.mask),
+            "bbox_xyxy_px": item.bbox_xyxy_px,
+            "confidence": item.confidence,
+        }
+        for item in (*predictions, *nir_predictions)
+    ]
+    manifest_data = {
+        "grainvision_core_version": version("grainvision-core"),
+        "onnxruntime_version": onnxruntime.__version__,
+        "artifact_identity_sha256": context["artifact_identity_sha256"],
+        "primary_sha256": manifest.primary_sha256,
+        "secondary_sha256": manifest.secondary_sha256,
+        "config_sha256": context["config_sha256"],
+        "rgb_sha256": context["rgb_sha256"],
+        "nir_sha256": context["nir_sha256"],
+        "inference_location": context["inference_location"],
+        "worker_lease_id": context["worker_lease_id"],
+        "lease_generation": context["lease_generation"],
+        "attempt": context["attempt"],
+    }
+    return manifest_data, kernels, instances
