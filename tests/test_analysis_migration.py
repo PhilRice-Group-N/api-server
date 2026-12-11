@@ -19,14 +19,14 @@ RESULT_TABLES = {"analysis_runs", "predicted_instances", "kernel_measurements", 
 
 def test_round_trip(db_url):
     cfg = make_alembic_config(db_url)
-    assert ScriptDirectory.from_config(cfg).get_heads() == ["0003_analysis"]
+    assert ScriptDirectory.from_config(cfg).get_heads() == ["0004_results"]
     engine = create_db_engine(db_url)
     schema = "gv" if engine.dialect.name == "postgresql" else None
     try:
         command.upgrade(cfg, "head")
         names = set(inspect(engine).get_table_names(schema=schema))
         assert TABLES <= names
-        assert not names & RESULT_TABLES
+        assert RESULT_TABLES <= names
         command.check(cfg)
         command.downgrade(cfg, "0002_capture")
         assert not TABLES & set(inspect(engine).get_table_names(schema=schema))
