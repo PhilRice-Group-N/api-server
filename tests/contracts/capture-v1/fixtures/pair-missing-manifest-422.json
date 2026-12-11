@@ -1,0 +1,26 @@
+{
+  "fixture_id": "pair-missing-manifest-422",
+  "request": {
+    "method": "POST",
+    "path": "/v1/sessions/{session_id}/pairs",
+    "role": "admin",
+    "body": {
+      "frame_index": 0,
+      "pairing_method": "archival_timestamp_match",
+      "source_manifest_sha256": "cef4113f6596146f04782eaa8a50f21a5a2e669ba2e0b3f357c0f5b3c470e60f"
+    },
+    "files": [
+      "rgb",
+      "nir"
+    ]
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "error": "validation_error",
+      "message": "dataset_replay sessions require both manifest and source_manifest_sha256.",
+      "request_id": "req_69df4d6d7d7a4909863fc8361d8fa8a4",
+      "details": {}
+    }
+  }
+}

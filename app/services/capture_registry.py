@@ -259,8 +259,10 @@ class SampleService:
                             sample_id=str(existing_code.id),
                         )
                     scope.samples.add(record)
+                    created = scope.samples.get(record.id)
                     scope.commit()
-                    return record, False
+                    assert created is not None
+                    return created, False
             except UniquenessConflict as exc:
                 with self.factory.read() as scope:
                     if exc.field == "sample_id" and request.sample_id is not None:
@@ -388,8 +390,10 @@ class CaptureSessionService:
                             field="device_id",
                         )
                     scope.sessions.add(record)
+                    created = scope.sessions.get(record.id)
                     scope.commit()
-                    return record, False
+                    assert created is not None
+                    return created, False
             except UniquenessConflict as exc:
                 if exc.field == "session_id" and request.session_id is not None:
                     with self.factory.read() as scope:

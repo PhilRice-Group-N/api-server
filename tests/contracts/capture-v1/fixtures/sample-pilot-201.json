@@ -1,0 +1,26 @@
+{
+  "fixture_id": "sample-pilot-201",
+  "request": {
+    "method": "POST",
+    "path": "/v1/samples",
+    "body": {
+      "sample_id": "00000000-0000-4000-8000-000000000001",
+      "sample_code": "BAG-CONFORMANCE",
+      "is_pilot": true
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "sample_id": "00000000-0000-4000-8000-000000000001",
+      "sample_code": "BAG-CONFORMANCE",
+      "cultivar_id": null,
+      "is_pilot": true,
+      "provenance_note": null,
+      "created_by_user_id": "9d9cfffc-08e0-46ec-9bc6-b440b9d8852c",
+      "created_by_display_name": "Synthetic admin",
+      "created_at": "2026-12-11T05:59:38.032820Z",
+      "archived_at": null
+    }
+  }
+}

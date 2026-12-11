@@ -1905,6 +1905,17 @@
             "title": "Created At",
             "type": "string"
           },
+          "created_by_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Display Name"
+          },
           "created_by_user_id": {
             "format": "uuid",
             "title": "Created By User Id",
@@ -1954,6 +1965,7 @@
           "is_pilot",
           "provenance_note",
           "created_by_user_id",
+          "created_by_display_name",
           "created_at",
           "archived_at"
         ],
@@ -2058,6 +2070,17 @@
             ],
             "title": "Created By Device Id"
           },
+          "created_by_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Display Name"
+          },
           "created_by_user_id": {
             "anyOf": [
               {
@@ -2117,6 +2140,7 @@
           "started_at",
           "notes",
           "created_by_user_id",
+          "created_by_display_name",
           "created_by_device_id",
           "created_at"
         ],
@@ -2433,8 +2457,8 @@
   "info": {
     "description": "Issue #12 parallel-start draft: live M1 identity API plus non-executable route proposals. Not frozen; Gate 0 has not passed.",
     "title": "GrainVision API Server",
-    "version": "v1-draft/0.2.0",
-    "x-contract-version": "v1-draft/0.2.0"
+    "version": "v1-draft/0.3.0",
+    "x-contract-version": "v1-draft/0.3.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -5331,7 +5355,12 @@
         "x-contract-status": "canonical-blueprint-draft"
       }
     ],
-    "contract_version": "wg3-consumer-draft/0.2.0",
+    "capture_fixtures": {
+      "contract_version": "capture-v1/0.1.0-proposed",
+      "path": "tests/contracts/capture-v1/manifest.json",
+      "status": "PROPOSED"
+    },
+    "contract_version": "wg3-consumer-draft/0.3.0",
     "gate0": "pending",
     "identity_routes": {
       "maturity": "approved-m1-identity",

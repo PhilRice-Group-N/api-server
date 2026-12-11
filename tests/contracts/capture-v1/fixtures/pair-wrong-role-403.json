@@ -1,0 +1,22 @@
+{
+  "fixture_id": "pair-wrong-role-403",
+  "request": {
+    "method": "POST",
+    "path": "/v1/sessions/{session_id}/pairs",
+    "role": "evaluator",
+    "body": {
+      "frame_index": 0,
+      "pairing_method": "sequential_capture"
+    },
+    "files": []
+  },
+  "response": {
+    "status": 403,
+    "body": {
+      "error": "forbidden",
+      "message": "This action is not permitted.",
+      "request_id": "req_ee8351bb478d4c73b1b2824099f82670",
+      "details": {}
+    }
+  }
+}

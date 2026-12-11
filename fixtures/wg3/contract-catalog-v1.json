@@ -1,8 +1,9 @@
 {
-  "contract_version": "wg3-consumer-draft/0.2.0",
+  "contract_version": "wg3-consumer-draft/0.3.0",
   "maturity": "provisional-draft",
   "issue_status": "proposed",
   "gate0": "pending",
+  "capture_fixtures": {"path": "tests/contracts/capture-v1/manifest.json", "contract_version": "capture-v1/0.1.0-proposed", "status": "PROPOSED"},
   "canonical_routes": [
     {"method": "POST", "path": "/v1/sessions", "operation_id": "draft_create_session", "summary": "Create capture session", "gate": 1, "auth": "human_or_device", "device_scope": "Authenticated devices may create sessions only for their own device_id.", "roles": ["admin", "researcher", "operator", "device"]},
     {"method": "POST", "path": "/v1/sessions/{session_id}/pairs", "operation_id": "draft_upload_pair", "summary": "Upload paired RGB and NIR images", "gate": 1, "auth": "human", "roles": ["admin", "researcher", "operator"]},

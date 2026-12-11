@@ -1,0 +1,34 @@
+{
+  "fixture_id": "pair-dimension-422",
+  "request": {
+    "method": "POST",
+    "path": "/v1/sessions/{session_id}/pairs",
+    "role": "operator",
+    "body": {
+      "frame_index": 0,
+      "pairing_method": "sequential_capture"
+    },
+    "files": [
+      "rgb",
+      "nir"
+    ]
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "error": "pair_dimension_mismatch",
+      "message": "RGB and NIR image dimensions must match.",
+      "request_id": "req_410751fd88be406bbbbb020bb75e4baf",
+      "details": {
+        "rgb_dimensions": [
+          20,
+          20
+        ],
+        "nir_dimensions": [
+          20,
+          18
+        ]
+      }
+    }
+  }
+}

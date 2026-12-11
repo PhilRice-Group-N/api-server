@@ -819,12 +819,12 @@ def build_document() -> dict[str, Any]:
             operation["x-contract-status"] = "implemented-provisional"
             operation["x-executable"] = True
     document["paths"]["/v1/health"]["get"]["x-contract-status"] = "approved-foundation"
-    document["info"]["version"] = "v1-draft/0.2.0"
+    document["info"]["version"] = "v1-draft/0.3.0"
     document["info"]["description"] = (
         "Issue #12 parallel-start draft: live M1 identity API plus non-executable route "
         "proposals. Not frozen; Gate 0 has not passed."
     )
-    document["info"]["x-contract-version"] = "v1-draft/0.2.0"
+    document["info"]["x-contract-version"] = "v1-draft/0.3.0"
     _add_draft_contract(document)
     document["x-contract-scope"] = {
         "maturity": "proposed",

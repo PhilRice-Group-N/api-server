@@ -69,6 +69,7 @@ class SampleResponse(CaptureDto):
     is_pilot: bool
     provenance_note: str | None
     created_by_user_id: UUID
+    created_by_display_name: str | None
     created_at: AwareDatetime
     archived_at: AwareDatetime | None
 
@@ -108,6 +109,7 @@ class SessionResponse(CaptureDto):
     started_at: AwareDatetime
     notes: str | None
     created_by_user_id: UUID | None
+    created_by_display_name: str | None
     created_by_device_id: UUID | None
     created_at: AwareDatetime
 

@@ -1,0 +1,33 @@
+{
+  "fixture_id": "session-device-required-422",
+  "request": {
+    "method": "POST",
+    "path": "/v1/sessions",
+    "body": {
+      "session_id": "00000000-0000-4000-8000-000000000001",
+      "sample_id": "33d8dd26-4cb5-431c-a858-cc0d3c81b814",
+      "capture_source": "pi5_conveyor_v2",
+      "started_at": "2026-12-08T09:30:00Z"
+    }
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "error": "validation_error",
+      "message": "Request validation failed.",
+      "request_id": "req_4827f832266b4ba68a3a52e83f1b178a",
+      "details": {
+        "errors": [
+          {
+            "type": "value_error",
+            "loc": [
+              "body",
+              "device_id"
+            ],
+            "msg": "Value error, A capture device is required for this source."
+          }
+        ]
+      }
+    }
+  }
+}

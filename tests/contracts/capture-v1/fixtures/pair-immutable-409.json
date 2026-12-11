@@ -1,0 +1,25 @@
+{
+  "fixture_id": "pair-immutable-409",
+  "request": {
+    "method": "POST",
+    "path": "/v1/sessions/{session_id}/pairs",
+    "role": "operator",
+    "body": {
+      "frame_index": 0,
+      "pairing_method": "sequential_capture"
+    },
+    "files": [
+      "rgb",
+      "nir"
+    ]
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": "immutable_record",
+      "message": "This image pair slot is immutable.",
+      "request_id": "req_4072c62e4c4346b0a2a5d45b60e8b408",
+      "details": {}
+    }
+  }
+}
