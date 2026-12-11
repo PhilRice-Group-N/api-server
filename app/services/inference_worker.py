@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import logging
 import platform
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.core_adapter.runtime import OnnxArmPredictor, infer
+from app.core_adapter.runtime import OnnxArmPredictor, apply_runtime_config, infer
 from app.db.utc import utc_now
 from app.domain.storage_contract import BlobStoreError, BlobStoreUnavailable
 from app.models.analysis import CalibrationProfile, JobQueue, ModelArtifact
@@ -71,6 +74,7 @@ class InferenceWorker:
                 "hardware_profile": self.hardware_profile,
                 "quantification_paradigm": job.quantification_paradigm,
                 "config_sha256": job.config_sha256,
+                "runtime_config": dict(job.runtime_config_json or {}),
                 "precision": artifact.precision,
                 "artifact_identity_sha256": artifact.artifact_identity_sha256,
                 "artifact_id": artifact.id,
@@ -107,6 +111,28 @@ class InferenceWorker:
                 )
             return context
 
+    @contextmanager
+    def _heartbeat(self, claimed) -> Iterator[threading.Event]:
+        """Renew the lease every heartbeat_seconds while a long step runs; set the event on loss."""
+        stop, lost = threading.Event(), threading.Event()
+
+        def beat() -> None:
+            while not stop.wait(self.settings.heartbeat_seconds):
+                try:
+                    if not self.queue.renew(claimed):
+                        lost.set()
+                        return
+                except Exception as exc:  # transient; the lease TTL covers missed beats
+                    logging.warning("lease renewal failed: %s", type(exc).__name__)
+
+        thread = threading.Thread(target=beat, name="lease-heartbeat", daemon=True)
+        thread.start()
+        try:
+            yield lost
+        finally:
+            stop.set()
+            thread.join()
+
     def run_once(self) -> bool:
         self.queue.sweep_expired()
         claimed = self.queue.claim_next(self.worker_lease_id)
@@ -123,22 +149,26 @@ class InferenceWorker:
             if context["nir_sha256"]:
                 with self.storage.open_verified(context["nir_sha256"]) as source:
                     nir = source.read()
+            manifest = apply_runtime_config(
+                manifest, context["runtime_config"], context["config_sha256"]
+            )
             if not self.queue.renew(claimed):
                 return False
-            try:
-                predictor = self.predictor_factory(manifest)
-            except FileNotFoundError as exc:
-                raise ArtifactMissing("artifact file missing") from exc
-            except ValueError as exc:
-                if "SHA-256 mismatch" in str(exc):
-                    raise ArtifactChecksumMismatch("artifact checksum mismatch") from exc
-                raise ArtifactUnsupported("artifact channels or ONNX format unsupported") from exc
-            except Exception as exc:
-                raise ArtifactUnsupported("artifact could not be loaded") from exc
-            if not self.queue.renew(claimed):
-                return False
-            result_manifest, kernels, instances = infer(manifest, predictor, rgb, nir, context)
-            if not self.queue.renew(claimed):
+            with self._heartbeat(claimed) as lost:
+                try:
+                    predictor = self.predictor_factory(manifest)
+                except FileNotFoundError as exc:
+                    raise ArtifactMissing("artifact file missing") from exc
+                except ValueError as exc:
+                    if "SHA-256 mismatch" in str(exc):
+                        raise ArtifactChecksumMismatch("artifact checksum mismatch") from exc
+                    raise ArtifactUnsupported(
+                        "artifact channels or ONNX format unsupported"
+                    ) from exc
+                except Exception as exc:
+                    raise ArtifactUnsupported("artifact could not be loaded") from exc
+                result_manifest, kernels, instances = infer(manifest, predictor, rgb, nir, context)
+            if lost.is_set() or not self.queue.renew(claimed):
                 return False
             return self.queue.complete(
                 claimed,

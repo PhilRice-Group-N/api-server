@@ -10,11 +10,20 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.core_adapter.runtime import compute_config_sha256
 from app.models.analysis import JobQueue
 from app.models.results import AnalysisRun, RunSeal
 from app.services.artifact_registry import ArtifactMissing
 from app.services.inference_worker import InferenceWorker
-from tests.test_job_queue import enqueue
+from tests.test_job_queue import enqueue as _enqueue
+
+EMPTY_CONFIG_SHA256 = compute_config_sha256({})
+
+
+def enqueue(env, key="one", **changes):
+    changes.setdefault("config_sha256", EMPTY_CONFIG_SHA256)
+    return _enqueue(env, key, **changes)
+
 
 pytest_plugins = ("tests.test_job_queue",)
 
@@ -193,7 +202,7 @@ def test_same_provenance_seals_identically_in_fresh_databases(migrated_db_url, t
                         model_artifact_id=fixed_artifact,
                         quantification_paradigm="paradigm_1_end_to_end",
                         runtime_config_json={},
-                        config_sha256="a" * 64,
+                        config_sha256=EMPTY_CONFIG_SHA256,
                         inference_location="host_api",
                         requested_by_user_id=users["admin"],
                         status="queued",
@@ -391,7 +400,7 @@ def test_real_registry_failure_matrix(queue_env, tmp_path, case, code):
                     model_artifact_id=artifact_id,
                     quantification_paradigm="paradigm_1_end_to_end",
                     runtime_config_json={},
-                    config_sha256="a" * 64,
+                    config_sha256=EMPTY_CONFIG_SHA256,
                     inference_location="host_api",
                     requested_by_user_id=principal.user_id,
                     status="queued",

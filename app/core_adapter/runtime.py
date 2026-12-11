@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import dataclasses
+import math
 from pathlib import Path
 
 from grainvision_core import encode_coco_rle  # noqa: TID251
+from grainvision_core.contracts import compute_config_sha256  # noqa: TID251
 from grainvision_core.quantification import (  # noqa: TID251
     Paradigm2Config,
     quantify_paradigm_1,
@@ -44,11 +47,47 @@ def model_manifest(row, primary: Path, secondary: Path | None = None) -> ModelAr
     )
 
 
+# Job runtime_config keys the backend can apply to the core predictor manifest.
+_THRESHOLD_KEYS = ("conf_threshold", "nms_iou_threshold")
+
+
+def apply_runtime_config(manifest, runtime_config, config_sha256: str):
+    """Verify the job's config digest with core and apply its predictor thresholds.
+
+    Unknown keys, a different input size or out-of-range thresholds fail explicitly
+    instead of being ignored, so sealed provenance matches what the predictor ran with.
+    """
+    if not isinstance(runtime_config, dict):
+        raise InferenceInputError("runtime_config_unsupported")
+    if compute_config_sha256(runtime_config) != config_sha256:
+        raise InferenceInputError("runtime_config_hash_mismatch")
+    config = {key: value for key, value in runtime_config.items() if key != "config_sha256"}
+    if set(config) - {*_THRESHOLD_KEYS, "input_size"}:
+        raise InferenceInputError("runtime_config_unsupported")
+    if "input_size" in config and config["input_size"] != manifest.input_size:
+        raise InferenceInputError("runtime_config_unsupported")
+    thresholds = {}
+    for key in _THRESHOLD_KEYS:
+        if key in config:
+            value = config[key]
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int | float)
+                or not math.isfinite(value)
+                or not 0.0 < value <= 1.0
+            ):
+                raise InferenceInputError("runtime_config_unsupported")
+            thresholds[key] = float(value)
+    return dataclasses.replace(manifest, **thresholds) if thresholds else manifest
+
+
 __all__ = [
     "OnnxArmPredictor",
     "Paradigm2Config",
     "InferenceInputError",
+    "apply_runtime_config",
     "compute_artifact_identity_sha256",
+    "compute_config_sha256",
     "encode_coco_rle",
     "fuse_model_c_dual_branch",
     "model_manifest",
@@ -84,7 +123,10 @@ def infer(manifest, predictor, rgb_bytes: bytes, nir_bytes: bytes | None, contex
         predictions = predictor.predict(rgb)
         nir_predictions = []
     elif manifest.model_arm == "B_nir":
-        predictions = predictor.predict(np.repeat(nir[:, :, None], 3, axis=2))
+        # Predict on NIR registered into RGB coordinates so masks share the overlap frame.
+        if aligned is None:
+            raise InferenceInputError("registration_failed")
+        predictions = predictor.predict(np.repeat(aligned[:, :, None], 3, axis=2))
         nir_predictions = []
     elif manifest.model_arm == "D_4ch_early_fusion":
         if aligned is None:
@@ -174,6 +216,8 @@ def infer(manifest, predictor, rgb_bytes: bytes, nir_bytes: bytes | None, contex
             backend="onnxruntime",
             precision=context["precision"],
             input_size=manifest.input_size,
+            conf_threshold=getattr(manifest, "conf_threshold", None),
+            nms_iou_threshold=getattr(manifest, "nms_iou_threshold", None),
             config_sha256=context["config_sha256"],
         ),
         quantification_paradigm=paradigm,
