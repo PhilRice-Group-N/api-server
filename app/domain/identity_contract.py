@@ -34,6 +34,11 @@ AuditAction = Literal[
     "auth.account_not_provisioned",
     "auth.account_inactive",
     "authz.forbidden",
+    "device.registered",
+    "device.retired",
+    "device.credential_issued",
+    "device.credential_revoked",
+    "device.auth_failed",
 ]
 """Common and Package L actions from 022 §7.2."""
 
@@ -128,6 +133,12 @@ class Principal:
     user_id: UUID
     role: Role
     display_name: str
+
+
+@dataclass(frozen=True, slots=True)
+class DevicePrincipal:
+    device_id: UUID
+    credential_id: UUID
 
 
 @dataclass(frozen=True, slots=True)

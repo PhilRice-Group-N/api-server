@@ -19,7 +19,7 @@ RESULT_TABLES = {"analysis_runs", "predicted_instances", "kernel_measurements", 
 
 def test_round_trip(db_url):
     cfg = make_alembic_config(db_url)
-    assert ScriptDirectory.from_config(cfg).get_heads() == ["0004_results"]
+    assert ScriptDirectory.from_config(cfg).get_heads() == ["0005_device_sync"]
     engine = create_db_engine(db_url)
     schema = "gv" if engine.dialect.name == "postgresql" else None
     try:

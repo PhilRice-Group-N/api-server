@@ -8,11 +8,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request, Response, Security
 from fastapi.security import HTTPBearer
 
-from app.domain.capture_contract import UserCreator
-from app.domain.identity_contract import Principal
+from app.domain.capture_contract import DeviceCreator, UserCreator
+from app.domain.identity_contract import DevicePrincipal, Principal
 from app.errors import GrainVisionError, ServiceUnavailableError
 from app.schemas.capture import CreateSessionRequest, SessionResponse, session_response
 from app.security.dependencies import require_roles
+from app.security.device_auth import session_creator
 from app.services.capture_registry import CaptureError, CaptureSessionService
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -40,12 +41,14 @@ def create_session(
     request: Request,
     response: Response,
     service: Annotated[CaptureSessionService, Depends(_service)],
-    principal: Annotated[Principal, Depends(_can_use)],
+    principal: Annotated[Principal | DevicePrincipal, Depends(session_creator)],
 ) -> SessionResponse:
     """Provisional D7: register or replay a capture session."""
     try:
         record, replayed = service.create(
-            UserCreator(principal.user_id),
+            DeviceCreator(principal.device_id)
+            if isinstance(principal, DevicePrincipal)
+            else UserCreator(principal.user_id),
             body,
             request_id=getattr(request.state, "request_id", None),
         )

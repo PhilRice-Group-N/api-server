@@ -1,0 +1,6 @@
+{
+  "pepper": "synthetic-test-pepper",
+  "entropy_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "token": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "secret_hash": "273d31ca85cd3cf8c8f11068d789cd6db1f8e5b739f5a9afb74d3ed7c560d3ce"
+}
