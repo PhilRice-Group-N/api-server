@@ -14,6 +14,14 @@
 
 ## Consumer review instructions
 
+### Capture registry and upload fixtures
+
+The provisional capture suite is in `tests/contracts/capture-v1/`. Dashboard uploads use `capture_source: "dataset_replay"` with no device. Each replay image pair requires a `manifest` file and `source_manifest_sha256`. The client supplies stable `sample_id` and `session_id` UUIDs for safe retries. Sample and session responses include `created_by_display_name`; device-created sessions return `null`. Region and station fields are absent.
+
+Fixture QC reports have `qc_engine: "fixture"` and `genuine: false`. Display them as unverified; never interpret their `flagged` status as a passed scientific QC result.
+
+Freeze still requires the released core contract, approved OD-B01 and wire decisions, FE/Edge/AI/QA agreement, owner sign-off, and Gate 0 evidence.
+
 - **Frontend (`GV-WEB-01/02`):** use M1 schemas for identity; review the canonical run, kernel, sweep, and export drafts. Dashboard `S-1` fields such as `count_chalky_pct`, `mean_r_chalk`, and an estimated PNS grade are proposal-only. Keep any PNS value explicitly labelled as an estimate; it is not a verified lab result.
 - **Edge (`GV-EDGE-01`):** review device headers, replay/conflict behavior, and digest vectors. Device sync remains a draft operation; do not treat this OpenAPI representation as a deployed endpoint.
 - **AI/Core (`GV-ARCH-02`):** compare `kernel-v1-schema-draft.json` against the released `grainvision_core` contract before accepting it. The 48 names are copied from the approved blueprint, but the included golden is synthetic and provisional; it is not evidence of a released kernel schema or validated COCO RLE encoding.

@@ -1,8 +1,8 @@
-# M1 Identity Contract Conformance (`m1-identity/0.3.0-proposed`)
+# M1 Identity Contract Conformance (`m1-identity/0.4.0-proposed`)
 
 Authoritative normative specification: Plan `022` (`022-m1-identity-design-reconciliation.md` §7.2, §10, §11).
 Vendored contract snapshot: `documentation-and-architecture` commit `7b428af490c287fd38f2d9f22d0a2a5c6281bf8d` (`SOURCE_COMMIT`).
-Contract status: `m1-identity/0.3.0-proposed` (**PROPOSED — provisional, not frozen**; `D6` is not frozen; Option A is used with no deny endpoint).
+Contract status: `m1-identity/0.4.0-proposed` (**PROPOSED — provisional, not frozen**; `D6` is not frozen; Option A is used with no deny endpoint).
 
 ## 1. Comparison Rules (`tests/test_m1_contract_conformance.py`)
 
@@ -23,7 +23,7 @@ Contract status: `m1-identity/0.3.0-proposed` (**PROPOSED — provisional, not f
 4. **Success Bodies (`status < 400` JSON)**
    - Exact object key sets at every nesting level.
    - **Timestamps** (`022` §11: RFC 3339 UTC with `Z`, 0–6 fractional digits): validated as RFC 3339 UTC strings ending with `Z` and compared by parsed UTC `datetime` value for seeded records (and verified as aware UTC timestamps for write-time generated fields).
-   - **Cursors** (`022` §11.7: opaque base64url strings): when non-null, asserted to be unpadded base64url, round-trip decodable by the route's cursor codec, and rejected with `422 validation_error` when malformed. Multi-page replay (`users-list-200-last-page`) obtains its continuation cursor from the application's preceding pages rather than assuming a specific internal encoding on `/v1/users`.
+   - **Cursors** (`022` §11.7: opaque base64url strings): when non-null, asserted to be unpadded base64url and rejected with `422 validation_error` when malformed. Cursor contents are not compared to the illustrative fixture. Multi-page replay (`users-list-200-last-page`) obtains its continuation cursor from the application's preceding pages.
    - **Generated IDs**: `POST /v1/users` `201` `user.id` is asserted as a canonical v4 UUID matching `Location`; all seeded entity IDs, roles, versions, display names, `PendingAccount` fields (`auth_user_id`, `email`, `provider`, `created_at`), and `operation_id` match the fixture literally.
 
 ## 2. Explicit Fixture Exclusions (13 of 61)

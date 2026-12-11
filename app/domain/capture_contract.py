@@ -70,6 +70,7 @@ class SampleRecord:
     created_by_user_id: UUID
     created_at: datetime
     archived_at: datetime | None
+    created_by_display_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +98,7 @@ class CaptureSessionRecord:
     started_at: datetime
     notes: str | None
     created_at: datetime
+    created_by_display_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,0 +1,86 @@
+{
+  "contract_version": "capture-v1/0.1.0-proposed",
+  "status": "PROPOSED",
+  "files": [
+    {
+      "path": "README.md",
+      "sha256": "ef16cd99a41ac4514f7fc7669446bd72911446fc6b3f0dc74955e316edbf1c82"
+    },
+    {
+      "path": "fixtures/cultivar-201.json",
+      "sha256": "e856259699876ecbd10a0d0937a551e86bf963f6a0e1e772a4bcc84717848428"
+    },
+    {
+      "path": "fixtures/cultivar-page-200.json",
+      "sha256": "97fcda6186f549792cdf3f80dc9d998c6900ef1555f38cb1380e8b858cfe7637"
+    },
+    {
+      "path": "fixtures/image-pair-200-fixture-qc.json",
+      "sha256": "5580ea87cef30317cdd8bd096e5054a4cdabd87f9f719baf18d53b99be5ab770"
+    },
+    {
+      "path": "fixtures/pair-dimension-422.json",
+      "sha256": "df3df6afaa9d9e9f16698e67f98c74334c24d7061879af40e4065f3484e1bd1f"
+    },
+    {
+      "path": "fixtures/pair-idempotent-200.json",
+      "sha256": "43957beb74396342fd66eac92eb1808f362bfca6292228a452888fe81c675d85"
+    },
+    {
+      "path": "fixtures/pair-immutable-409.json",
+      "sha256": "0e918be566df8e91b2277639512baaaf275263241ab8c673b826f332029cd99a"
+    },
+    {
+      "path": "fixtures/pair-missing-manifest-422.json",
+      "sha256": "c55f58b14f04b6acf8a01a946351bfd4c3580ef7ee0193485c6fad2cd4d8aea6"
+    },
+    {
+      "path": "fixtures/pair-missing-token-401.json",
+      "sha256": "b6a1b2962d4019cdb814fa184264665a92ab8c859c7a884f18e6e0b314072d53"
+    },
+    {
+      "path": "fixtures/pair-other-principal-403.json",
+      "sha256": "2ab8307ec39ede47132b3999bfe00bdc74a531883c54cd500beb5b841eb5579a"
+    },
+    {
+      "path": "fixtures/pair-pi5-201.json",
+      "sha256": "644b13f27beefd0de78d3ee65b1a172a8e11c03b8a0f987b8e77228ffa719549"
+    },
+    {
+      "path": "fixtures/pair-replay-201.json",
+      "sha256": "5fcdf1c6328d4f3d5df02713fe9f5d8321e447f18defa7de3af006402701fbf3"
+    },
+    {
+      "path": "fixtures/pair-wrong-role-403.json",
+      "sha256": "a804d3572761ee991d59e80af2a48d25e065c9e71ffedafe51c88a8fea6a581e"
+    },
+    {
+      "path": "fixtures/sample-page-200.json",
+      "sha256": "d4ad9bca05c4106991eab977c038f7f70378936e61335a1094f6e56398f8cb6a"
+    },
+    {
+      "path": "fixtures/sample-pilot-201.json",
+      "sha256": "acd6c9ff351081ee8840d55099b5d0b0fc84032f78395787b9cffb82754bf577"
+    },
+    {
+      "path": "fixtures/sample-replay-200.json",
+      "sha256": "9291b7260df7669ba17a91026049cb1e9f5deefef2ce47ba727fb23607984c8a"
+    },
+    {
+      "path": "fixtures/sample-research-201.json",
+      "sha256": "beb850c5a3290d6027289cecb3dcb3b5c1f37764aa14938fdbe5474a94eaae5f"
+    },
+    {
+      "path": "fixtures/session-device-required-422.json",
+      "sha256": "1e2867c30004988d6cb27d6040e64cd1f1f978392c99f35c06cff7b6834a08bd"
+    },
+    {
+      "path": "fixtures/session-pi5-201.json",
+      "sha256": "0828e5b11c53418418424a379a4f780a84e29ae214284c87cc7baf1d8fa1a9d1"
+    },
+    {
+      "path": "fixtures/session-replay-201.json",
+      "sha256": "d217ce568c8ba1979b88d0529f36e97b74ccfebb413aef5547ed168f54388591"
+    }
+  ]
+}

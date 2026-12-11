@@ -1,0 +1,43 @@
+{
+  "fixture_id": "pair-replay-201",
+  "request": {
+    "method": "POST",
+    "path": "/v1/sessions/{session_id}/pairs",
+    "role": "admin",
+    "body": {
+      "frame_index": 0,
+      "pairing_method": "archival_timestamp_match",
+      "source_manifest_sha256": "cef4113f6596146f04782eaa8a50f21a5a2e669ba2e0b3f357c0f5b3c470e60f"
+    },
+    "files": [
+      "rgb",
+      "nir",
+      "manifest"
+    ]
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "image_pair_id": "aaa38685-bc57-41ae-a4a2-dc3ba4124467",
+      "session_id": "b2592194-2923-4794-af2e-f60d31f66977",
+      "frame_index": 0,
+      "rgb_sha256": "0fa8587ddd06715c4e9f08b452f052d1d8c3ab1e0a41e1f0143b659c88e55095",
+      "nir_sha256": "c64258bb93c8e669d11fab15bc8854ea9703e5362cfb36d81bf471f0c6331d6f",
+      "width_px": 20,
+      "height_px": 20,
+      "pairing_method": "archival_timestamp_match",
+      "captured_at": null,
+      "source_manifest_sha256": "cef4113f6596146f04782eaa8a50f21a5a2e669ba2e0b3f357c0f5b3c470e60f",
+      "qc_status": "flagged",
+      "qc_report": {
+        "qc_engine": "fixture",
+        "genuine": false,
+        "causes": [
+          "qc_not_evaluated"
+        ]
+      },
+      "ingested_via": "api_upload",
+      "created_at": "2026-12-11T05:59:38.742231Z"
+    }
+  }
+}

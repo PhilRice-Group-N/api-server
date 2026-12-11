@@ -1,0 +1,15 @@
+{
+  "fixture_id": "cultivar-page-200",
+  "request": {
+    "method": "GET",
+    "path": "/v1/cultivars",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [],
+      "next_after": null
+    }
+  }
+}

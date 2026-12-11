@@ -1,0 +1,27 @@
+{
+  "fixture_id": "sample-research-201",
+  "request": {
+    "method": "POST",
+    "path": "/v1/samples",
+    "body": {
+      "sample_id": "00000000-0000-4000-8000-000000000001",
+      "sample_code": "BAG-CONFORMANCE",
+      "is_pilot": false,
+      "cultivar_id": "3c00c339-6774-4b68-849f-4fdaa4adea1f"
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "sample_id": "00000000-0000-4000-8000-000000000001",
+      "sample_code": "BAG-CONFORMANCE",
+      "cultivar_id": "3c00c339-6774-4b68-849f-4fdaa4adea1f",
+      "is_pilot": false,
+      "provenance_note": null,
+      "created_by_user_id": "2f4cc5ba-5a5d-42e7-b227-739599dc197d",
+      "created_by_display_name": "Synthetic admin",
+      "created_at": "2026-12-11T05:59:38.133338Z",
+      "archived_at": null
+    }
+  }
+}

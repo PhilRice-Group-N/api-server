@@ -1,4 +1,4 @@
-"""Contract conformance replay against vendored m1-identity/0.3.0-proposed fixtures (#7).
+"""Contract conformance replay against vendored m1-identity/0.4.0-proposed fixtures (#7).
 
 Normative source: Plan 022 (§7.2, §10, §11). Comparison rules and explicit Package P
 exclusions are documented in ``tests/contracts/m1-identity/CONFORMANCE.md``.
@@ -36,15 +36,13 @@ from app.integrations.fake_auth_admin import ProviderFault
 from app.main import create_app
 from app.models.identity import AuditEvent
 from app.security.auth import HumanTokenVerifier
-from app.services.account_lifecycle import decode_cursor
-from app.services.pending_accounts import decode_pending_cursor
 from tests.test_auth_verifier import mint, rsa_jwk
 from tests.test_m1_integration import ISSUER, _runtime_db_url
 
 CONTRACT_DIR = Path(__file__).resolve().parent / "contracts" / "m1-identity"
 FIXTURES_DIR = CONTRACT_DIR / "fixtures"
 EXPECTED_SOURCE_COMMIT = "7b428af490c287fd38f2d9f22d0a2a5c6281bf8d"
-EXPECTED_CONTRACT_VERSION = "m1-identity/0.3.0-proposed"
+EXPECTED_CONTRACT_VERSION = "m1-identity/0.4.0-proposed"
 
 _REQ_ID_RE = re.compile(r"^req_[0-9a-f]{32}$")
 _BASE64URL_RE = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -732,12 +730,6 @@ def _replay_fixture(app: FastAPI, fixture: dict[str, Any], *, seed_db: bool) -> 
             assert _assert_timestamp_str(act_item["created_at"]) == _utc(exp_item["created_at"])
         cursor = actual_body["next_after"]
         assert isinstance(cursor, str) and _BASE64URL_RE.fullmatch(cursor)
-        assert cursor == expected_body["next_after"]
-        decoded_ts, decoded_uid = decode_pending_cursor(cursor)
-        assert (decoded_ts, str(decoded_uid)) == (
-            _utc(expected_body["items"][-1]["created_at"]),
-            expected_body["items"][-1]["auth_user_id"],
-        )
         return
 
     # 200/201 POST /v1/users
@@ -764,11 +756,6 @@ def _replay_fixture(app: FastAPI, fixture: dict[str, Any], *, seed_db: bool) -> 
         else:
             cursor = actual_body["next_after"]
             assert isinstance(cursor, str) and _BASE64URL_RE.fullmatch(cursor)
-            decoded_ts, decoded_uid = decode_cursor(cursor)
-            assert (decoded_ts, str(decoded_uid)) == (
-                _utc(expected_body["items"][-1]["created_at"]),
-                expected_body["items"][-1]["id"],
-            )
         return
 
     # 200 GET / PATCH /v1/users/{id}

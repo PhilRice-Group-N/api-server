@@ -1,0 +1,38 @@
+{
+  "fixture_id": "sample-page-200",
+  "request": {
+    "method": "GET",
+    "path": "/v1/samples",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "sample_id": "65f200f2-5818-4ebd-a249-bafca2975b9d",
+          "sample_code": "BAG-65f200f25818",
+          "cultivar_id": null,
+          "is_pilot": true,
+          "provenance_note": null,
+          "created_by_user_id": "4c2eeeb2-8db7-48e7-ae12-5ff119bd0355",
+          "created_by_display_name": "Synthetic operator",
+          "created_at": "2026-12-06T12:00:00Z",
+          "archived_at": null
+        },
+        {
+          "sample_id": "00000000-0000-4000-8000-000000000001",
+          "sample_code": "BAG-CONFORMANCE",
+          "cultivar_id": "4470fc9b-d756-4db9-8b16-8cda2aca98d1",
+          "is_pilot": false,
+          "provenance_note": null,
+          "created_by_user_id": "e4de35eb-3f1c-4441-b2bb-f46b781ddf06",
+          "created_by_display_name": "Synthetic admin",
+          "created_at": "2026-12-11T05:59:38.319031Z",
+          "archived_at": null
+        }
+      ],
+      "next_after": null
+    }
+  }
+}

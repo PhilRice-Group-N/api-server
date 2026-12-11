@@ -1,0 +1,24 @@
+{
+  "fixture_id": "pair-missing-token-401",
+  "request": {
+    "method": "POST",
+    "path": "/v1/sessions/{session_id}/pairs",
+    "role": "unauthenticated",
+    "body": {
+      "frame_index": 0,
+      "pairing_method": "sequential_capture"
+    },
+    "files": []
+  },
+  "response": {
+    "status": 401,
+    "body": {
+      "error": "not_authenticated",
+      "message": "Authentication required.",
+      "request_id": "req_e0631a3449bf489eb7b6408b75e69a42",
+      "details": {
+        "reason": "missing"
+      }
+    }
+  }
+}

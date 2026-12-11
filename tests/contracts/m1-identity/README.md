@@ -1,11 +1,11 @@
-# Provisional Contract — M1 Human Identity (`m1-identity/0.3.0-proposed`)
+# Provisional Contract — M1 Human Identity (`m1-identity/0.4.0-proposed`)
 
 > **M1 identity: PROPOSED** — see [`022`](../../../api-server/plans/022-m1-identity-design-reconciliation.md) (reconciles [`016`](../../../api-server/plans/016-corrected-m1-implementation-readiness.md)); not approved, not implementation-authorized.
 > **Contract status:** **PROPOSED — provisional, not frozen.** Not reviewed by FE or QA, not owner-approved (`M1-D1`–`M1-D9` pending), and not frozen until the WG-3 OpenAPI `/v1` freeze.
 
 | Field | Value |
 |---|---|
-| Contract version | `m1-identity/0.3.0-proposed` |
+| Contract version | `m1-identity/0.4.0-proposed` |
 | Status | `PROPOSED — provisional, not frozen` |
 | Tracking issue | [`PhilRice-Group-N/api-server#2`](https://github.com/PhilRice-Group-N/api-server/issues/2) (`BE-M1-01`; `GV-ARCH-03`, `GV-API-01`; `DO-3.1` / `BE-OBJ-01`) |
 | Authoritative design | [`../../../api-server/plans/022-m1-identity-design-reconciliation.md`](../../../api-server/plans/022-m1-identity-design-reconciliation.md) §11 (reconciling [`016`](../../../api-server/plans/016-corrected-m1-implementation-readiness.md) §9) |
@@ -13,6 +13,8 @@
 | Integrity manifest | [`manifest.json`](manifest.json) (SHA-256 over the contract README, compatibility notes and fixture JSON) |
 
 ## 1. How to use these fixtures
+
+The outer error `message` is illustrative text. Timestamps use RFC 3339 UTC with `Z` and allow zero to six fractional digits. Pagination cursors are opaque; clients must pass them back unchanged.
 
 - **Frontend (`web-dashboard`):** Mock `/v1/auth/me` and `/v1/users*` responses directly from [`fixtures/`](fixtures/) before backend identity code exists. Fixtures tagged `"package": "common"` apply regardless of `M1-D4`–`M1-D6`; `"package": "L"` applies if link-only is selected; `"package": "P"` applies if server-side provisioning is selected.
 - **Backend (`api-server`, future issue `#7`):** Copy the approved subset (`common` + chosen package `L` or `P`) into `tests/contract/m1_identity/` alongside a SHA-256 check against [`manifest.json`](manifest.json) (`022` §14.1, §14.3).

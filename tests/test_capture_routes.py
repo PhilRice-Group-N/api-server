@@ -15,7 +15,7 @@ from app.domain.identity_contract import TokenFailure, VerifiedToken
 from app.main import create_app
 from app.models.identity import User
 from app.schemas.capture import CultivarResponse, SampleResponse, SessionResponse
-from tests.capture_support import NOW, seed_sample, seed_session, seed_users
+from tests.capture_support import NOW, seed_device, seed_sample, seed_session, seed_users
 
 pytest_plugins = ("tests.capture_support",)
 
@@ -176,10 +176,12 @@ def test_response_dtos_errors_and_validation_locations(route_context) -> None:
         "is_pilot",
         "provenance_note",
         "created_by_user_id",
+        "created_by_display_name",
         "created_at",
         "archived_at",
     }
     assert sample_body["provenance_note"] is None and sample_body["archived_at"] is None
+    assert sample_body["created_by_display_name"] == "Synthetic admin"
     session_payload = {
         "session_id": str(uuid4()),
         "sample_id": sample_body["sample_id"],
@@ -198,11 +200,13 @@ def test_response_dtos_errors_and_validation_locations(route_context) -> None:
         "started_at",
         "notes",
         "created_by_user_id",
+        "created_by_display_name",
         "created_by_device_id",
         "created_at",
     }
     assert session_body["device_id"] is None and session_body["notes"] is None
     assert session_body["created_by_device_id"] is None
+    assert session_body["created_by_display_name"] == "Synthetic admin"
     assert session_body["started_at"].endswith("Z")
     replay = client.post("/v1/sessions", headers=headers, json=session_payload)
     assert replay.status_code == 200 and replay.json() == session_body
@@ -210,6 +214,17 @@ def test_response_dtos_errors_and_validation_locations(route_context) -> None:
     assert sample_replay.status_code == 200 and sample_replay.json() == sample_body
     get_session = client.get(f"/v1/sessions/{session_body['session_id']}", headers=headers)
     assert get_session.status_code == 200 and get_session.json() == session_body
+    device_id = seed_device(route_context["app"].state.db_engine, route_context["users"]["admin"])
+    device_session_id = seed_session(
+        route_context["app"].state.db_engine,
+        route_context["sample"],
+        device_id=device_id,
+        device_creator_id=device_id,
+        capture_source="pi5_conveyor_v2",
+    )
+    device_session = client.get(f"/v1/sessions/{device_session_id}", headers=headers)
+    assert device_session.status_code == 200
+    assert device_session.json()["created_by_display_name"] is None
     get_sample = client.get(f"/v1/samples/{sample_body['sample_id']}", headers=headers)
     assert get_sample.status_code == 200 and get_sample.json() == sample_body
     for method, path, body, loc in (

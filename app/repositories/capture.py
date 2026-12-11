@@ -23,6 +23,7 @@ from app.domain.capture_contract import (
     UniquenessConflict,
 )
 from app.models.capture import Asset, CaptureSession, Cultivar, Device, ImagePair, Sample
+from app.models.identity import User
 
 _DEVICES = Device.__table__
 _CULTIVARS = Cultivar.__table__
@@ -30,6 +31,19 @@ _SAMPLES = Sample.__table__
 _ASSETS = Asset.__table__
 _SESSIONS = CaptureSession.__table__
 _PAIRS = ImagePair.__table__
+_USERS = User.__table__
+
+
+def _sample_select():
+    return select(_SAMPLES, _USERS.c.display_name.label("created_by_display_name")).outerjoin(
+        _USERS, _SAMPLES.c.created_by_user_id == _USERS.c.id
+    )
+
+
+def _session_select():
+    return select(_SESSIONS, _USERS.c.display_name.label("created_by_display_name")).outerjoin(
+        _USERS, _SESSIONS.c.created_by_user_id == _USERS.c.id
+    )
 
 
 def _record(record_type, row: RowMapping | None):
@@ -73,7 +87,8 @@ def _uniqueness_error(exc: IntegrityError) -> UniquenessConflict | None:
 
 def _add(connection: Connection, table, record: object) -> None:
     try:
-        connection.execute(table.insert(), asdict(record))
+        values = {key: value for key, value in asdict(record).items() if key in table.c}
+        connection.execute(table.insert(), values)
     except IntegrityError as exc:
         conflict = _uniqueness_error(exc)
         if conflict is not None:
@@ -86,6 +101,10 @@ def _page(
 ) -> Page:
     columns = table.c
     statement = select(table)
+    if table is _SAMPLES or table is _SESSIONS:
+        statement = statement.add_columns(
+            _USERS.c.display_name.label("created_by_display_name")
+        ).outerjoin(_USERS, table.c.created_by_user_id == _USERS.c.id)
     if archived and not query.include_archived:
         statement = statement.where(columns.archived_at.is_(None))
     if query.after is not None:
@@ -153,7 +172,7 @@ class SqlSampleRepository:
     def get(self, sample_id: UUID) -> SampleRecord | None:
         row = (
             self._read_connection()
-            .execute(select(_SAMPLES).where(_SAMPLES.c.id == sample_id))
+            .execute(_sample_select().where(_SAMPLES.c.id == sample_id))
             .mappings()
             .one_or_none()
         )
@@ -162,7 +181,7 @@ class SqlSampleRepository:
     def by_sample_code(self, sample_code: str) -> SampleRecord | None:
         row = (
             self._read_connection()
-            .execute(select(_SAMPLES).where(_SAMPLES.c.sample_code == sample_code))
+            .execute(_sample_select().where(_SAMPLES.c.sample_code == sample_code))
             .mappings()
             .one_or_none()
         )
@@ -205,7 +224,7 @@ class SqlCaptureSessionRepository:
     def get(self, session_id: UUID) -> CaptureSessionRecord | None:
         row = (
             self._read_connection()
-            .execute(select(_SESSIONS).where(_SESSIONS.c.id == session_id))
+            .execute(_session_select().where(_SESSIONS.c.id == session_id))
             .mappings()
             .one_or_none()
         )

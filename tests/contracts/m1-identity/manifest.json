@@ -1,254 +1,254 @@
 {
-  "contract_version": "m1-identity/0.3.0-proposed",
+  "contract_version": "m1-identity/0.4.0-proposed",
   "status": "PROPOSED \u2014 provisional, not frozen",
   "files": [
     {
       "path": "README.md",
-      "sha256": "619d9741f0ef889231111bf59141d347621d54aa799db1ffc26575c5e4fc4a0b"
+      "sha256": "e519174cb6b0e0678bfbf1916acf23bb8c90ec3aae02f12aff8f7b3cc881174b"
     },
     {
       "path": "fixtures/audit-correlation.json",
-      "sha256": "7952ee432d35e33c29e2b2ada752067ea3264146d014203258659981a69597cd"
+      "sha256": "cbaf3bae6df4db6e00a02bff3ef609ac348eece1d3c54884e4d6870655e0d2f2"
     },
     {
       "path": "fixtures/auth-me-200-active.json",
-      "sha256": "431dff7f5b59e96ca9599283b89c331bd5c9a913ebbfd8b3aa813b2c0033a304"
+      "sha256": "10d92a50b2e7b616263754efd2536013539277689dfca08f891eef65a586f2c6"
     },
     {
       "path": "fixtures/auth-me-200-evaluator.json",
-      "sha256": "7c40acdacf54c79e3d7a970f6f89910e81dabe2ad599d6552d3c9e444f4d70d1"
+      "sha256": "c85d791fd58477d7d1696ea991fe0fc7be84a1ef07ae93ebb2858664ac9b907d"
     },
     {
       "path": "fixtures/auth-me-200-stale-known-key.json",
-      "sha256": "6106d595f37c7dac2ef53b02d6b9754a96e481f335482e4d644d11f3e16e041c"
+      "sha256": "4fbd80cd4b8a7d12dfd92da72526f80aa2709ddfcc3d24e646eee714b7cbf998"
     },
     {
       "path": "fixtures/auth-me-401-expired.json",
-      "sha256": "7683f4a4fa036c979ee72ccd0af9ca710c9bae74d4427e4f25d958dd16877fd4"
+      "sha256": "88b5152671e1cfc11ba1ebf2da0c3a8f4eb7a2bf558dd25bcbb457d37e767814"
     },
     {
       "path": "fixtures/auth-me-401-invalid.json",
-      "sha256": "d73893b3ed28aea43dbb52073300dd9fe8096218aad237ada74c84498f1b4616"
+      "sha256": "ea0527eb344b3add77597e5babf6bb0a746d41bdbd5f176329352981c4b2bd93"
     },
     {
       "path": "fixtures/auth-me-401-malformed.json",
-      "sha256": "4b65ce9fdcf1b5f3cb035ffa45783938170423eb0d3fc577edf8573ba63269bf"
+      "sha256": "f67b0888ea3c5cf9cd9d5af451a55d49a600e62d105392f32124a5ab7c120b20"
     },
     {
       "path": "fixtures/auth-me-401-missing.json",
-      "sha256": "5e93b023b66a56f60d6a423639b5172a81455191d9a27a634f3e27df31fe5832"
+      "sha256": "01791ad10b02152c1305d56e1db0eda8586e51f304eae1e6344c8f4c4274416d"
     },
     {
       "path": "fixtures/auth-me-401-unknown-kid-success-cooldown.json",
-      "sha256": "dcd808ace6dab5d7b505576f07249a22126032bed6da130dd1b9f1c89d2ebbc1"
+      "sha256": "9f7ad213eaa048ff5909fc754ef10076790ee484e152489b8002b594f8dcf7e1"
     },
     {
       "path": "fixtures/auth-me-403-inactive.json",
-      "sha256": "333739a5277e20cf4a7ea43d5c39dafdb8c40461e65d6bf4d8b3bfa462a79b24"
+      "sha256": "fdb63b9348fc1afea6357519f2662e6378e9e1bc15dd179e2532331f357e3845"
     },
     {
       "path": "fixtures/auth-me-403-not-provisioned.json",
-      "sha256": "df60e185dc4aa6c7509b8043545c616ae04dfc5466af5b61cde928331d0d58d9"
+      "sha256": "c1381738d40b9252f55943dc9d1e52bdcc2dcc3cf0ce4d91aae7561f14c3297b"
     },
     {
       "path": "fixtures/auth-me-503-database-unavailable.json",
-      "sha256": "c52db9fa5d5a520642c90d5b6ee641f82355913ed71eb654430e41890e33f956"
+      "sha256": "12840b56ecd8f8af60d6759734f0314fbbd34b025d011ff6bdc4186b656b137e"
     },
     {
       "path": "fixtures/auth-me-503-keys-unavailable.json",
-      "sha256": "72aaed0a514bd01aa3f72c410eec6a55553c8c3ff2e8b88f597260ced27d2849"
+      "sha256": "8c8b84928ad4f7355c791afc2363d2f1e6b6581df4c9431c558f8029cf12ef9d"
     },
     {
       "path": "fixtures/auth-me-503-stale-grace-expired.json",
-      "sha256": "863b5b9642bf601047765ff65373727e04bdc9f8aa3e479c8a4f9354b6d492f8"
+      "sha256": "52198fda70e79801cd8ac7ba77ec8be684698ca9447647ebc9282a76da0f4a27"
     },
     {
       "path": "fixtures/auth-me-503-unknown-kid-failed-cooldown.json",
-      "sha256": "afeca6ac5a8687a21ac4cbdf5186c9414f101274ba8cb95dda8207bccc7cb309"
+      "sha256": "f34dd485278a5b18190cbc4d84ab98b532c1eb88d5d02afaf6492fbdc4832c8a"
     },
     {
       "path": "fixtures/auth-me-503-unknown-kid-outage.json",
-      "sha256": "499fef7ec4a1cb5786615bfede43f98c97f47e8c8ae8bac4ce948fc754741f16"
+      "sha256": "83b12ca8de0dfddd75a1aa163715d313bbf85fd9004f3a0e1742f0499f6b6b44"
     },
     {
       "path": "fixtures/cors-actual-response-headers.json",
-      "sha256": "1c619699d9aebcf1f8d4d587dbf7fecdf250908f3bd58b63821befb76349aaf0"
+      "sha256": "52b313bb2d2a6b5f6928509aaf1ad1eefa89e58de55e18188826387a54a88d93"
     },
     {
       "path": "fixtures/cors-preflight-allowed.json",
-      "sha256": "0250269d7ffa0a84d6f9b351c5c532bc5149484be91012fb261fe0dca0f11432"
+      "sha256": "e416026e1cc699f9e71768fc59f1516e395926e9d798186300c4c47b62ea7d6e"
     },
     {
       "path": "fixtures/cors-preflight-disallowed.json",
-      "sha256": "c65faead09e681846067b106e2fc9e382e65813385a0435d458138c11e073ee5"
+      "sha256": "8452f8b08a3dd5ea583eb742862463bc2efccaec16fe6e3effba5e8f52ce64eb"
     },
     {
       "path": "fixtures/pending-accounts-200-admin.json",
-      "sha256": "a6e923d4831843e667c4d73a72da8e2d6c14baf7a2702148030d6a82226e9d9e"
+      "sha256": "ddaca7c882d7e6a5c850d500c48cdb3a61b6f57c4630f39fb02e05bad431db3e"
     },
     {
       "path": "fixtures/pending-accounts-403-operator.json",
-      "sha256": "f6878ef2fd47da54299cb158bf24eda3d7c165fe9daec25bc92c71d323a587aa"
+      "sha256": "30afdda45c267da7c0484b8f35a4c344e86826876b5fe8c9365425e276520089"
     },
     {
       "path": "fixtures/pending-accounts-503-provider-unavailable.json",
-      "sha256": "737f42ec0e59ca92c7dbd03b8fbca82c383f2e040594cf3eadd9b2260b704749"
+      "sha256": "a9ca597ec47607ad03b0c83c7f10f76cdf29c6707386f390b63b674091808e27"
     },
     {
       "path": "fixtures/users-create-422-validation-safe.json",
-      "sha256": "06315ccb953cab4ddd734431959c068d3b4678f5f778ff36a85e40566fc405a0"
+      "sha256": "3b84ec87f4a8181ab87e59a6496fac79a56d400001f64b67489ad6906c0cd492"
     },
     {
       "path": "fixtures/users-create-L-200-replay.json",
-      "sha256": "1b75c8bc0c9d2e11fc0ecb034769a74ba0849dc34c26012d2c0b16f6df2a64d5"
+      "sha256": "b08a932e6ad867573730a43eec2ccb6f7545dc89ba3e32e322bd4089bf98a2b7"
     },
     {
       "path": "fixtures/users-create-L-201.json",
-      "sha256": "a60db26ececed28ebff2e569e08c614cc879407f0b7fb39ca608b3e9cc1bf7ba"
+      "sha256": "90f91b0be9e6b5239c0dfacde46c8f10df571da0b4c7fe4abfb406233efc54e8"
     },
     {
       "path": "fixtures/users-create-L-409-already-exists.json",
-      "sha256": "fc2481781cc9f73acd311767960e2b610cddc2eae7baa2fb6fbc0ab535dcbfee"
+      "sha256": "0edbece733a0ead4d56162f3d5e6ba7d594c45018b441160273ef84fcf6fe7b4"
     },
     {
       "path": "fixtures/users-create-L-409-repeat-inactive.json",
-      "sha256": "ef2488741939bd1cce04fcfdce7a0475499de22d0f899a7d47ff65861b6f3f2f"
+      "sha256": "fbf5884a8583920a5a482e0a8c77cc47f303c5738b7cf5674d8b45724aa97f8f"
     },
     {
       "path": "fixtures/users-create-L-409-repeat-name-changed.json",
-      "sha256": "63d72167c87e58ce24d3ecb832df133e2b6e00f5f3c4d3323ed921b6fb24bd7d"
+      "sha256": "29526bb4d82a4fbb9165351f0ac85490ce6bb96b499438f995ce5baa37c765a3"
     },
     {
       "path": "fixtures/users-create-L-409-repeat-role-changed.json",
-      "sha256": "2402f50dc9c76a584ecb424a9d5382370f5c36fe14fc835ca0dd2a15aa779895"
+      "sha256": "961395cb90b82a2ac86021ce78dee2ac25283b2ce53e02fd6c0836c67d283947"
     },
     {
       "path": "fixtures/users-create-L-422-verification-failed.json",
-      "sha256": "4050c00f58eb75df379bebed62d9364849e2f50d44d1a1fc54efcc87b16f1abe"
+      "sha256": "6e2c676038e1030db40eced18f3936907a858f34d62df2b3a98f9b1127753619"
     },
     {
       "path": "fixtures/users-create-L-503-provider-unavailable.json",
-      "sha256": "0635662456da45a6fa5cb62d2d13d987c26846a1cc298383bc0e7190bc5227db"
+      "sha256": "c700a3cd750c99029ba33649e3ed36d83aa0899cfcf27f4572cd783352ad40f6"
     },
     {
       "path": "fixtures/users-create-L-503-repeat-outage.json",
-      "sha256": "92a90499800f82e8b880838269295d9eea557bb262fca8a80867630bae839ca2"
+      "sha256": "2e3c94ea3b45b74c9239a7c778ca390cff3c495c7dd4539a6d0cfbe3761a6944"
     },
     {
       "path": "fixtures/users-create-P-200-replay-completed-edited.json",
-      "sha256": "2825e8a9bf96830e387cfe2aa36c81adb3332b3edc40684528f0df4eaade00fd"
+      "sha256": "a9876ce948239b6e4d50ade53bb18da08015a728a607a95a1b694799dba67492"
     },
     {
       "path": "fixtures/users-create-P-200-replay-completed.json",
-      "sha256": "088479de272cd441e76cfd22e27728beccf65f82fbdf6846e94e0f6b656f6db4"
+      "sha256": "d56ff9be0d07999ebec7bff92381abdef9988344d5b14aad73a8528ca79cb82d"
     },
     {
       "path": "fixtures/users-create-P-201.json",
-      "sha256": "392f9e233c2ee34690252a7afb9932ef5a89808838ba0746a21887d32761b9dc"
+      "sha256": "bb411da4488b26b0417b04a03df199b868f0c4dbeb5ff1592f76fced3d1e20a0"
     },
     {
       "path": "fixtures/users-create-P-202-pending.json",
-      "sha256": "41e89d9fc2cdb9cfa337624a41abdc876904787597440d611b41b7ac3176a73f"
+      "sha256": "86ae1a84af8d468218c4ee93c04df4be53fa04ab649a04700e251fc9e2609679"
     },
     {
       "path": "fixtures/users-create-P-202-replay-pending.json",
-      "sha256": "7af75e0b11dd0bf9361741f7ccf511c894008173cda9de75b7c695ba3944983d"
+      "sha256": "d0a5a32df7db06e488e61ca93411f3590f623ca3e2dd058b3f996119e45304b4"
     },
     {
       "path": "fixtures/users-create-P-409-identity-unlinked.json",
-      "sha256": "6866bc7ed4548a32c222fb3dd8819853f093d9ddf2a1e5dd17d78ac7386d36fb"
+      "sha256": "1f74b8408bf7c2166beb6c7b7ac903bf760fcbf2d6c60124f246724cd7967765"
     },
     {
       "path": "fixtures/users-create-P-409-in-progress.json",
-      "sha256": "94b5123b151ac3b7f0cec79d410e8b2877507e0b89f79e454d181dd14cb14b4f"
+      "sha256": "309ae34721fb2890569b332e7a289655894a17718b6604a204211facceaf6035"
     },
     {
       "path": "fixtures/users-create-P-409-key-reuse.json",
-      "sha256": "b50599bb1f36f5c1f077fff1798adf0ae6be4cb3f36f1b22278f12ec8a0784f1"
+      "sha256": "6b770487d3aadec0bca46f220cbe483a69ab9737e75552d6e0ffe460ab00ef40"
     },
     {
       "path": "fixtures/users-create-P-409-replay-abandoned.json",
-      "sha256": "4ce0544549bd75f00fcac044648e059386c06a01f6bb287b5a958ac12088b974"
+      "sha256": "ea558b582e1866eedae4966daa7d42e87b726cb538a3e7c14df81849f2ff14b8"
     },
     {
       "path": "fixtures/users-create-P-409-replay-already-linked.json",
-      "sha256": "de3f021d39086042f539760a5a51c02740fc18b672e2fda4b34c29596a4ec705"
+      "sha256": "a0bcab3babc7496aa4a5ef01e6f3685bc7d83d6e47426727293280f1f8a4b210"
     },
     {
       "path": "fixtures/users-create-P-409-replay-needs-attention.json",
-      "sha256": "cd79ca0bc77f3572f8ea59137199c6798bb7a56139be70b62e5d657a46dd7bee"
+      "sha256": "f509108bcaaf24acc736ad2b5dd74c4418efa7fefce8b392ee2206982892a47a"
     },
     {
       "path": "fixtures/users-create-P-422-provisioning-rejected.json",
-      "sha256": "b5cbe28b2bb21a9f2348ffff5798f7af0b2fa1b8e25118b71ff3b9d35bae975e"
+      "sha256": "a7153a5d2fef45d4700c01d0692a368507fb8a7209c5696c0fa53642435a70dc"
     },
     {
       "path": "fixtures/users-create-P-422-replay-failed.json",
-      "sha256": "a372fba4b9b57e41026d4f22a128f6503a27cbb3231ac80d3e3e9bedd240a98d"
+      "sha256": "95d9188f80d2305ed38ea87ec54b42fef9e7b8e7b0d8dc8b46f37bebfcfe3e61"
     },
     {
       "path": "fixtures/users-get-200-admin.json",
-      "sha256": "ac09436583fe691b79bfea7f5c05482986a84b2e2b9e2bd866177c4cd9fd83e1"
+      "sha256": "6b3656f60f352051268d3929778655f464ffed583cacf6c2bb82ccfb77ae1fa2"
     },
     {
       "path": "fixtures/users-get-403-evaluator-existing.json",
-      "sha256": "f9f56bdea068423fa0148a0f6dcf23de6ff4c7b4a291e6097495d62b5e65d10c"
+      "sha256": "fa6ce1179a25b7a027d38a644c301117dd795669487360256744634c1bf82546"
     },
     {
       "path": "fixtures/users-get-403-evaluator-nonexistent.json",
-      "sha256": "30dcf0327d61b7d6ec21155662750d776a48d08ad911e1febf49d58c403c1cc5"
+      "sha256": "263675a696f3441d8d4f365eef32e90c13c736d47570bab408bf9898445b9750"
     },
     {
       "path": "fixtures/users-get-403-invalid-query.json",
-      "sha256": "6fb25773880727929e4ecfc29f03be55c6f02a191f68ed08f503d267ce95fddf"
+      "sha256": "5b49183279c4f1c7e2404934091b3922217bbe543be3b8aaa6141df0184b42f2"
     },
     {
       "path": "fixtures/users-get-403-invalid-uuid.json",
-      "sha256": "ee7db93b0372ea626075247ae88fe6948aea026731bdcc929919695150d3d389"
+      "sha256": "c71343c15a0bf621688ce7a5e02a39f3e52cf1508f374511937ff2b57f87907c"
     },
     {
       "path": "fixtures/users-get-404-admin.json",
-      "sha256": "2452e9669b57f259b235126e10efb395b4972e7426777c5d943fe789778ff32f"
+      "sha256": "52bcd20327c19b26a31e16b46f3240eb78ebfc4951f5f45515e35358d830364c"
     },
     {
       "path": "fixtures/users-get-422-invalid-query.json",
-      "sha256": "94d7e47d64e31bd9d7c7b983e50829515d0cdad05741c378cefdf1498be81b7a"
+      "sha256": "356a4fe9f84c235d8c472646bb0f9fc3a6af127e5841830d28080a6d8fdc85b5"
     },
     {
       "path": "fixtures/users-get-422-invalid-uuid.json",
-      "sha256": "bcbebbaccdc7c859a2dea3c00c5b72052c610e73341e3eb1b3208308674a937c"
+      "sha256": "0344e49ff9a0034913d61543e50b6892ea42a47386f5b69479805ef32c2190d0"
     },
     {
       "path": "fixtures/users-list-200-admin.json",
-      "sha256": "c52aab7d92d392e281e086919afc744ccd7ced17da3ad550eaa63f8fdc1f7b0f"
+      "sha256": "71ae858b4c861f89abf0b6b78fa2994abd98f693ec354a265326c6ac10f69c3d"
     },
     {
       "path": "fixtures/users-list-200-last-page.json",
-      "sha256": "8073dd3e3debfcbb5dfe2130d79dde6cb82df06a57e7eadbe206abd5b4d3e656"
+      "sha256": "9b7a109f0c61b2bf06a512a1a4bd80ac13bdb97e0ebcdc7bccd132025cd1be29"
     },
     {
       "path": "fixtures/users-list-403-operator.json",
-      "sha256": "ae8f15712e8b3fc4c91a72955805b356526d52b40ff180f029ef58d6e438cdf7"
+      "sha256": "f998fbcb163bb478592bd0ed42b16362ceb1c15833e6cbb2a3511a09d433f4ab"
     },
     {
       "path": "fixtures/users-patch-200-deactivate.json",
-      "sha256": "b12c53f113473ce37eaea0baf082b101f2ca62c4ca87db5e2a82f70de8d45d4c"
+      "sha256": "645a25c97047d5a2f47e52c274fbeba025e12aeabfd78fcdabd2b4a9ac66e927"
     },
     {
       "path": "fixtures/users-patch-409-last-admin.json",
-      "sha256": "a008e204f360d3af3533b57d94c6b0d2062207562db98e57cc4c00f2d3ecff7d"
+      "sha256": "d2fcd3b5a4cd9c0a8194693ddc5ab6f7f4be4ebf118ebea5e7de2815eaf57f28"
     },
     {
       "path": "fixtures/users-patch-409-version-conflict.json",
-      "sha256": "7dda2abcfd2573bfdfcf5e2eec4c0123bcf53751e4686c822cf9788142f3d8a6"
+      "sha256": "173f1fc3b5f5b52d40714dabc93185943b22c3d71231e090a4d51a686fdc2cd1"
     },
     {
       "path": "fixtures/users-patch-422-malformed-json.json",
-      "sha256": "e2f9e14e81bd167e73e33ad8bb00bd98dfe80bd22da157c1c2b385a4dd7ecca2"
+      "sha256": "81c766ca3083a908a440d4aa54c5cd87ffad37d7cfd6c80cb0a877313ae57e8a"
     },
     {
       "path": "fixtures/users-post-422-malformed-json.json",
-      "sha256": "18305983904ac6071e7d00af743b6d621088bdf01dd6e1c62003bc441331f218"
+      "sha256": "7c7d024345d386cc42721439472a2534928409f2a300e36cbbec634ac9562fa5"
     },
     {
       "path": "openapi-compatibility-notes.md",
