@@ -40,7 +40,7 @@
     },
     {
       "path": "fixtures/pair-other-principal-403.json",
-      "sha256": "2ab8307ec39ede47132b3999bfe00bdc74a531883c54cd500beb5b841eb5579a"
+      "sha256": "627343d9899ba1eea916ab0a7842bcf38ba656a4d28761b7623c93d7b01979f1"
     },
     {
       "path": "fixtures/pair-pi5-201.json",

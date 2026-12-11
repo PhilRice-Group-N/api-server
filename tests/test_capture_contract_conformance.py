@@ -177,8 +177,9 @@ def _exercise(context: dict, name: str):
         role = "evaluator"
         files = {}
     elif name == "pair-other-principal-403":
+        # Valid multipart from another operator: passes the role gate and body
+        # validation, so only the session ownership check can deny it.
         role = "other_operator"
-        files = {}
     request = {
         "method": "POST",
         "path": "/v1/sessions/{session_id}/pairs",
@@ -223,6 +224,24 @@ def test_capture_fixture_replay(pair_route_context, name: str) -> None:
         assert set(body) == {"error", "message", "request_id", "details"}
         assert body["request_id"].startswith("req_")
     _compare(expected, body)
+    if name == "pair-other-principal-403":
+        assert body["error"] == "forbidden"
+        assert request["files"] == ["rgb", "nir"]
+        # Ownership denial wrote nothing: the owner's identical upload is new (201).
+        owner = pair_route_context["client"].post(
+            f"/v1/sessions/{pair_route_context['op_session']}/pairs",
+            headers={"Authorization": "Bearer operator"},
+            files={
+                "rgb": ("rgb.png", make_image_bytes(size=(20, 20)), "image/png"),
+                "nir": (
+                    "nir.png",
+                    make_image_bytes(mode="L", size=(20, 20), color=50),
+                    "image/png",
+                ),
+            },
+            data={"metadata": json.dumps(request["body"])},
+        )
+        assert owner.status_code == 201, owner.text
     if name.startswith("pair") or name.startswith("image-pair"):
         if actual.status_code < 400:
             assert body["qc_report"]["qc_engine"] == "fixture"

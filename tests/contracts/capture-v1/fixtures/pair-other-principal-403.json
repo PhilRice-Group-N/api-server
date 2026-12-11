@@ -8,13 +8,16 @@
       "frame_index": 0,
       "pairing_method": "sequential_capture"
     },
-    "files": []
+    "files": [
+      "rgb",
+      "nir"
+    ]
   },
   "response": {
-    "status": 415,
+    "status": 403,
     "body": {
-      "error": "unsupported_media_type",
-      "message": "Expected multipart/form-data request body.",
+      "error": "forbidden",
+      "message": "This action is not permitted.",
       "request_id": "req_777ca1ebfc6d4d23af766d00f77de9e3",
       "details": {}
     }
