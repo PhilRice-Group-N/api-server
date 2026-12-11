@@ -1126,6 +1126,13 @@ def test_ac8_route_inventory_declares_roles_and_openapi_bearer_security() -> Non
         ("POST", "/v1/sessions"): frozenset({"admin", "researcher", "operator"}),
         ("GET", "/v1/sessions/{session_id}"): frozenset({"admin", "researcher", "operator"}),
         ("POST", "/v1/sessions/{session_id}/pairs"): frozenset({"admin", "researcher", "operator"}),
+        # BE-M4-01 provisional device routes (OD-B01 devices; S-4 read, evaluator denied).
+        ("POST", "/v1/devices"): admin_only,
+        ("GET", "/v1/devices"): frozenset({"admin", "researcher", "operator"}),
+        ("GET", "/v1/devices/{device_id}"): frozenset({"admin", "researcher", "operator"}),
+        ("POST", "/v1/devices/{device_id}/retire"): admin_only,
+        ("GET", "/v1/devices/{device_id}/credentials"): admin_only,
+        ("DELETE", "/v1/devices/{device_id}/credentials/{credential_id}"): admin_only,
         ("GET", "/v1/image-pairs/{pair_id}"): frozenset({"admin", "researcher", "operator"}),
         ("GET", "/v1/assets/{sha256}"): frozenset({"admin", "researcher", "operator"}),
         ("GET", "/v1/runs"): all_active_roles,

@@ -10,7 +10,8 @@ from sqlalchemy import select
 
 from app.config import Settings
 from app.main import create_app
-from app.models.identity import User
+from app.models.devices import DeviceCredential
+from app.models.identity import AuditEvent, User
 from app.services.device_credentials import DeviceCredentialService
 from tests.capture_support import NOW, seed_device, seed_sample, seed_users
 from tests.test_capture_routes import SyntheticVerifier
@@ -175,3 +176,46 @@ def test_device_auth_session_scope_and_uniform_errors(context) -> None:
         retired.json()["message"],
         retired.json()["details"],
     ) == bodies[0]
+
+
+def test_device_secret_never_logged_or_audited_and_scope_limited(context, caplog) -> None:
+    client, service, users, sample, device, other = context
+    caplog.set_level("DEBUG")
+    credential_id, token = service.issue(device, users["admin"])
+    _, rotated = service.issue(device, users["admin"], revoke_others=True)
+    headers = {"X-Device-ID": str(device), "X-Device-Token": rotated}
+    body = {
+        "sample_id": str(sample),
+        "capture_source": "dataset_replay",
+        "device_id": str(device),
+        "started_at": NOW.isoformat(),
+        "session_id": str(uuid4()),
+    }
+    assert client.post("/v1/sessions", headers=headers, json=body).status_code == 201
+    old = client.post(
+        "/v1/sessions",
+        headers={**headers, "X-Device-Token": token},
+        json={**body, "session_id": str(uuid4())},
+    )
+    assert old.status_code == 401
+    # A valid device credential never authorizes any route other than session creation.
+    for method, path in (
+        ("get", "/v1/devices"),
+        ("get", f"/v1/devices/{device}"),
+        ("get", f"/v1/devices/{device}/credentials"),
+        ("get", f"/v1/sessions/{body['session_id']}"),
+        ("delete", f"/v1/devices/{device}/credentials/{credential_id}"),
+    ):
+        assert getattr(client, method)(path, headers=headers).status_code == 401
+    with service.engine.connect() as conn:
+        details = conn.execute(select(AuditEvent.action, AuditEvent.detail_json)).all()
+        hashes = conn.execute(select(DeviceCredential.secret_hash)).scalars().all()
+    actions = {action for action, _ in details}
+    assert {
+        "device.credential_issued",
+        "device.credential_revoked",
+        "device.auth_failed",
+    } <= actions
+    haystack = caplog.text + repr(details)
+    for secret in (token, rotated, "synthetic-test-pepper", *hashes):
+        assert secret not in haystack
