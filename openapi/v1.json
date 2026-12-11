@@ -1407,6 +1407,36 @@
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft-projection"
       },
+      "KernelsPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          }
+        },
+        "required": [
+          "items",
+          "next_after"
+        ],
+        "title": "KernelsPage",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "LinkUserRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1718,6 +1748,50 @@
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
+      "RunManifest": {
+        "properties": {
+          "artifact_sha256": {
+            "title": "Artifact Sha256",
+            "type": "string"
+          },
+          "assets": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Assets",
+            "type": "object"
+          },
+          "config_sha256": {
+            "title": "Config Sha256",
+            "type": "string"
+          },
+          "inference_location": {
+            "title": "Inference Location",
+            "type": "string"
+          },
+          "manifest": {
+            "additionalProperties": true,
+            "title": "Manifest",
+            "type": "object"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "manifest",
+          "inference_location",
+          "config_sha256",
+          "artifact_sha256",
+          "assets"
+        ],
+        "title": "RunManifest",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "RunQueued": {
         "properties": {
           "job_id": {
@@ -1759,6 +1833,62 @@
           "run_id",
           "attempt_count"
         ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "RunStatus": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "title": "Image Pair Id",
+            "type": "string"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "sealed": {
+            "title": "Sealed",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "job_id",
+          "image_pair_id",
+          "status",
+          "created_at",
+          "finished_at",
+          "sealed"
+        ],
+        "title": "RunStatus",
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
@@ -1829,6 +1959,35 @@
           "area_weighted_chalky_pct",
           "official_gravimetric_chalky_pct"
         ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "RunsPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RunStatus"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          }
+        },
+        "required": [
+          "items",
+          "next_after"
+        ],
+        "title": "RunsPage",
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
@@ -3440,15 +3599,39 @@
     },
     "/v1/runs": {
       "get": {
-        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
-        "operationId": "proposal_list_runs",
+        "operationId": "list_runs_v1_runs_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "image_pair_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Image Pair Id"
+            }
+          },
           {
             "in": "query",
             "name": "after",
             "required": false,
             "schema": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
             }
           },
           {
@@ -3456,45 +3639,11 @@
             "name": "limit",
             "required": false,
             "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
               "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "sample_id",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "image_pair_id",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "model_artifact_id",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "job_status",
-            "required": false,
-            "schema": {
-              "enum": [
-                "queued",
-                "running",
-                "succeeded",
-                "failed"
-              ],
-              "type": "string"
             }
           }
         ],
@@ -3503,71 +3652,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RunsPageDraft"
+                  "$ref": "#/components/schemas/RunsPage"
                 }
               }
             },
-            "description": "Provisional response example; not an executable route."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
+            "description": "Successful Response"
           },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -3575,30 +3674,12 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "List runs with filters",
+        "summary": "List Runs",
         "tags": [
-          "proposed-unapproved"
+          "runs"
         ],
-        "x-auth-before-gate": true,
-        "x-consumer-query-example": {
-          "after": null,
-          "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
-          "job_status": "queued",
-          "limit": 100,
-          "model_artifact_id": "6f1c2a9e-0000-4000-8000-000000000005",
-          "sample_id": "6f1c2a9e-0000-4000-8000-000000000002"
-        },
-        "x-contract-status": "proposed-unapproved-od-b01",
-        "x-executable": false,
-        "x-gate": "1",
-        "x-request-query-schema": {
-          "$ref": "#/components/schemas/RunListQueryDraft"
-        },
-        "x-required-roles": [
-          "admin",
-          "researcher",
-          "operator"
-        ]
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
       },
       "post": {
         "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
@@ -3741,8 +3822,7 @@
     },
     "/v1/runs/{run_id}": {
       "get": {
-        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
-        "operationId": "draft_get_run",
+        "operationId": "get_run_v1_runs__run_id__get",
         "parameters": [
           {
             "in": "path",
@@ -3750,6 +3830,7 @@
             "required": true,
             "schema": {
               "format": "uuid",
+              "title": "Run Id",
               "type": "string"
             }
           }
@@ -3763,57 +3844,17 @@
                 }
               }
             },
-            "description": "Provisional response example; not an executable route."
+            "description": "Successful Response"
           },
-          "401": {
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -3821,56 +3862,65 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Get run status or result",
+        "summary": "Get Run",
         "tags": [
-          "wg3-canonical-draft"
+          "runs"
         ],
-        "x-auth-before-gate": true,
-        "x-consumer-request-example": null,
-        "x-consumer-response-examples": [
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
+    "/v1/runs/{run_id}/assets/{sha256}": {
+      "get": {
+        "operationId": "get_run_asset_v1_runs__run_id__assets__sha256__get",
+        "parameters": [
           {
-            "job_id": "6f1c2a9e-0000-4000-8000-000000000007",
-            "job_status": "queued",
-            "run_id": "6f1c2a9e-0000-4000-8000-000000000006"
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
           },
           {
-            "attempt_count": 1,
-            "job_status": "running",
-            "run_id": "6f1c2a9e-0000-4000-8000-000000000006"
-          },
-          {
-            "area_weighted_chalky_pct": null,
-            "count_chalky_pct": null,
-            "job_status": "succeeded",
-            "kernel_schema_version": "gv-kernel-v1.0",
-            "mean_r_chalk": null,
-            "official_gravimetric_chalky_pct": null,
-            "provenance": {},
-            "run_id": "6f1c2a9e-0000-4000-8000-000000000006"
-          },
-          {
-            "fallback_used": false,
-            "job_status": "failed",
-            "last_error": "Pinned artifact is missing or failed checksum verification.",
-            "last_error_class": "model_artifact_unavailable",
-            "published_run_id": null,
-            "run_id": "6f1c2a9e-0000-4000-8000-000000000006"
-          },
-          {
-            "job_status": "failed",
-            "last_error": "Pinned artifact is missing or failed checksum verification.",
-            "last_error_class": "model_artifact_unavailable",
-            "run_id": "6f1c2a9e-0000-4000-8000-000000000006"
+            "in": "path",
+            "name": "sha256",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Sha256",
+              "type": "string"
+            }
           }
         ],
-        "x-contract-status": "canonical-blueprint-draft",
-        "x-executable": false,
-        "x-gate": "1",
-        "x-required-roles": [
-          "admin",
-          "researcher",
-          "operator"
-        ]
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Run Asset",
+        "tags": [
+          "runs"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
       }
     },
     "/v1/runs/{run_id}/export": {
@@ -4016,10 +4066,9 @@
         ]
       }
     },
-    "/v1/runs/{run_id}/kernels": {
+    "/v1/runs/{run_id}/export.{format}": {
       "get": {
-        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
-        "operationId": "draft_list_run_kernels",
+        "operationId": "get_export_v1_runs__run_id__export__format__get",
         "parameters": [
           {
             "in": "path",
@@ -4027,6 +4076,60 @@
             "required": true,
             "schema": {
               "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "format",
+            "required": true,
+            "schema": {
+              "pattern": "^(json|csv)$",
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Export",
+        "tags": [
+          "runs"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
+    "/v1/runs/{run_id}/kernels": {
+      "get": {
+        "operationId": "get_kernels_v1_runs__run_id__kernels_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
               "type": "string"
             }
           },
@@ -4035,18 +4138,38 @@
             "name": "after",
             "required": false,
             "schema": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
             }
           },
           {
             "in": "query",
-            "name": "view",
-            "required": true,
+            "name": "limit",
+            "required": false,
             "schema": {
-              "enum": [
-                "full",
-                "summary"
-              ],
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "projection",
+            "required": false,
+            "schema": {
+              "default": "full",
+              "pattern": "^(full|summary)$",
+              "title": "Projection",
               "type": "string"
             }
           }
@@ -4067,67 +4190,17 @@
                 }
               }
             },
-            "description": "Provisional response example; not an executable route."
+            "description": "Successful Response"
           },
-          "400": {
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -4135,32 +4208,17 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "List canonical kernel records",
+        "summary": "Get Kernels",
         "tags": [
-          "wg3-canonical-draft"
+          "runs"
         ],
-        "x-auth-before-gate": true,
-        "x-consumer-request-example": null,
-        "x-consumer-response-examples": [
-          {
-            "items": [],
-            "next_after": null
-          }
-        ],
-        "x-contract-status": "canonical-blueprint-draft",
-        "x-executable": false,
-        "x-gate": "1",
-        "x-required-roles": [
-          "admin",
-          "researcher",
-          "operator"
-        ]
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
       }
     },
-    "/v1/runs/{run_id}/sweep": {
+    "/v1/runs/{run_id}/manifest": {
       "get": {
-        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
-        "operationId": "draft_run_sweep",
+        "operationId": "get_manifest_v1_runs__run_id__manifest_get",
         "parameters": [
           {
             "in": "path",
@@ -4168,31 +4226,8 @@
             "required": true,
             "schema": {
               "format": "uuid",
+              "title": "Run Id",
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "min",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "in": "query",
-            "name": "max",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "in": "query",
-            "name": "step",
-            "required": true,
-            "schema": {
-              "type": "number"
             }
           }
         ],
@@ -4201,81 +4236,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SweepResponseDraft"
+                  "$ref": "#/components/schemas/RunManifest"
                 }
               }
             },
-            "description": "Provisional response example; not an executable route."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
+            "description": "Successful Response"
           },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -4283,32 +4258,64 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Explore read-only threshold sweep",
+        "summary": "Get Manifest",
         "tags": [
-          "wg3-canonical-draft"
+          "runs"
         ],
-        "x-auth-before-gate": true,
-        "x-consumer-request-example": null,
-        "x-consumer-response-examples": [
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
+    "/v1/runs/{run_id}/sweep": {
+      "get": {
+        "operationId": "get_sweep_v1_runs__run_id__sweep_get",
+        "parameters": [
           {
-            "points": [
-              {
-                "count_chalky_pct": 12.5,
-                "threshold": 0.5
-              }
-            ],
-            "read_only": true,
-            "stored_operational_threshold": 0.5
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
           }
         ],
-        "x-contract-status": "canonical-blueprint-draft",
-        "x-executable": false,
-        "x-gate": "1",
-        "x-required-roles": [
-          "admin",
-          "researcher",
-          "operator"
-        ]
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Sweep V1 Runs  Run Id  Sweep Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Sweep",
+        "tags": [
+          "runs"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
       }
     },
     "/v1/samples": {

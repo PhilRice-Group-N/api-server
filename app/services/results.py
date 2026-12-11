@@ -1,0 +1,168 @@
+"""Authorization and read projections for provisional run APIs."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.core_adapter.grainvision_results import sweep, validate_record
+from app.domain.identity_contract import Principal
+from app.repositories.results import ResultsRepository
+from app.schemas.results import KernelsPage, RunManifest, RunsPage, RunStatus
+
+_STAFF = frozenset({"admin", "researcher", "operator"})
+_SUMMARY = (
+    "kernel_id",
+    "kernel_index",
+    "grain_class",
+    "is_eligible_for_chalkiness",
+    "measurement_validity",
+    "invalid_reason",
+    "grain_pixels",
+    "chalky_pixels",
+    "r_chalk",
+    "is_chalky_at_050",
+)
+
+
+class ResultReadError(Exception):
+    def __init__(self, code: str, status_code: int) -> None:
+        self.code = code
+        self.status_code = status_code
+
+
+class ResultsService:
+    def __init__(self, factory: sessionmaker[Session]) -> None:
+        self.factory = factory
+
+    @staticmethod
+    def _authorize(job, principal: Principal) -> None:
+        if principal.role not in _STAFF and job.requested_by_user_id != principal.user_id:
+            raise ResultReadError("forbidden", 403)
+
+    def _job(self, repo: ResultsRepository, run_id: UUID, principal: Principal):
+        job = repo.job(run_id)
+        if job is None:
+            raise ResultReadError("not_found", 404)
+        self._authorize(job, principal)
+        return job
+
+    @staticmethod
+    def _status(job, run) -> RunStatus:
+        return RunStatus(
+            run_id=job.run_id,
+            job_id=job.id,
+            image_pair_id=job.image_pair_id,
+            status=job.status,
+            created_at=job.created_at,
+            finished_at=job.finished_at,
+            sealed=run is not None,
+        )
+
+    def status(self, run_id: UUID, principal: Principal) -> RunStatus:
+        with self.factory() as session:
+            repo = ResultsRepository(session)
+            job = self._job(repo, run_id, principal)
+            return self._status(job, repo.run(run_id))
+
+    def history(
+        self, principal: Principal, *, image_pair_id: UUID | None, after: str | None, limit: int
+    ) -> RunsPage:
+        cursor = None
+        if after:
+            try:
+                stamp, run = after.split("|", 1)
+                cursor = (datetime.fromisoformat(stamp), UUID(run))
+            except (ValueError, TypeError) as exc:
+                raise ResultReadError("validation_error", 422) from exc
+        with self.factory() as session:
+            repo = ResultsRepository(session)
+            rows = repo.history(
+                after=cursor,
+                limit=limit + 1,
+                image_pair_id=image_pair_id,
+                owner_id=None if principal.role in _STAFF else principal.user_id,
+            )
+            items = [self._status(job, run) for job, run in rows[:limit]]
+            next_after = None
+            if len(rows) > limit and items:
+                last = rows[limit - 1][0]
+                next_after = f"{last.created_at.isoformat()}|{last.run_id}"
+            return RunsPage(items=items, next_after=next_after)
+
+    def _sealed(self, repo: ResultsRepository, run_id: UUID, principal: Principal):
+        self._job(repo, run_id, principal)
+        seal = repo.seal(run_id)
+        if seal is None:
+            raise ResultReadError("not_found", 404)
+        return seal
+
+    def kernels(
+        self,
+        run_id: UUID,
+        principal: Principal,
+        *,
+        after: int | None,
+        limit: int,
+        projection: str,
+    ) -> KernelsPage:
+        with self.factory() as session:
+            repo = ResultsRepository(session)
+            self._sealed(repo, run_id, principal)
+            rows = repo.kernels(run_id, after=after, limit=limit + 1)
+            page = rows[:limit]
+            items = [row.record_json for row in page]
+            if projection == "summary":
+                items = [{key: item[key] for key in _SUMMARY} for item in items]
+            return KernelsPage(
+                items=items, next_after=page[-1].kernel_index if len(rows) > limit else None
+            )
+
+    def manifest(self, run_id: UUID, principal: Principal) -> RunManifest:
+        with self.factory() as session:
+            repo = ResultsRepository(session)
+            seal = self._sealed(repo, run_id, principal)
+            run = repo.run(run_id)
+            pair = repo.pair(run.image_pair_id)
+            assets = {"rgb": f"/v1/runs/{run_id}/assets/{pair.rgb_sha256}"}
+            if pair.nir_sha256:
+                assets["nir"] = f"/v1/runs/{run_id}/assets/{pair.nir_sha256}"
+            if pair.source_manifest_sha256:
+                assets["source_manifest"] = (
+                    f"/v1/runs/{run_id}/assets/{pair.source_manifest_sha256}"
+                )
+            return RunManifest(
+                run_id=run_id,
+                manifest=seal.manifest_json,
+                inference_location=run.inference_location,
+                config_sha256=run.config_sha256,
+                artifact_sha256=run.artifact_sha256,
+                assets=assets,
+            )
+
+    def asset_allowed(self, run_id: UUID, sha256: str, principal: Principal) -> None:
+        with self.factory() as session:
+            repo = ResultsRepository(session)
+            self._sealed(repo, run_id, principal)
+            run = repo.run(run_id)
+            pair = repo.pair(run.image_pair_id)
+            if sha256 not in {pair.rgb_sha256, pair.nir_sha256, pair.source_manifest_sha256}:
+                raise ResultReadError("not_found", 404)
+
+    def export(self, run_id: UUID, principal: Principal, format: str) -> tuple[bytes, str]:
+        with self.factory() as session:
+            seal = self._sealed(ResultsRepository(session), run_id, principal)
+            return (
+                (seal.json_bytes, seal.json_sha256)
+                if format == "json"
+                else (seal.csv_bytes, seal.csv_sha256)
+            )
+
+    def sweep(self, run_id: UUID, principal: Principal) -> dict:
+        with self.factory() as session:
+            repo = ResultsRepository(session)
+            self._sealed(repo, run_id, principal)
+            records = [validate_record(row.record_json) for row in repo.all_kernels(run_id)]
+            return sweep(str(run_id), records).model_dump(mode="json")

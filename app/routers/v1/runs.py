@@ -1,0 +1,149 @@
+"""Authenticated provisional run reads, sweeps, and sealed exports."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Path, Query, Request, Security
+from fastapi.responses import StreamingResponse
+from fastapi.security import HTTPBearer
+
+from app.domain.identity_contract import Principal
+from app.errors import GrainVisionError, ServiceUnavailableError
+from app.schemas.results import KernelsPage, RunManifest, RunsPage, RunStatus
+from app.security.dependencies import get_principal
+from app.services.assets import AssetError, AssetService
+from app.services.results import ResultReadError, ResultsService
+
+router = APIRouter(
+    prefix="/v1/runs", tags=["runs"], dependencies=[Security(HTTPBearer(auto_error=False))]
+)
+
+
+def _service(request: Request) -> ResultsService:
+    factory = getattr(request.app.state, "session_factory", None)
+    if factory is None:
+        raise ServiceUnavailableError("Result service is not configured.")
+    return ResultsService(factory)
+
+
+def _call(operation):
+    try:
+        return operation()
+    except ResultReadError as exc:
+        raise GrainVisionError(
+            "Run result is unavailable."
+            if exc.status_code == 404
+            else "This action is not permitted.",
+            error_code=exc.code,
+            status_code=exc.status_code,
+        ) from None
+
+
+@router.get("", response_model=RunsPage)
+def list_runs(
+    request: Request,
+    principal: Annotated[Principal, Depends(get_principal)],
+    image_pair_id: UUID | None = None,
+    after: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> RunsPage:
+    return _call(
+        lambda: _service(request).history(
+            principal, image_pair_id=image_pair_id, after=after, limit=limit
+        )
+    )
+
+
+@router.get("/{run_id}", response_model=RunStatus)
+def get_run(
+    run_id: UUID, request: Request, principal: Annotated[Principal, Depends(get_principal)]
+) -> RunStatus:
+    return _call(lambda: _service(request).status(run_id, principal))
+
+
+@router.get("/{run_id}/kernels", response_model=KernelsPage)
+def get_kernels(
+    run_id: UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_principal)],
+    after: Annotated[int | None, Query(ge=0)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    projection: Annotated[str, Query(pattern="^(full|summary)$")] = "full",
+) -> KernelsPage:
+    return _call(
+        lambda: _service(request).kernels(
+            run_id, principal, after=after, limit=limit, projection=projection
+        )
+    )
+
+
+@router.get("/{run_id}/manifest", response_model=RunManifest)
+def get_manifest(
+    run_id: UUID, request: Request, principal: Annotated[Principal, Depends(get_principal)]
+) -> RunManifest:
+    return _call(lambda: _service(request).manifest(run_id, principal))
+
+
+@router.get("/{run_id}/sweep")
+def get_sweep(
+    run_id: UUID, request: Request, principal: Annotated[Principal, Depends(get_principal)]
+) -> dict:
+    return _call(lambda: _service(request).sweep(run_id, principal))
+
+
+@router.get("/{run_id}/export.{format}", response_class=StreamingResponse)
+def get_export(
+    run_id: UUID,
+    format: Annotated[str, Path(pattern="^(json|csv)$")],
+    request: Request,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> StreamingResponse:
+    data, digest = _call(lambda: _service(request).export(run_id, principal, format))
+    media_type = "application/json" if format == "json" else "text/csv"
+    return StreamingResponse(
+        iter((data,)),
+        media_type=media_type,
+        headers={
+            "Content-Length": str(len(data)),
+            "ETag": f'"{digest}"',
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@router.get("/{run_id}/assets/{sha256}", response_class=StreamingResponse)
+def get_run_asset(
+    run_id: UUID,
+    sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
+    request: Request,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> StreamingResponse:
+    _call(lambda: _service(request).asset_allowed(run_id, sha256, principal))
+    asset_service = AssetService(
+        request.app.state.capture_uow_factory, request.app.state.blob_store
+    )
+    try:
+        content = asset_service.open_image(sha256)
+    except AssetError as exc:
+        raise GrainVisionError(
+            exc.message, error_code=exc.code, status_code=exc.status_code
+        ) from None
+
+    def stream() -> Iterator[bytes]:
+        try:
+            yield from content.iter_chunks()
+        finally:
+            content.close()
+
+    return StreamingResponse(
+        stream(),
+        media_type=content.record.media_type,
+        headers={
+            "Content-Length": str(content.record.byte_size),
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

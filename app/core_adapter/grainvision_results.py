@@ -10,6 +10,7 @@ from grainvision_core import (  # noqa: TID251
     KernelMeasurementRecord,
     canonical_json_bytes,
     canonical_sha256,
+    compute_sample_summary,
     decode_coco_rle,
     encode_coco_rle,
     serialize_projected_csv,
@@ -20,6 +21,7 @@ __all__ = [
     "GV_KERNEL_SCHEMA_VERSION",
     "decode_coco_rle",
     "encode_coco_rle",
+    "sample_summary",
     "seal_payload",
     "sweep",
     "validate_mask",
@@ -63,3 +65,7 @@ def validate_mask(rle: dict[str, Any], *, max_chars: int = 65536) -> tuple[str, 
 
 def sweep(run_id: str, records: list[KernelMeasurementRecord]):
     return sweep_thresholds_040_060(run_id, records)
+
+
+def sample_summary(records: list[KernelMeasurementRecord]):
+    return compute_sample_summary(records)
