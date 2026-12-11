@@ -286,3 +286,73 @@ def test_kernels_three_page_walk(queue_env):
             if after is None:
                 break
     assert seen == [1, 2, 3]
+
+
+def test_dataset_replay_source_manifest_link_streams_octet_stream(queue_env):
+    image = b"\x89PNG\r\n\x1a\nreplay-rgb"
+    manifest_bytes = b'{"dataset":"replay","frames":[0]}\n'
+    image_sha = hashlib.sha256(image).hexdigest()
+    manifest_sha = hashlib.sha256(manifest_bytes).hexdigest()
+    other = b"unrelated-octet-stream"
+    other_sha = hashlib.sha256(other).hexdigest()
+    engine = queue_env[0]
+    rows = (
+        (image_sha, "rgb", "image/png", image, 1),
+        (manifest_sha, "source_manifest", "application/octet-stream", manifest_bytes, None),
+        (other_sha, "source_manifest", "application/octet-stream", other, None),
+    )
+    with engine.begin() as conn:
+        for sha, role, media_type, payload, size in rows:
+            conn.execute(
+                Asset.__table__.insert().values(
+                    sha256=sha,
+                    first_registered_role=role,
+                    media_type=media_type,
+                    byte_size=len(payload),
+                    width_px=size,
+                    height_px=size,
+                    storage_backend="local_fs",
+                    created_at=NOW,
+                    purged_at=None,
+                )
+            )
+    with engine.connect() as conn:
+        sample_id = conn.execute(
+            select(CaptureSession.sample_id)
+            .join(ImagePair, ImagePair.session_id == CaptureSession.id)
+            .where(ImagePair.id == queue_env[3])
+        ).scalar_one()
+    capture_id = seed_session(engine, sample_id, user_id=queue_env[2].user_id)
+    pair_id = seed_pair(
+        engine,
+        capture_id,
+        rgb_sha256=image_sha,
+        source_manifest_sha256=manifest_sha,
+        user_id=queue_env[2].user_id,
+    )
+    app, claimed, owner = _setup((engine, queue_env[1], queue_env[2], pair_id, queue_env[4]))
+    for sha, _role, _media, payload, _size in rows:
+        app.state.blob_store.put(io.BytesIO(payload), expected_sha256=sha)
+    run = str(claimed.run_id)
+    with TestClient(app) as client:
+        assets = client.get(f"/v1/runs/{run}/manifest").json()["assets"]
+        link = assets["source_manifest"]
+        assert link == f"/v1/runs/{run}/assets/{manifest_sha}"
+        response = client.get(link)
+        assert response.status_code == 200
+        assert response.content == manifest_bytes
+        assert response.headers["content-type"] == "application/octet-stream"
+        assert response.headers["cache-control"] == "private, no-store"
+        assert response.headers["x-content-type-options"] == "nosniff"
+        image_response = client.get(assets["rgb"])
+        assert image_response.status_code == 200 and image_response.content == image
+        assert image_response.headers["content-type"] == "image/png"
+        # Non-image bytes not linked to this run's pair stay unreachable.
+        assert client.get(f"/v1/runs/{run}/assets/{other_sha}").status_code == 404
+
+        app.dependency_overrides[get_principal] = lambda: Principal(uuid4(), "evaluator", "Other")
+        assert client.get(link).status_code == 403
+        app.dependency_overrides[get_principal] = lambda: Principal(uuid4(), "operator", "Other")
+        assert client.get(link).status_code == 403
+        app.dependency_overrides.pop(get_principal)
+        assert client.get(link).status_code == 401

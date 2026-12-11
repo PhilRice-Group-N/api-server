@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy.orm import Session, sessionmaker
@@ -149,14 +150,20 @@ class ResultsService:
                 assets=assets,
             )
 
-    def asset_allowed(self, run_id: UUID, sha256: str, principal: Principal) -> None:
+    def asset_allowed(
+        self, run_id: UUID, sha256: str, principal: Principal
+    ) -> Literal["image", "source_manifest"]:
+        """Authorize a run asset and return which reader may serve it."""
         with self.factory() as session:
             repo = ResultsRepository(session)
             self._sealed(repo, run_id, principal)
             run = repo.run(run_id)
             pair = repo.pair(run.image_pair_id)
-            if sha256 not in {pair.rgb_sha256, pair.nir_sha256, pair.source_manifest_sha256}:
-                raise ResultReadError("not_found", 404)
+            if sha256 in {pair.rgb_sha256, pair.nir_sha256}:
+                return "image"
+            if pair.source_manifest_sha256 is not None and sha256 == pair.source_manifest_sha256:
+                return "source_manifest"
+            raise ResultReadError("not_found", 404)
 
     def export(self, run_id: UUID, principal: Principal, format: str) -> tuple[bytes, str]:
         with self.factory() as session:

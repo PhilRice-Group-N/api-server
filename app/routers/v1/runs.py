@@ -121,12 +121,16 @@ def get_run_asset(
     request: Request,
     principal: Annotated[Principal, Depends(get_principal)],
 ) -> StreamingResponse:
-    _call(lambda: _service(request).asset_allowed(run_id, sha256, principal))
+    kind = _call(lambda: _service(request).asset_allowed(run_id, sha256, principal))
     asset_service = AssetService(
         request.app.state.capture_uow_factory, request.app.state.blob_store
     )
     try:
-        content = asset_service.open_image(sha256)
+        content = (
+            asset_service.open_source_manifest(sha256)
+            if kind == "source_manifest"
+            else asset_service.open_image(sha256)
+        )
     except AssetError as exc:
         raise GrainVisionError(
             exc.message, error_code=exc.code, status_code=exc.status_code
