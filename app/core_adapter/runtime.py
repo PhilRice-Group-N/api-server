@@ -10,6 +10,9 @@ from grainvision_core.quantification import (  # noqa: TID251
     quantify_paradigm_1,
     quantify_paradigm_2,
 )
+from grainvision_core.registration import (  # noqa: TID251
+    CalibrationProfile as CoreCalibrationProfile,
+)
 from grainvision_core.registration import register_nir_to_rgb_ecc  # noqa: TID251
 from grainvision_core.runtime import (  # noqa: TID251
     ModelArmManifest,
@@ -17,6 +20,12 @@ from grainvision_core.runtime import (  # noqa: TID251
     compute_artifact_identity_sha256,
     fuse_model_c_dual_branch,
 )
+
+
+class InferenceInputError(ValueError):
+    def __init__(self, code: str) -> None:
+        self.code = code
+        super().__init__(code)
 
 
 def model_manifest(row, primary: Path, secondary: Path | None = None) -> ModelArmManifest:
@@ -38,6 +47,7 @@ def model_manifest(row, primary: Path, secondary: Path | None = None) -> ModelAr
 __all__ = [
     "OnnxArmPredictor",
     "Paradigm2Config",
+    "InferenceInputError",
     "compute_artifact_identity_sha256",
     "encode_coco_rle",
     "fuse_model_c_dual_branch",
@@ -58,14 +68,15 @@ def infer(manifest, predictor, rgb_bytes: bytes, nir_bytes: bytes | None, contex
     from PIL import Image
 
     with Image.open(BytesIO(rgb_bytes)) as image:
-        rgb = np.asarray(image.convert("RGB"), dtype=np.uint8)[:, :, ::-1]
+        rgb = np.asarray(image.convert("RGB"), dtype=np.uint8)
+    bgr = rgb[:, :, ::-1]
     nir = None
     if nir_bytes is not None:
         with Image.open(BytesIO(nir_bytes)) as image:
             nir = np.asarray(image.convert("L"), dtype=np.uint8)
     if manifest.model_arm in ("B_nir", "C_dual_branch", "D_4ch_early_fusion") and nir is None:
-        raise ValueError("input_channel_mismatch")
-    registration = register_nir_to_rgb_ecc(rgb, nir) if nir is not None else None
+        raise InferenceInputError("input_channel_mismatch")
+    registration = register_nir_to_rgb_ecc(bgr, nir) if nir is not None else None
     aligned = (
         registration.aligned_nir if registration and registration.status == "converged" else None
     )
@@ -77,12 +88,12 @@ def infer(manifest, predictor, rgb_bytes: bytes, nir_bytes: bytes | None, contex
         nir_predictions = []
     elif manifest.model_arm == "D_4ch_early_fusion":
         if aligned is None:
-            raise ValueError("registration_failed")
+            raise InferenceInputError("registration_failed")
         predictions = predictor.predict(np.dstack((rgb, aligned)))
         nir_predictions = []
     else:
         if aligned is None:
-            raise ValueError("registration_failed")
+            raise InferenceInputError("registration_failed")
         predictions, nir_predictions = predictor.predict_dual_branch(
             rgb, np.repeat(aligned[:, :, None], 3, axis=2)
         )
@@ -117,13 +128,22 @@ def infer(manifest, predictor, rgb_bytes: bytes, nir_bytes: bytes | None, contex
     elif paradigm == "paradigm_2_modular_nir":
         calibration = context.get("calibration")
         if calibration is None or not calibration["is_valid"]:
-            raise ValueError("calibration_invalid")
-        config = Paradigm2Config(
+            raise InferenceInputError("calibration_invalid")
+        profile = CoreCalibrationProfile(
+            profile_id=context["calibration_profile_id"],
+            px_per_mm=calibration["px_per_mm"],
+            reprojection_rms_px=calibration["reprojection_rms_px"],
+            expected_width_px=calibration["image_width_px"],
+            expected_height_px=calibration["image_height_px"],
             nir_chalky_polarity=calibration["nir_chalky_polarity"],
-            clear_ref_intensity=(calibration["nir_clear_min"] + calibration["nir_clear_max"]) / 2,
-            chalky_ref_intensity=(calibration["nir_chalky_min"] + calibration["nir_chalky_max"])
-            / 2,
+            is_expired=calibration["is_expired"],
+            clear_ref_intensity=None,
+            chalky_ref_intensity=None,
         )
+        try:
+            config = Paradigm2Config.from_profile(profile)
+        except ValueError as exc:
+            raise InferenceInputError("calibration_reference_unavailable") from exc
         outcomes = quantify_paradigm_2(
             [item.mask for item in parents],
             [item.class_name for item in parents],
@@ -133,7 +153,7 @@ def infer(manifest, predictor, rgb_bytes: bytes, nir_bytes: bytes | None, contex
             valid_overlap_mask=overlap,
         )
     else:
-        raise ValueError("quantification_unsupported")
+        raise InferenceInputError("quantification_unsupported")
     common = dict(
         run_id=context["run_id"],
         sample_id=context["sample_id"],

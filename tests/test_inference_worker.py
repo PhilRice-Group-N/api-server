@@ -4,6 +4,7 @@ from io import BytesIO
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 from PIL import Image
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
@@ -136,9 +137,7 @@ def test_same_provenance_seals_identically_in_fresh_databases(migrated_db_url, t
 
     from alembic import command
     from app.db.engine import create_db_engine
-    from app.models.analysis import JobAttempt, ModelArtifact
-    from app.services.job_queue import ClaimedJob, JobQueueService
-    from app.services.result_publisher import build_publish
+    from app.models.analysis import ModelArtifact
     from tests.capture_support import (
         NOW,
         seed_asset,
@@ -150,13 +149,11 @@ def test_same_provenance_seals_identically_in_fresh_databases(migrated_db_url, t
     )
     from tests.conftest import make_alembic_config
     from tests.pg_isolation import disposable_postgres_database
-    from tests.test_result_publisher import _payload
 
     fixed_job = UUID("11111111-1111-4111-8111-111111111111")
     fixed_run = UUID("22222222-2222-4222-8222-222222222222")
     fixed_pair = UUID("33333333-3333-4333-8333-333333333333")
     fixed_artifact = UUID("44444444-4444-4444-8444-444444444444")
-    claimed = ClaimedJob(fixed_job, fixed_run, 1, 1, "fixed-test-worker")
 
     def publish_in(url):
         engine = create_db_engine(url)
@@ -199,29 +196,27 @@ def test_same_provenance_seals_identically_in_fresh_databases(migrated_db_url, t
                         config_sha256="a" * 64,
                         inference_location="host_api",
                         requested_by_user_id=users["admin"],
-                        status="running",
-                        attempt_count=1,
+                        status="queued",
+                        attempt_count=0,
                         max_attempts=3,
-                        worker_lease_id=claimed.worker_lease_id,
-                        lease_generation=1,
-                        lease_expires_at_ms=4102444800000,
+                        worker_lease_id=None,
+                        lease_generation=0,
+                        lease_expires_at_ms=None,
                         next_attempt_at_ms=0,
                         created_at=NOW,
                         updated_at=NOW,
                     )
                 )
-                conn.execute(
-                    JobAttempt.__table__.insert().values(
-                        id=UUID("55555555-5555-4555-8555-555555555555"),
-                        job_id=fixed_job,
-                        attempt_no=1,
-                        lease_generation=1,
-                        worker_lease_id=claimed.worker_lease_id,
-                        started_at=NOW,
-                    )
-                )
-            env = (engine, None, None, fixed_pair, fixed_artifact)
-            assert JobQueueService(engine).complete(claimed, build_publish(_payload(claimed, env)))
+            worker = InferenceWorker(
+                engine,
+                Settings(),
+                FixtureStorage(),
+                FixtureRegistry(),
+                FixturePredictor,
+                worker_lease_id="fixed-test-worker",
+                hardware_profile="fixed-test-host",
+            )
+            assert worker.run_once()
             with Session(engine) as session:
                 seal = session.get(RunSeal, fixed_run)
                 return seal.json_bytes, seal.csv_bytes, seal.json_sha256, seal.csv_sha256
@@ -243,3 +238,185 @@ def test_same_provenance_seals_identically_in_fresh_databases(migrated_db_url, t
             second = second.url
         command.upgrade(make_alembic_config(second), "head")
         assert first == publish_in(second)
+
+
+def test_missing_nir_has_typed_permanent_code(queue_env):
+    enqueue(queue_env)
+    engine = queue_env[0]
+
+    class NirRegistry(FixtureRegistry):
+        def resolve(self, artifact_id):
+            manifest = super().resolve(artifact_id)
+            manifest.model_arm = "B_nir"
+            return manifest
+
+    worker = InferenceWorker(engine, Settings(), FixtureStorage(), NirRegistry(), FixturePredictor)
+    assert worker.run_once()
+    with Session(engine) as session:
+        job = session.execute(select(JobQueue)).scalar_one()
+        assert job.status == "failed" and job.last_error == "input_channel_mismatch"
+        assert session.execute(select(func.count()).select_from(AnalysisRun)).scalar_one() == 0
+
+
+def test_unexpected_inference_error_is_fenced_without_logging_secret(
+    queue_env, monkeypatch, caplog
+):
+    enqueue(queue_env)
+    engine = queue_env[0]
+    worker = InferenceWorker(
+        engine, Settings(), FixtureStorage(), FixtureRegistry(), FixturePredictor
+    )
+
+    def fail_infer(*_args):
+        raise RuntimeError("secret-test-token")
+
+    monkeypatch.setattr("app.services.inference_worker.infer", fail_infer)
+    assert worker.run_once()
+    with Session(engine) as session:
+        job = session.execute(select(JobQueue)).scalar_one()
+        assert job.status == "failed" and job.last_error == "inference_failed"
+        assert session.execute(select(func.count()).select_from(AnalysisRun)).scalar_one() == 0
+    assert "secret-test-token" not in caplog.text
+
+
+def test_unloadable_onnx_is_permanent_artifact_error(queue_env, tmp_path):
+    from hashlib import sha256
+    from uuid import uuid4
+
+    from app.core_adapter.runtime import compute_artifact_identity_sha256, model_manifest
+    from app.models.analysis import ModelArtifact
+    from app.services.artifact_registry import ArtifactRegistry
+    from tests.capture_support import NOW, seed_asset
+
+    content = b"test-only non-onnx model"
+    digest = sha256(content).hexdigest()
+    (tmp_path / digest).write_bytes(content)
+    seed_asset(queue_env[0], digest)
+    artifact_id = uuid4()
+    fields = dict(
+        id=artifact_id,
+        family="yolo11n-seg",
+        arm_code="A_rgb",
+        version_tag="bad",
+        runtime_format="onnx",
+        precision="fp32",
+        sha256=digest,
+        secondary_sha256=None,
+        artifact_manifest_sha256=digest,
+        input_channels=3,
+        input_size=640,
+        class_map_json={},
+        registered_by_user_id=queue_env[2].user_id,
+        created_at=NOW,
+    )
+    fields["artifact_identity_sha256"] = compute_artifact_identity_sha256(
+        model_manifest(SimpleNamespace(**fields), tmp_path / digest)
+    )
+    with queue_env[0].begin() as conn:
+        conn.execute(ModelArtifact.__table__.insert().values(**fields))
+    enqueue(queue_env, model_artifact_id=artifact_id)
+    worker = InferenceWorker(
+        queue_env[0], Settings(), FixtureStorage(), ArtifactRegistry(queue_env[0], tmp_path)
+    )
+    assert worker.run_once()
+    with Session(queue_env[0]) as session:
+        job = session.execute(select(JobQueue)).scalar_one()
+        assert job.status == "failed" and job.last_error == "artifact_unsupported"
+        assert session.execute(select(func.count()).select_from(AnalysisRun)).scalar_one() == 0
+        assert session.execute(select(func.count()).select_from(RunSeal)).scalar_one() == 0
+
+
+@pytest.mark.parametrize(
+    ("case", "code"),
+    [
+        ("missing", "artifact_missing"),
+        ("checksum", "artifact_checksum_mismatch"),
+        ("identity", "artifact_identity_mismatch"),
+        ("retired", "artifact_retired"),
+        ("unsupported", "artifact_unsupported"),
+        ("swapped", "artifact_checksum_mismatch"),
+    ],
+)
+def test_real_registry_failure_matrix(queue_env, tmp_path, case, code):
+    from hashlib import sha256
+    from uuid import uuid4
+
+    from app.core_adapter.runtime import compute_artifact_identity_sha256, model_manifest
+    from app.models.analysis import ModelArtifact
+    from app.services.artifact_registry import ArtifactRegistry
+    from tests.capture_support import NOW, seed_asset
+
+    engine, _, principal, pair_id, _ = queue_env
+    content = b"test-only-model-not-onnx"
+    digest = sha256(content).hexdigest()
+    seed_asset(engine, digest)
+    path = tmp_path / digest
+    if case not in {"missing", "checksum"}:
+        path.write_bytes(content)
+    elif case == "checksum":
+        path.write_bytes(b"tampered")
+    artifact_id = uuid4()
+    fields = dict(
+        id=artifact_id,
+        family="yolo11n-seg",
+        arm_code="A_rgb",
+        version_tag="matrix",
+        runtime_format="ncnn" if case == "unsupported" else "onnx",
+        precision="fp32",
+        sha256=digest,
+        secondary_sha256=None,
+        artifact_manifest_sha256=digest,
+        input_channels=3,
+        input_size=640,
+        class_map_json={},
+        registered_by_user_id=principal.user_id,
+        created_at=NOW,
+        retired_at=NOW if case == "retired" else None,
+    )
+    fields["artifact_identity_sha256"] = (
+        "f" * 64
+        if case == "identity"
+        else compute_artifact_identity_sha256(model_manifest(SimpleNamespace(**fields), path))
+    )
+    with engine.begin() as conn:
+        conn.execute(ModelArtifact.__table__.insert().values(**fields))
+        if case == "retired":
+            conn.execute(
+                JobQueue.__table__.insert().values(
+                    id=uuid4(),
+                    run_id=uuid4(),
+                    idempotency_key="retired-matrix",
+                    request_sha256="e" * 64,
+                    image_pair_id=pair_id,
+                    model_artifact_id=artifact_id,
+                    quantification_paradigm="paradigm_1_end_to_end",
+                    runtime_config_json={},
+                    config_sha256="a" * 64,
+                    inference_location="host_api",
+                    requested_by_user_id=principal.user_id,
+                    status="queued",
+                    attempt_count=0,
+                    max_attempts=3,
+                    lease_generation=0,
+                    next_attempt_at_ms=0,
+                    created_at=NOW,
+                    updated_at=NOW,
+                )
+            )
+    if case != "retired":
+        enqueue(queue_env, model_artifact_id=artifact_id)
+
+    class SwappingRegistry(ArtifactRegistry):
+        def resolve(self, artifact_id):
+            manifest = super().resolve(artifact_id)
+            path.write_bytes(b"swapped-after-verify")
+            return manifest
+
+    registry_class = SwappingRegistry if case == "swapped" else ArtifactRegistry
+    worker = InferenceWorker(engine, Settings(), FixtureStorage(), registry_class(engine, tmp_path))
+    assert worker.run_once()
+    with Session(engine) as session:
+        job = session.execute(select(JobQueue)).scalar_one()
+        assert job.status == "failed" and job.last_error == code
+        assert session.execute(select(func.count()).select_from(AnalysisRun)).scalar_one() == 0
+        assert session.execute(select(func.count()).select_from(RunSeal)).scalar_one() == 0
