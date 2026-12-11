@@ -73,6 +73,12 @@ def test_lost_lease_during_inference_publishes_nothing(queue_env):
             with engine.begin() as conn:
                 conn.execute(JobQueue.__table__.update().values(worker_lease_id="other-worker"))
             time.sleep(1.5)  # let the heartbeat observe the loss
+            # Hand the lease back so the final renew would pass: only the heartbeat's
+            # lost flag can stop publication here.
+            with engine.begin() as conn:
+                conn.execute(
+                    JobQueue.__table__.update().values(worker_lease_id=worker.worker_lease_id)
+                )
             return super().predict(image)
 
     worker.predictor_factory = StolenPredictor
