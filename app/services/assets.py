@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from types import TracebackType
 from typing import BinaryIO, Final, cast
@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 
 _READ_CHUNK_SIZE: Final[int] = 1024 * 1024
 _STREAM_CHUNK_SIZE: Final[int] = 64 * 1024
+SOURCE_MANIFEST_MEDIA_TYPE: Final[str] = "application/octet-stream"
 _SPOOL_MAX_BYTES: Final[int] = 8 * 1024 * 1024
 
 
@@ -262,6 +263,20 @@ class AssetService:
             raise _database_error() from None
 
     def open_image(self, sha256: str) -> AssetContent:
+        return self._open(
+            sha256,
+            lambda media_type: media_type.startswith("image/") and len(media_type) > len("image/"),
+        )
+
+    def open_source_manifest(self, sha256: str) -> AssetContent:
+        """Open a dataset-replay source manifest, registered as application/octet-stream.
+
+        Callers must first authorize that ``sha256`` is the source manifest of a pair the
+        principal may read; this reader never serves images or other media types.
+        """
+        return self._open(sha256, lambda media_type: media_type == SOURCE_MANIFEST_MEDIA_TYPE)
+
+    def _open(self, sha256: str, accepts: Callable[[str], bool]) -> AssetContent:
         if not is_valid_sha256(sha256):
             raise _not_found_error()
 
@@ -271,12 +286,7 @@ class AssetService:
         except StorageUnavailable:
             raise _database_error() from None
 
-        if (
-            record is None
-            or record.purged_at is not None
-            or not record.media_type.startswith("image/")
-            or len(record.media_type) <= len("image/")
-        ):
+        if record is None or record.purged_at is not None or not accepts(record.media_type):
             raise _not_found_error()
 
         if record.storage_backend != self._store.backend_name:
@@ -297,6 +307,7 @@ class AssetService:
 
 
 __all__ = [
+    "SOURCE_MANIFEST_MEDIA_TYPE",
     "AssetContent",
     "AssetError",
     "AssetService",

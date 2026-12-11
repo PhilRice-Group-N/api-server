@@ -53,4 +53,4 @@ select = ["E", "F", "I", "UP", "B", "TID"]
 "supabase".msg = "The supabase Python client is not permitted; use SQLAlchemy/psycopg or app.integrations (SB-01..SB-04)."
 "argon2".msg = "Password hashing is not used in api-server; human identity uses Supabase Auth (SB-02)."
 "jwt".msg = "JWT verification is out of scope for WG-1 and belongs in app.security in WG-4."
-"grainvision_core".msg = "grainvision_core may only be imported in app.core_adapter.grainvision_qc (ADR-3)."
+"grainvision_core".msg = "grainvision_core may only be imported in app.core_adapter modules (ADR-3)."

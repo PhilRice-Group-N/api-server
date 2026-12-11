@@ -20,7 +20,7 @@ from app.domain.capture_contract import (
     UserCreator,
 )
 from app.domain.identity_contract import AuditEventRecord, Principal, StorageUnavailable
-from app.services.assets import AssetError, AssetService
+from app.services.assets import SOURCE_MANIFEST_MEDIA_TYPE, AssetError, AssetService
 from app.services.image_probe import (
     ImageProbeError,
     SpooledUpload,
@@ -355,7 +355,7 @@ class PairIngestService:
                 if manifest_upload is not None:
                     self._asset_service.register(
                         manifest_upload.rewind(),
-                        media_type="application/octet-stream",
+                        media_type=SOURCE_MANIFEST_MEDIA_TYPE,
                         first_registered_role="source_manifest",
                         expected_sha256=metadata.source_manifest_sha256,
                     )

@@ -1128,6 +1128,13 @@ def test_ac8_route_inventory_declares_roles_and_openapi_bearer_security() -> Non
         ("POST", "/v1/sessions/{session_id}/pairs"): frozenset({"admin", "researcher", "operator"}),
         ("GET", "/v1/image-pairs/{pair_id}"): frozenset({"admin", "researcher", "operator"}),
         ("GET", "/v1/assets/{sha256}"): frozenset({"admin", "researcher", "operator"}),
+        ("GET", "/v1/runs"): all_active_roles,
+        ("GET", "/v1/runs/{run_id}"): all_active_roles,
+        ("GET", "/v1/runs/{run_id}/kernels"): all_active_roles,
+        ("GET", "/v1/runs/{run_id}/manifest"): all_active_roles,
+        ("GET", "/v1/runs/{run_id}/sweep"): all_active_roles,
+        ("GET", "/v1/runs/{run_id}/export.{format}"): all_active_roles,
+        ("GET", "/v1/runs/{run_id}/assets/{sha256}"): all_active_roles,
     }
 
     schema = app.openapi()
@@ -1139,5 +1146,12 @@ def test_ac8_route_inventory_declares_roles_and_openapi_bearer_security() -> Non
         ("/v1/users", "post"),
         ("/v1/users/{user_id}", "get"),
         ("/v1/users/{user_id}", "patch"),
+        ("/v1/runs", "get"),
+        ("/v1/runs/{run_id}", "get"),
+        ("/v1/runs/{run_id}/kernels", "get"),
+        ("/v1/runs/{run_id}/manifest", "get"),
+        ("/v1/runs/{run_id}/sweep", "get"),
+        ("/v1/runs/{run_id}/export.{format}", "get"),
+        ("/v1/runs/{run_id}/assets/{sha256}", "get"),
     ):
         assert schema["paths"][path][method]["security"] == [{"HTTPBearer": []}]

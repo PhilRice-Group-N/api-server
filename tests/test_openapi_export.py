@@ -183,18 +183,13 @@ def test_openapi_document_is_structurally_valid_and_has_complete_route_tiers() -
     assert session_contract["auth"] == "human_or_device"
     assert "device" in session_contract["roles"]
     assert "own device_id" in session_contract["device_scope"]
-    assert document["paths"]["/v1/runs"]["get"]["x-contract-status"] == (
-        "proposed-unapproved-od-b01"
-    )
+    assert document["paths"]["/v1/runs"]["get"]["x-contract-status"] == "implemented-provisional"
     run_list_fixture = _json("fixtures/wg3/run-list-v1.json")
     query_schema = schemas["RunListQueryDraft"]
     Draft202012Validator(query_schema, format_checker=Draft202012Validator.FORMAT_CHECKER).validate(
         run_list_fixture["query"]
     )
-    assert (
-        document["paths"]["/v1/runs"]["get"]["x-consumer-query-example"]
-        == run_list_fixture["query"]
-    )
+    assert "x-consumer-query-example" not in document["paths"]["/v1/runs"]["get"]
 
 
 def test_identity_fixtures_round_trip_through_merged_pydantic_models() -> None:

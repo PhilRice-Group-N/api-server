@@ -552,7 +552,7 @@ def test_m1_restricted_login_and_runtime_health(migrated_db_url: str, role: str 
                 with TestClient(create_app(settings)) as client:
                     response = client.get("/v1/health")
                 assert response.status_code == 200
-                assert response.json()["alembic_current_revision"] == "0003_analysis"
+                assert response.json()["alembic_current_revision"] == "0004_results"
             finally:
                 runtime.dispose()
 
@@ -646,7 +646,7 @@ def test_m1_two_databases_share_group_across_setup_and_cleanup(
                                     conn.exec_driver_sql(
                                         "SELECT version_num FROM public.alembic_version"
                                     ).scalar_one()
-                                    == "0003_analysis"
+                                    == "0004_results"
                                 )
                         finally:
                             departing_runtime.dispose()
@@ -656,7 +656,7 @@ def test_m1_two_databases_share_group_across_setup_and_cleanup(
                                 conn.exec_driver_sql(
                                     "SELECT version_num FROM public.alembic_version"
                                 ).scalar_one()
-                                == "0003_analysis"
+                                == "0004_results"
                             )
                 with runtime.connect() as conn:
                     assert conn.exec_driver_sql(

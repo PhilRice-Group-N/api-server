@@ -32,6 +32,7 @@ from app.routers.v1.cultivars import router as cultivars_router
 from app.routers.v1.health import router as health_router
 from app.routers.v1.pairs import router as pairs_router
 from app.routers.v1.pending_accounts import router as pending_accounts_router
+from app.routers.v1.runs import router as runs_router
 from app.routers.v1.samples import router as samples_router
 from app.routers.v1.sessions import router as sessions_router
 from app.routers.v1.users import router as users_router
@@ -129,5 +130,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(samples_router)
     app.include_router(sessions_router)
     app.include_router(pairs_router)
+    app.include_router(runs_router)
     app.include_router(assets_router)
     return app

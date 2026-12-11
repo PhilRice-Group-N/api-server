@@ -26,7 +26,7 @@ from app.domain.capture_contract import (
 )
 from app.domain.identity_contract import StorageUnavailable
 from app.models.capture import Asset
-from app.services.assets import AssetError, AssetService
+from app.services.assets import SOURCE_MANIFEST_MEDIA_TYPE, AssetError, AssetService
 from app.storage.local_fs import LocalFsBlobStore
 from app.storage.supabase import SupabaseBlobStore
 from tests.fakes.storage import FakeStorageTransport
@@ -881,3 +881,39 @@ def test_ac4_ac5_parent_dir_fsync_failure_latches_register_and_new_store_recover
     assert record.sha256 == digest
     assert _count_assets(owner_engine) == 1
     assert fsynced_dirs == [cd_dir, ab_dir, sha_dir, blob_root]
+
+
+def test_source_manifest_reader_is_scoped_to_octet_stream(
+    owner_engine: Engine,
+    tmp_path: Path,
+) -> None:
+    blob_root = tmp_path / "blobs"
+    blob_root.mkdir()
+    service = AssetService(CaptureUnitOfWorkFactory(owner_engine), LocalFsBlobStore(blob_root))
+    image = b"\x89PNG\r\n\x1a\nsource-manifest-scope-image"
+    manifest = b'{"dataset":"replay"}'
+    image_sha, manifest_sha = _sha256(image), _sha256(manifest)
+    service.register(
+        io.BytesIO(image),
+        media_type="image/png",
+        first_registered_role="rgb",
+        width_px=1,
+        height_px=1,
+        expected_sha256=image_sha,
+    )
+    service.register(
+        io.BytesIO(manifest),
+        media_type=SOURCE_MANIFEST_MEDIA_TYPE,
+        first_registered_role="source_manifest",
+        expected_sha256=manifest_sha,
+    )
+
+    with service.open_source_manifest(manifest_sha) as content:
+        assert b"".join(content.iter_chunks()) == manifest
+        assert content.record.media_type == "application/octet-stream"
+    with service.open_image(image_sha) as content:
+        assert b"".join(content.iter_chunks()) == image
+    # Neither reader widens the other's media-type scope.
+    _assert_asset_error("not_found", 404, lambda: service.open_image(manifest_sha))
+    _assert_asset_error("not_found", 404, lambda: service.open_source_manifest(image_sha))
+    _assert_asset_error("not_found", 404, lambda: service.open_source_manifest("0" * 64))
