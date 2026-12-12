@@ -78,7 +78,7 @@ class EdgeRunPayload(BaseModel):
     rgb_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     nir_sha256: str | None = Field(pattern=r"^[0-9a-f]{64}$")
     calibration_profile_id: UUID | None = Field(strict=False)
-    quantification_paradigm: str
+    quantification_paradigm: Literal["paradigm_1_end_to_end", "paradigm_2_modular_nir"]
     manifest: dict[str, Any]
     kernels: list[dict[str, Any]] = Field(max_length=5000)
     predicted_instances: list[dict[str, Any]] = Field(max_length=5000)

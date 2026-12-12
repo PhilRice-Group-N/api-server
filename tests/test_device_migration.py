@@ -38,7 +38,7 @@ def test_device_revision_round_trip(db_url: str) -> None:
 
 def test_device_schema_and_triggers(owner_engine) -> None:
     cfg = make_alembic_config(owner_engine.url.render_as_string(hide_password=False))
-    assert ScriptDirectory.from_config(cfg).get_heads() == ["0006_edge_import"]
+    assert ScriptDirectory.from_config(cfg).get_heads() == ["0103_edge_import"]
     schema = "gv" if owner_engine.dialect.name == "postgresql" else None
     inspector = inspect(owner_engine)
     assert set(("device_credentials", "sync_inbox", "sync_conflicts")) <= set(

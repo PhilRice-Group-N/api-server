@@ -10,6 +10,7 @@ from grainvision_core import (  # noqa: TID251
     KernelMeasurementRecord,
     canonical_json_bytes,
     canonical_sha256,
+    compute_cohens_kappa,
     compute_sample_summary,
     decode_coco_rle,
     encode_coco_rle,
@@ -91,3 +92,7 @@ def validate_run_science(
 ) -> None:
     """Fail closed until grainvision_core validates run manifests and summaries."""
     raise RunManifestValidatorUnavailable("grainvision_core run-manifest validator missing")
+
+
+def kappa(left: list[bool], right: list[bool]) -> float | None:
+    return compute_cohens_kappa(left, right)

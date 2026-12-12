@@ -152,6 +152,39 @@ async def edge_asset(
     }
 
 
+async def _strict_run_json(request: Request) -> None:
+    """Reject ambiguous run JSON; async only to read the body, so the route itself stays sync."""
+    ambiguous = False
+
+    def unique_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        nonlocal ambiguous
+        value = dict(pairs)
+        ambiguous = ambiguous or len(value) != len(pairs)
+        return value
+
+    def constant(value: str) -> float:
+        nonlocal ambiguous
+        ambiguous = True
+        return float(value)
+
+    try:
+        document = json.loads(
+            await request.body(), object_pairs_hook=unique_pairs, parse_constant=constant
+        )
+    except ValueError:
+        return  # request validation reports malformed JSON
+    if (
+        ambiguous
+        and isinstance(document, dict)
+        and document.get("event_type") == "analysis_run_upload"
+    ):
+        raise GrainVisionError(
+            "Run payload contains ambiguous or non-finite JSON.",
+            error_code="invalid_run_json",
+            status_code=422,
+        )
+
+
 @router.post(
     "/v1/edge/sync",
     response_model=SyncReceipt,
@@ -159,37 +192,13 @@ async def edge_asset(
     dependencies=_device_headers,
     openapi_extra=_device_security,
 )
-async def edge_sync(
+def edge_sync(
     body: EdgeSyncRequest,
     request: Request,
     response: Response,
     principal: Annotated[object, Depends(device_principal)],
+    _strict: Annotated[None, Depends(_strict_run_json)],
 ) -> SyncReceipt:
-    if body.event_type == "analysis_run_upload":
-
-        def unique_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
-            value: dict[str, object] = {}
-            for key, item in pairs:
-                if key in value:
-                    raise ValueError("duplicate JSON key")
-                value[key] = item
-            return value
-
-        def reject_constant(value: str) -> None:
-            raise ValueError(f"non-finite JSON number: {value}")
-
-        try:
-            json.loads(
-                await request.body(),
-                object_pairs_hook=unique_pairs,
-                parse_constant=reject_constant,
-            )
-        except ValueError:
-            raise GrainVisionError(
-                "Run payload contains ambiguous or non-finite JSON.",
-                error_code="invalid_run_json",
-                status_code=422,
-            ) from None
     try:
         receipt, replay = _service(request).submit(principal, body)
     except (SyncError, AssetError) as exc:

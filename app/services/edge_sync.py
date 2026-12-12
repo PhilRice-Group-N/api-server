@@ -122,6 +122,16 @@ class EdgeSyncService:
                 or record.get("ai_core_version") != payload.ai_core_version
             ):
                 raise _error("invalid_result", 422, "Kernel provenance disagrees with capture.")
+        frame = [pair["height_px"], pair["width_px"]]
+        masks = [item.get("mask_rle") for item in payload.predicted_instances]
+        for record in payload.kernels:
+            masks += [
+                record[key]
+                for key in ("grain_mask_rle", "clipped_chalk_rle")
+                if record.get(key) is not None
+            ]
+        if any(not isinstance(m, dict) or m.get("size") != frame for m in masks):
+            raise _error("invalid_result", 422, "Mask dimensions do not match the capture.")
         verified = {
             "ai_core_version": payload.ai_core_version,
             "runtime": payload.runtime,
@@ -217,7 +227,7 @@ class EdgeSyncService:
             payload.calibration_profile_id is not None
             and (
                 calibration is None
-                or calibration["device_id"] not in (None, principal.device_id)
+                or calibration["device_id"] != principal.device_id
                 or not calibration["is_valid"]
                 or (calibration["valid_until"] and calibration["valid_until"] <= utc_now())
             )
@@ -228,6 +238,7 @@ class EdgeSyncService:
             pair["nir_sha256"],
             artifact["sha256"],
             artifact["secondary_sha256"],
+            artifact["artifact_manifest_sha256"],
         ):
             if digest is None:
                 continue

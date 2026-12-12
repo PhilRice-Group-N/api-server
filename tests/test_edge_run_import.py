@@ -3,12 +3,15 @@
 import hashlib
 import io
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import func, select
+from PIL import Image
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.config import EdgeRunQualification
@@ -19,13 +22,13 @@ from app.core_adapter.grainvision_results import (
 )
 from app.domain.storage_contract import BlobIntegrityError
 from app.domain.sync_contract import canonical_event, event_digest
-from app.models.analysis import ModelArtifact
+from app.models.analysis import CalibrationProfile, ModelArtifact
 from app.models.devices import SyncInbox
 from app.models.results import AnalysisRun, KernelMeasurement, RunSeal
 from app.schemas.edge import EdgeSyncRequest
 from app.services.assets import AssetService
 from tests.capture_support import NOW
-from tests.test_edge_sync import _event, _image, context  # noqa: F401
+from tests.test_edge_sync import _event, context  # noqa: F401
 
 
 def test_run_digest_accepts_finite_float_and_rejects_nonfinite():
@@ -61,10 +64,16 @@ pytest_plugins = ("tests.capture_support",)
 _GOLDEN = Path(__file__).resolve().parents[1] / "fixtures/wg3/kernel-v1-golden-provisional.json"
 
 
+def _frame(mode, color) -> bytes:
+    buffer = io.BytesIO()
+    Image.new(mode, (64, 64), color).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
 @pytest.fixture
 def imported(context, monkeypatch):  # noqa: F811
     client, app, engine, users, sample, device, other, headers, _ = context
-    images = {"rgb": _image("RGB", (40, 90, 120)), "nir": _image("L", 110)}
+    images = {"rgb": _frame("RGB", (40, 90, 120)), "nir": _frame("L", 110)}  # golden masks
     hashes = {role: hashlib.sha256(raw).hexdigest() for role, raw in images.items()}
     for role, raw in images.items():
         put = client.put(
@@ -88,6 +97,14 @@ def imported(context, monkeypatch):  # noqa: F811
         first_registered_role="sync_payload",
         expected_sha256=digest,
     )
+    manifest_bytes = b"synthetic-manifest"
+    manifest_digest = hashlib.sha256(manifest_bytes).hexdigest()
+    AssetService(app.state.capture_uow_factory, app.state.blob_store).register(
+        io.BytesIO(manifest_bytes),
+        media_type="application/octet-stream",
+        first_registered_role="sync_payload",
+        expected_sha256=manifest_digest,
+    )
     artifact_id, identity = uuid4(), "b" * 64
     with Session(engine) as db, db.begin():
         db.add(
@@ -99,7 +116,7 @@ def imported(context, monkeypatch):  # noqa: F811
                 runtime_format="onnx",
                 precision="fp32",
                 sha256=digest,
-                artifact_manifest_sha256=digest,
+                artifact_manifest_sha256=manifest_digest,
                 artifact_identity_sha256=identity,
                 input_channels=3,
                 input_size=4,
@@ -166,7 +183,9 @@ def imported(context, monkeypatch):  # noqa: F811
     def accept():
         monkeypatch.setattr("app.services.edge_sync.validate_run_science", lambda *a: None)
 
-    return SimpleNamespace(
+    other_device = other
+    yield SimpleNamespace(
+        other_device=other_device,
         client=client,
         app=app,
         engine=engine,
@@ -175,8 +194,17 @@ def imported(context, monkeypatch):  # noqa: F811
         send=send,
         accept=accept,
         digest=digest,
+        manifest_digest=manifest_digest,
         monkeypatch=monkeypatch,
     )
+    if engine.dialect.name == "postgresql":
+        # Disposable test database only: remove sealed jobless rows so the fixture can downgrade.
+        with engine.begin() as conn:
+            conn.execute(text("SET LOCAL session_replication_role = replica"))
+            conn.execute(text("DELETE FROM gv.sync_inbox WHERE run_id IS NOT NULL"))
+            for table in ("run_seals", "kernel_measurements", "predicted_instances"):
+                conn.execute(text(f"DELETE FROM gv.{table}"))
+            conn.execute(text("DELETE FROM gv.analysis_runs WHERE origin = 'edge_import'"))
 
 
 def _rows(engine):
@@ -238,8 +266,6 @@ def test_import_denials_and_rollback(imported):
 
 
 def test_import_seals_replays_conflicts_and_reads_back(imported):
-    if imported.engine.dialect.name == "postgresql":
-        pytest.skip("Sealed jobless rows cannot be downgraded by the PostgreSQL fixture")
     imported.accept()
     committed = imported.send()
     assert committed.status_code == 201, committed.text
@@ -263,3 +289,60 @@ def test_import_seals_replays_conflicts_and_reads_back(imported):
     for suffix in ("kernels", "export.json", "export.csv"):
         got = imported.client.get(f"/v1/runs/{run_id}/{suffix}", headers=staff)
         assert got.status_code == 200, got.text
+
+
+def test_concurrent_identical_uploads_commit_once(imported):
+    both_validated = Barrier(2)
+    imported.monkeypatch.setattr(
+        "app.services.edge_sync.validate_run_science", lambda *a: both_validated.wait(10)
+    )
+    with ThreadPoolExecutor(2) as pool:
+        responses = list(pool.map(lambda _: imported.send(), range(2)))
+    assert sorted(r.status_code for r in responses) == [200, 201], [r.text for r in responses]
+    assert len({r.json()["receipt_id"] for r in responses}) == 1
+    assert _rows(imported.engine) == (1, 1, 1, 1)
+
+
+def test_import_rejects_calibration_paradigm_and_mask_size(imported):
+    imported.accept()
+    modular = {"quantification_paradigm": "paradigm_2_modular_nir"}
+    assert imported.send(modular).json()["error"] == "calibration_invalid"
+    unknown = {**modular, "calibration_profile_id": str(uuid4())}
+    assert imported.send(unknown).json()["error"] == "calibration_invalid"
+    own = imported.context[5]
+    for device, valid in ((own, False), (imported.other_device, True), (None, True)):
+        profile_id = uuid4()
+        with Session(imported.engine) as db, db.begin():
+            db.add(
+                CalibrationProfile(
+                    id=profile_id,
+                    device_id=device,
+                    version_tag=str(profile_id),
+                    image_width_px=64,
+                    image_height_px=64,
+                    nir_chalky_polarity="brighter",
+                    is_valid=valid,
+                    calibrated_at=NOW,
+                    created_at=NOW,
+                )
+            )
+        refused = imported.send({**modular, "calibration_profile_id": str(profile_id)})
+        assert refused.json()["error"] == "calibration_invalid", refused.text
+    assert imported.send({"quantification_paradigm": "other"}).status_code == 422
+    mask = {"size": [2, 2], "counts": "04"}
+    wrong = imported.send({"predicted_instances": [{"mask_rle": mask}]})
+    assert wrong.json()["error"] == "invalid_result"
+    assert _rows(imported.engine) == (0, 0, 0, 0)
+    kernel = imported.payload["kernels"][0]
+    small = [{**kernel, "grain_mask_rle": mask}]
+    assert imported.send({"kernels": small}).json()["error"] == "invalid_result"
+    opened = imported.app.state.blob_store.open_verified
+
+    def missing_manifest(digest, *a, **k):
+        if digest == imported.manifest_digest:
+            raise BlobIntegrityError()
+        return opened(digest, *a, **k)
+
+    imported.monkeypatch.setattr(imported.app.state.blob_store, "open_verified", missing_manifest)
+    assert imported.send().json()["error"] == "asset_missing"
+    assert _rows(imported.engine) == (0, 0, 0, 0)

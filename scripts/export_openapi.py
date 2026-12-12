@@ -822,6 +822,22 @@ def build_document() -> dict[str, Any]:
     )
     document["info"]["x-contract-version"] = "v1-draft/0.3.0"
     _add_draft_contract(document)
+    evaluation_roles = {
+        ("/v1/evaluator/tasks/{pair_id}/blinded", "get"): ["evaluator"],
+        ("/v1/evaluator/assets/{assignment_id}/{kind}", "get"): ["evaluator"],
+        ("/v1/evaluator/submissions", "post"): ["evaluator"],
+        ("/v1/evaluator/adjudications/{assignment_id}/{reference_kernel_id}", "get"): ["evaluator"],
+        ("/v1/evaluator/adjudications", "post"): ["evaluator"],
+        ("/v1/evaluation/reference-kernels", "post"): ["admin", "researcher"],
+        ("/v1/evaluation/assignments", "post"): ["admin", "researcher"],
+        ("/v1/evaluation/agreement", "get"): ["admin", "researcher"],
+        ("/v1/evaluation/matches:import", "post"): ["admin", "researcher"],
+    }
+    for (path, method), roles in evaluation_roles.items():
+        operation = document["paths"][path][method]
+        operation["x-required-roles"] = roles
+        operation["x-contract-status"] = "implemented-provisional"
+        operation["x-executable"] = True
     document["x-contract-scope"] = {
         "maturity": "proposed",
         "notice": (

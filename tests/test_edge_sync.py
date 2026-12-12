@@ -97,7 +97,7 @@ def test_run_import_requires_server_qualification_and_core_validator(context):
         rgb_sha256="d" * 64,
         nir_sha256=None,
         calibration_profile_id=None,
-        quantification_paradigm="synthetic",
+        quantification_paradigm="paradigm_1_end_to_end",
         manifest={},
         kernels=[],
         predicted_instances=[],

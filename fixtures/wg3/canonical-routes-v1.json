@@ -153,7 +153,7 @@
         "reference_kernel_id": "6f1c2a9e-0000-4000-8000-000000000012",
         "judgment": "chalky",
         "annotation_version": "synthetic-v1",
-        "chalk_mask_status": "available"
+        "chalk_mask_status": "provided"
       },
       "response": {
         "submission_id": "6f1c2a9e-0000-4000-8000-000000000009",

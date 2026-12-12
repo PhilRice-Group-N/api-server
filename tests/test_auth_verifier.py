@@ -540,6 +540,15 @@ def test_role_gate_and_registered_route_inventory():
         ("GET", "/v1/runs/{run_id}/sweep"),
         ("GET", "/v1/runs/{run_id}/export.{format}"),
         ("GET", "/v1/runs/{run_id}/assets/{sha256}"),
+        ("POST", "/v1/evaluation/reference-kernels"),
+        ("POST", "/v1/evaluation/assignments"),
+        ("GET", "/v1/evaluation/agreement"),
+        ("POST", "/v1/evaluation/matches:import"),
+        ("GET", "/v1/evaluator/tasks/{pair_id}/blinded"),
+        ("GET", "/v1/evaluator/assets/{assignment_id}/{kind}"),
+        ("POST", "/v1/evaluator/submissions"),
+        ("GET", "/v1/evaluator/adjudications/{assignment_id}/{reference_kernel_id}"),
+        ("POST", "/v1/evaluator/adjudications"),
     }
 
     app = create_app(Settings(_env_file=None, env="test", database_url="sqlite://"))

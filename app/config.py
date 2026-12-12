@@ -62,6 +62,7 @@ class Settings(BaseSettings):
     max_image_pixels: int = Field(default=40_000_000, ge=1)
     capture_qc_engine: Literal["fixture", "grainvision_core"] = "fixture"
     capture_qc_max_concurrency: int = Field(default=2, ge=1)
+    evaluation_protocol_version: str | None = None
 
     lease_ttl_seconds: int = Field(default=120, gt=0)
     heartbeat_seconds: int = Field(default=40, gt=0)
