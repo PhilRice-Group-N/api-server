@@ -1387,6 +1387,119 @@
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
+      "EdgeRunResponse": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "failure_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Code"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "title": "Image Pair Id",
+            "type": "string"
+          },
+          "inference_location": {
+            "title": "Inference Location",
+            "type": "string"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EdgeRunResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "sealed": {
+            "title": "Sealed",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "job_id",
+          "image_pair_id",
+          "status",
+          "created_at",
+          "finished_at",
+          "sealed",
+          "failure_code",
+          "inference_location",
+          "result"
+        ],
+        "title": "EdgeRunResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "EdgeRunResult": {
+        "properties": {
+          "artifact_sha256": {
+            "title": "Artifact Sha256",
+            "type": "string"
+          },
+          "config_sha256": {
+            "title": "Config Sha256",
+            "type": "string"
+          },
+          "kernels": {
+            "$ref": "#/components/schemas/KernelsPage"
+          },
+          "manifest": {
+            "additionalProperties": true,
+            "title": "Manifest",
+            "type": "object"
+          }
+        },
+        "required": [
+          "manifest",
+          "config_sha256",
+          "artifact_sha256",
+          "kernels"
+        ],
+        "title": "EdgeRunResult",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "EdgeSyncRequest": {
         "additionalProperties": false,
         "properties": {
@@ -4376,6 +4489,149 @@
           }
         ],
         "summary": "Edge Asset",
+        "tags": [
+          "edge"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
+    "/v1/edge/runs": {
+      "post": {
+        "operationId": "edge_enqueue_run_v1_edge_runs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunEnqueueRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunEnqueueResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "DeviceID": [],
+            "DeviceToken": []
+          }
+        ],
+        "summary": "Edge Enqueue Run",
+        "tags": [
+          "edge"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
+    "/v1/edge/runs/{run_id}": {
+      "get": {
+        "operationId": "edge_get_run_v1_edge_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "projection",
+            "required": false,
+            "schema": {
+              "default": "full",
+              "enum": [
+                "full",
+                "summary"
+              ],
+              "title": "Projection",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EdgeRunResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "DeviceID": [],
+            "DeviceToken": []
+          }
+        ],
+        "summary": "Edge Get Run",
         "tags": [
           "edge"
         ],
