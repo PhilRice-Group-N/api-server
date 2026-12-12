@@ -194,7 +194,7 @@ def upgrade() -> None:
         for table in TABLES:
             if table == "evaluator_assignments":
                 op.execute(
-                    "CREATE FUNCTION gv.protect_evaluator_assignment() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF OLD.status = 'assigned' AND NEW.status = 'submitted' AND NEW.submitted_at IS NOT NULL AND (to_jsonb(NEW) - 'status' - 'submitted_at') = (to_jsonb(OLD) - 'status' - 'submitted_at') THEN RETURN NEW; END IF; RAISE EXCEPTION 'assignment is immutable'; END $$"
+                    "CREATE FUNCTION gv.protect_evaluator_assignment() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF OLD.status = 'assigned' AND ((NEW.status = 'submitted' AND NEW.submitted_at IS NOT NULL) OR (NEW.status = 'withdrawn' AND NEW.submitted_at IS NULL)) AND (to_jsonb(NEW) - 'status' - 'submitted_at') = (to_jsonb(OLD) - 'status' - 'submitted_at') THEN RETURN NEW; END IF; RAISE EXCEPTION 'assignment is immutable'; END $$"
                 )
                 update_func = "gv.protect_evaluator_assignment()"
                 helpers.revoke_platform_roles(op, "FUNCTION gv.protect_evaluator_assignment()")
@@ -228,7 +228,7 @@ def upgrade() -> None:
         for table in TABLES:
             if table == "evaluator_assignments":
                 op.execute(
-                    "CREATE TRIGGER evaluator_assignments_no_update BEFORE UPDATE ON evaluator_assignments WHEN NOT (OLD.status = 'assigned' AND NEW.status = 'submitted' AND NEW.submitted_at IS NOT NULL AND NEW.id = OLD.id AND NEW.evaluator_id = OLD.evaluator_id AND NEW.image_pair_id = OLD.image_pair_id AND NEW.assignment_kind = OLD.assignment_kind AND NEW.protocol_version = OLD.protocol_version AND NEW.assigned_by_user_id = OLD.assigned_by_user_id AND NEW.assigned_at = OLD.assigned_at) BEGIN SELECT RAISE(ABORT, 'assignment is immutable'); END"
+                    "CREATE TRIGGER evaluator_assignments_no_update BEFORE UPDATE ON evaluator_assignments WHEN NOT (OLD.status = 'assigned' AND ((NEW.status = 'submitted' AND NEW.submitted_at IS NOT NULL) OR (NEW.status = 'withdrawn' AND NEW.submitted_at IS NULL)) AND NEW.id = OLD.id AND NEW.evaluator_id = OLD.evaluator_id AND NEW.image_pair_id = OLD.image_pair_id AND NEW.assignment_kind = OLD.assignment_kind AND NEW.protocol_version = OLD.protocol_version AND NEW.assigned_by_user_id = OLD.assigned_by_user_id AND NEW.assigned_at = OLD.assigned_at) BEGIN SELECT RAISE(ABORT, 'assignment is immutable'); END"
                 )
             else:
                 op.execute(
