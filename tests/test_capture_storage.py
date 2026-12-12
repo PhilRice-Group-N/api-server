@@ -499,19 +499,15 @@ def test_postgres_runtime_grants_and_platform_revokes(
             "capture_sessions",
             "image_pairs",
         ):
-            operations = ["UPDATE", "DELETE", "TRUNCATE"] + (
-                ["INSERT"] if table == "devices" else []
-            )
-            for operation in operations:
+            # 0005_device_sync grants device INSERT and status/retirement/last-seen UPDATE;
+            # those grants are asserted in tests/test_device_migration.py.
+            for operation in ("UPDATE", "DELETE", "TRUNCATE"):
                 statement = (
                     f"UPDATE gv.{table} SET created_at = created_at"
                     if operation == "UPDATE"
                     else f"DELETE FROM gv.{table}"
                     if operation == "DELETE"
                     else f"TRUNCATE gv.{table}"
-                    if operation == "TRUNCATE"
-                    else "INSERT INTO gv.devices (id) "
-                    "VALUES ('00000000-0000-0000-0000-000000000000')"
                 )
                 with (
                     pytest.raises(DBAPIError, match="permission denied"),

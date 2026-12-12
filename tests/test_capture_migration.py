@@ -177,7 +177,7 @@ PG_TRIGGERS = {
     (table, f"{table}_{suffix}")
     for table in ("devices", "samples", "assets", "capture_sessions", "image_pairs")
     for suffix in ("protect_update", "protect_rows", "no_truncate")
-}
+} | {("devices", "devices_retire_once")}  # added by 0005_device_sync
 SQLITE_TRIGGERS = {
     "devices_protect_update",
     "devices_no_delete",
@@ -192,6 +192,7 @@ SQLITE_TRIGGERS = {
     "capture_sessions_no_delete",
     "image_pairs_no_update",
     "image_pairs_no_delete",
+    "devices_retire_once",  # added by 0005_device_sync
 }
 
 
@@ -354,6 +355,9 @@ def test_exact_capture_catalog_and_policies(owner_engine) -> None:
             "predicted_instances",
             "kernel_measurements",
             "run_seals",
+            "device_credentials",
+            "sync_inbox",
+            "sync_conflicts",
         }
         | (set() if postgres else {"alembic_version"})
     )
@@ -441,6 +445,11 @@ def test_exact_capture_catalog_and_policies(owner_engine) -> None:
                     ("capture_sessions", "sessions"),
                     ("image_pairs", "pairs"),
                 )
+            }
+            # 0005_device_sync: devices registration and status/retirement/last-seen updates.
+            expected |= {
+                ("devices", "devices_rt_insert", "INSERT", "{gv_runtime}"),
+                ("devices", "devices_rt_update", "UPDATE", "{gv_runtime}"),
             }
             assert policies == expected
             assert (

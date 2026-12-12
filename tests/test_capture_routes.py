@@ -352,4 +352,4 @@ def test_postgres_runtime_end_to_end(owner_engine: Engine) -> None:
         health = client.get("/v1/health")
         assert health.status_code == 200
         assert health.json()["alembic_up_to_date"] is True
-        assert health.json()["alembic_current_revision"] == "0004_results"
+        assert health.json()["alembic_current_revision"] == "0005_device_sync"
