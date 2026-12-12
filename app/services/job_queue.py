@@ -146,6 +146,8 @@ class JobQueueService:
                 image_pair_id, user_id
             ):
                 raise JobAccessError("requester cannot access image pair")
+            if session.get(ModelArtifact, model_artifact_id) is None:
+                raise JobRequestError("model artifact does not exist")
             nir_present = pair.nir_sha256 is not None
             if quantification_paradigm == "paradigm_2_modular_nir":
                 if not nir_present or calibration_profile_id is None:

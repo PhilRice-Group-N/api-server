@@ -260,6 +260,10 @@ def test_artifact_server_faults_and_access_order(pair_route_context, monkeypatch
     )
     artifact_id = _artifact(context)
     client = context["client"]
+    unknown = client.post(
+        "/v1/runs", headers=_headers("admin"), json=_body(pair_id, uuid4(), "unknown")
+    )
+    assert unknown.status_code == 422 and unknown.json()["error"] == "invalid_job_request"
     root = context["app"].state.settings.artifact_root
     artifact_file = next(root.iterdir())
     artifact_file.unlink()

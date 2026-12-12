@@ -54,43 +54,62 @@
       "response": {
         "run_id": "6f1c2a9e-0000-4000-8000-000000000006",
         "job_id": "6f1c2a9e-0000-4000-8000-000000000007",
+        "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
+        "created_at": "2026-12-01T09:01:00Z",
         "status": "queued",
+        "finished_at": null,
+        "sealed": false,
         "failure_code": null
       },
       "responses": [
         {
           "run_id": "6f1c2a9e-0000-4000-8000-000000000006",
           "job_id": "6f1c2a9e-0000-4000-8000-000000000007",
+          "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
+          "created_at": "2026-12-01T09:01:00Z",
           "status": "queued",
+          "finished_at": null,
+          "sealed": false,
           "failure_code": null
         },
         {
           "run_id": "6f1c2a9e-0000-4000-8000-000000000006",
-          "attempt_count": 1,
+          "job_id": "6f1c2a9e-0000-4000-8000-000000000007",
+          "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
+          "created_at": "2026-12-01T09:01:00Z",
           "status": "running",
+          "finished_at": null,
+          "sealed": false,
           "failure_code": null
         },
         {
           "run_id": "6f1c2a9e-0000-4000-8000-000000000006",
-          "kernel_schema_version": "gv-kernel-v1.0",
-          "provenance": {},
-          "count_chalky_pct": null,
-          "mean_r_chalk": null,
-          "area_weighted_chalky_pct": null,
-          "official_gravimetric_chalky_pct": null,
+          "job_id": "6f1c2a9e-0000-4000-8000-000000000007",
+          "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
+          "created_at": "2026-12-01T09:01:00Z",
           "status": "succeeded",
+          "finished_at": "2026-12-01T09:02:00Z",
+          "sealed": true,
           "failure_code": null
         },
         {
           "run_id": "6f1c2a9e-0000-4000-8000-000000000006",
-          "published_run_id": null,
-          "fallback_used": false,
+          "job_id": "6f1c2a9e-0000-4000-8000-000000000007",
+          "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
+          "created_at": "2026-12-01T09:01:00Z",
           "status": "failed",
+          "finished_at": "2026-12-01T09:02:00Z",
+          "sealed": false,
           "failure_code": "artifact_missing"
         },
         {
           "run_id": "6f1c2a9e-0000-4000-8000-000000000006",
+          "job_id": "6f1c2a9e-0000-4000-8000-000000000007",
+          "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
+          "created_at": "2026-12-01T09:01:00Z",
           "status": "failed",
+          "finished_at": "2026-12-01T09:02:00Z",
+          "sealed": false,
           "failure_code": "artifact_missing"
         }
       ]

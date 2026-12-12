@@ -276,9 +276,10 @@ def test_canonical_route_and_run_fixtures_match_draft_schemas() -> None:
             elif path == "/v1/runs" or (path.startswith("/v1/runs/") and path.count("/") == 3):
                 assert response["status"] in {"queued", "running", "succeeded", "failed"}
                 if route["method"] == "GET":
-                    assert response["failure_code"] is None or isinstance(
-                        response["failure_code"], str
-                    )
+                    Draft202012Validator(
+                        {**run_schemas["RunStatus"], "additionalProperties": False},
+                        format_checker=Draft202012Validator.FORMAT_CHECKER,
+                    ).validate(response)
             dto = response_dtos.get(draft_operation_id)
             if dto:
                 Draft202012Validator(
