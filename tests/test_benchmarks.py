@@ -7,8 +7,9 @@ from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select, text
+from sqlalchemy import event, func, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.db.engine import create_db_engine
@@ -313,3 +314,72 @@ def test_report_version_db_check_and_postgres_privileges(migrated_db_url, tmp_pa
                         {"t": f"gv.{table}", "p": privilege},
                     ).scalar_one()
     engine.dispose()
+
+
+@pytest.mark.parametrize("second_change", ["distinct", "conflict"])
+def test_concurrent_new_dataset_version_retry(
+    migrated_db_url, tmp_path, monkeypatch, second_change
+):
+    if not migrated_db_url.startswith("postgresql"):
+        pytest.skip("PostgreSQL concurrent insert semantics")
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier, Lock
+
+    import app.services.report_ingest as ingest_module
+
+    engine = create_db_engine(migrated_db_url)
+    users = seed_users(engine)
+    seed_asset(engine, HASH)
+    second = (
+        {"experiment_label": "other"}
+        if second_change == "distinct"
+        else {"producer_git_sha": "c" * 40}
+    )
+    reports = [
+        payload(dataset_version_tag="race-v1"),
+        payload(dataset_version_tag="race-v1", **second),
+    ]
+    saved = [save_report(tmp_path, report) for report in reports]
+    for _, digest in saved:
+        seed_asset(engine, digest)
+    factory = create_session_factory(engine)
+    barrier, lock, calls = Barrier(2), Lock(), []
+    original = ingest_module.report_by_identity
+
+    def count(*args):
+        with lock:
+            calls.append(1)
+        return original(*args)
+
+    def sync_new_dataset(session, _context, _instances):
+        if any(isinstance(obj, DatasetVersion) for obj in session.new):
+            barrier.wait(timeout=10)  # both writers saw no dataset; only first attempts add one
+
+    monkeypatch.setattr(ingest_module, "report_by_identity", count)
+    event.listen(Session, "before_flush", sync_new_dataset)
+
+    def run(item):
+        try:
+            return ingest_report(item[0], item[1], users["researcher"], factory, VerifiedBlobs())
+        except ReportConflict as exc:
+            return exc
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(run, saved))
+        # winner checks once; loser checks after the IntegrityError, then once more on retry
+        assert len(calls) == (3 if second_change == "distinct" else 2)
+        with factory() as session:
+            datasets = session.scalar(select(func.count()).select_from(DatasetVersion))
+            report_count = session.scalar(select(func.count()).select_from(EvaluationReport))
+            metric_count = session.scalar(select(func.count()).select_from(EvaluationMetric))
+        assert datasets == 1
+        if second_change == "distinct":
+            assert all(isinstance(r, UUID) for r in results) and results[0] != results[1]
+            assert (report_count, metric_count) == (2, 2)
+        else:
+            assert sum(isinstance(r, ReportConflict) for r in results) == 1
+            assert (report_count, metric_count) == (1, 1)
+    finally:
+        event.remove(Session, "before_flush", sync_new_dataset)
+        engine.dispose()
