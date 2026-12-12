@@ -27,7 +27,6 @@ DRAFT_SUCCESSES = {
     "draft_get_blinded_task": ("200",),
     "draft_submit_evaluation": ("201",),
     "draft_edge_sync": ("200", "201"),
-    "draft_list_benchmarks": ("200",),
     "draft_export_run": ("200",),
 }
 DRAFT_ERRORS = {
@@ -40,7 +39,6 @@ DRAFT_ERRORS = {
     "draft_get_blinded_task": ("401", "403", "404", "501", "503"),
     "draft_submit_evaluation": ("400", "401", "403", "404", "409", "422", "501", "503"),
     "draft_edge_sync": ("400", "401", "403", "409", "422", "501", "503"),
-    "draft_list_benchmarks": ("401", "403", "501", "503"),
     "draft_export_run": ("400", "401", "403", "404", "422", "501", "503"),
 }
 
@@ -249,38 +247,6 @@ DRAFT_DTO_SCHEMAS: dict[str, dict[str, Any]] = {
         },
         "additionalProperties": False,
     },
-    "BenchmarkRecordDraft": {
-        "type": "object",
-        "required": [
-            "model_family",
-            "model_arm",
-            "quantification_paradigm",
-            "seed",
-            "stratum",
-            "metrics",
-        ],
-        "properties": {
-            "model_family": {"type": "string"},
-            "model_arm": {"type": "string"},
-            "quantification_paradigm": {"type": "string"},
-            "seed": {"type": "integer"},
-            "stratum": {"type": "string"},
-            "metrics": {"type": "object", "additionalProperties": {"type": ["number", "null"]}},
-        },
-        "additionalProperties": False,
-    },
-    "BenchmarksResponseDraft": {
-        "type": "object",
-        "required": ["items", "contract_status"],
-        "properties": {
-            "items": {
-                "type": "array",
-                "items": {"$ref": "#/components/schemas/BenchmarkRecordDraft"},
-            },
-            "contract_status": {"const": "canonical-blueprint-draft"},
-        },
-        "additionalProperties": False,
-    },
     "RunListQueryDraft": {
         "type": "object",
         "properties": {
@@ -319,7 +285,6 @@ DRAFT_RESPONSE_SCHEMAS = {
     "draft_get_blinded_task": {"200": "BlindedTaskResponseDraft"},
     "draft_submit_evaluation": {"201": "EvaluationSubmissionResponseDraft"},
     "draft_edge_sync": {"200": "EdgeSyncResponseDraft", "201": "EdgeSyncResponseDraft"},
-    "draft_list_benchmarks": {"200": "BenchmarksResponseDraft"},
     "proposal_list_runs": {"200": "RunsPageDraft"},
 }
 

@@ -230,7 +230,6 @@ def test_canonical_route_and_run_fixtures_match_draft_schemas() -> None:
         "draft_get_blinded_task": "BlindedTaskResponseDraft",
         "draft_submit_evaluation": "EvaluationSubmissionResponseDraft",
         "draft_edge_sync": "EdgeSyncResponseDraft",
-        "draft_list_benchmarks": "BenchmarksResponseDraft",
         "draft_export_run": "ExportJSONResponseDraft",
     }
     for route in fixtures["routes"]:

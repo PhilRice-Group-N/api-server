@@ -365,6 +365,9 @@ def test_exact_capture_catalog_and_policies(owner_engine) -> None:
             "adjudications",
             "adjudication_inputs",
             "instance_reference_matches",
+            "dataset_versions",
+            "evaluation_reports",
+            "evaluation_metrics",
         }
         | (set() if postgres else {"alembic_version"})
     )

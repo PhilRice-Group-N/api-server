@@ -257,64 +257,273 @@
         "type": "object",
         "x-contract-status": "approved-m1-identity"
       },
-      "BenchmarkRecordDraft": {
+      "BenchmarkMetric": {
         "additionalProperties": false,
+        "description": "Stored metric as served; same fields as the provisional ingest contract.",
         "properties": {
-          "metrics": {
-            "additionalProperties": {
-              "type": [
-                "number",
-                "null"
-              ]
-            },
-            "type": "object"
+          "ci_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci High"
           },
-          "model_arm": {
+          "ci_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci Low"
+          },
+          "evaluation_unit": {
+            "enum": [
+              "sample",
+              "kernel",
+              "instance"
+            ],
+            "title": "Evaluation Unit",
             "type": "string"
           },
+          "metric_name": {
+            "enum": [
+              "mask_map50",
+              "mask_map50_95",
+              "chalky_iou",
+              "dice",
+              "r_chalk_mae",
+              "accuracy",
+              "sensitivity",
+              "specificity",
+              "f1",
+              "cohen_kappa",
+              "coverage",
+              "registration_residual_px"
+            ],
+            "title": "Metric Name",
+            "type": "string"
+          },
+          "model_arm": {
+            "minLength": 1,
+            "title": "Model Arm",
+            "type": "string"
+          },
+          "model_artifact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Artifact Id"
+          },
           "model_family": {
+            "minLength": 1,
+            "title": "Model Family",
+            "type": "string"
+          },
+          "n_denominator": {
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "N Denominator",
+            "type": "integer"
+          },
+          "n_kernels": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Kernels"
+          },
+          "n_samples": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Samples"
+          },
+          "population": {
+            "enum": [
+              "matched_kernels",
+              "end_to_end_reference",
+              "end_to_end_predictions",
+              "all_samples"
+            ],
+            "title": "Population",
             "type": "string"
           },
           "quantification_paradigm": {
-            "type": "string"
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantification Paradigm"
           },
           "seed": {
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "split": {
+            "enum": [
+              "val",
+              "test"
+            ],
+            "title": "Split",
+            "type": "string"
           },
           "stratum": {
+            "minLength": 1,
+            "title": "Stratum",
             "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
           }
         },
         "required": [
           "model_family",
           "model_arm",
-          "quantification_paradigm",
-          "seed",
+          "split",
           "stratum",
-          "metrics"
+          "evaluation_unit",
+          "population",
+          "n_denominator",
+          "metric_name",
+          "value"
         ],
+        "title": "BenchmarkMetric",
         "type": "object",
-        "x-contract-status": "canonical-blueprint-draft"
+        "x-contract-status": "implemented-provisional"
       },
-      "BenchmarksResponseDraft": {
+      "BenchmarkRecord": {
         "additionalProperties": false,
         "properties": {
-          "contract_status": {
-            "const": "canonical-blueprint-draft"
+          "ai_core_version": {
+            "title": "Ai Core Version",
+            "type": "string"
           },
+          "dataset_version_id": {
+            "format": "uuid",
+            "title": "Dataset Version Id",
+            "type": "string"
+          },
+          "dataset_version_tag": {
+            "title": "Dataset Version Tag",
+            "type": "string"
+          },
+          "experiment_label": {
+            "title": "Experiment Label",
+            "type": "string"
+          },
+          "gate": {
+            "enum": [
+              "3A",
+              "3B"
+            ],
+            "title": "Gate",
+            "type": "string"
+          },
+          "manifest_sha256": {
+            "title": "Manifest Sha256",
+            "type": "string"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/BenchmarkMetric"
+          },
+          "producer_git_sha": {
+            "title": "Producer Git Sha",
+            "type": "string"
+          },
+          "reference_snapshot_sha256": {
+            "title": "Reference Snapshot Sha256",
+            "type": "string"
+          },
+          "report_id": {
+            "format": "uuid",
+            "title": "Report Id",
+            "type": "string"
+          },
+          "report_sha256": {
+            "title": "Report Sha256",
+            "type": "string"
+          },
+          "report_version": {
+            "title": "Report Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "report_id",
+          "report_sha256",
+          "dataset_version_id",
+          "dataset_version_tag",
+          "manifest_sha256",
+          "reference_snapshot_sha256",
+          "producer_git_sha",
+          "ai_core_version",
+          "gate",
+          "experiment_label",
+          "report_version",
+          "metric"
+        ],
+        "title": "BenchmarkRecord",
+        "type": "object",
+        "x-contract-status": "implemented-provisional"
+      },
+      "BenchmarksResponse": {
+        "additionalProperties": false,
+        "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/BenchmarkRecordDraft"
+              "$ref": "#/components/schemas/BenchmarkRecord"
             },
+            "title": "Items",
             "type": "array"
           }
         },
         "required": [
-          "items",
-          "contract_status"
+          "items"
         ],
+        "title": "BenchmarksResponse",
         "type": "object",
-        "x-contract-status": "canonical-blueprint-draft"
+        "x-contract-status": "implemented-provisional"
       },
       "BlindedKernel": {
         "additionalProperties": false,
@@ -4143,58 +4352,49 @@
     },
     "/v1/benchmarks": {
       "get": {
-        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
-        "operationId": "draft_list_benchmarks",
+        "operationId": "list_benchmarks",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "gate",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "3A",
+                    "3B"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gate"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BenchmarksResponseDraft"
+                  "$ref": "#/components/schemas/BenchmarksResponse"
                 }
               }
             },
-            "description": "Provisional response example; not an executable route."
+            "description": "Successful Response"
           },
-          "401": {
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             },
-            "description": "Safe error envelope; 3A gate behavior is provisional."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 3A gate behavior is provisional."
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 3A gate behavior is provisional."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 3A gate behavior is provisional."
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -4202,26 +4402,12 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "List evaluation benchmarks",
+        "summary": "Get Benchmarks",
         "tags": [
-          "wg3-canonical-draft"
+          "benchmarks"
         ],
-        "x-auth-before-gate": true,
-        "x-consumer-request-example": null,
-        "x-consumer-response-examples": [
-          {
-            "contract_status": "canonical-blueprint-draft",
-            "items": []
-          }
-        ],
-        "x-contract-status": "canonical-blueprint-draft",
-        "x-executable": false,
-        "x-gate": "3A",
-        "x-required-roles": [
-          "admin",
-          "researcher",
-          "operator"
-        ]
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
       }
     },
     "/v1/cultivars": {

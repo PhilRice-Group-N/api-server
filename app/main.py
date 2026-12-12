@@ -28,6 +28,7 @@ from app.integrations.fake_auth_admin import FakeAuthAdmin
 from app.integrations.supabase_auth_admin import SupabaseAuthAdmin
 from app.routers.v1.assets import router as assets_router
 from app.routers.v1.auth import router as auth_router
+from app.routers.v1.benchmarks import router as benchmarks_router
 from app.routers.v1.cultivars import router as cultivars_router
 from app.routers.v1.devices import router as devices_router
 from app.routers.v1.edge import router as edge_router
@@ -136,6 +137,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(pairs_router)
     app.include_router(runs_router)
     app.include_router(assets_router)
+    app.include_router(benchmarks_router)
     app.include_router(edge_router)
     app.include_router(staff_router)
     app.include_router(evaluator_router)
