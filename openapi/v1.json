@@ -1991,6 +1991,7 @@
             "type": "string"
           },
           "n_denominator": {
+            "maximum": 2147483647.0,
             "minimum": 0.0,
             "title": "N Denominator",
             "type": "integer"
@@ -1998,6 +1999,7 @@
           "n_kernels": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
                 "minimum": 0.0,
                 "type": "integer"
               },
@@ -2010,6 +2012,7 @@
           "n_samples": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
                 "minimum": 0.0,
                 "type": "integer"
               },
@@ -2032,6 +2035,7 @@
           "quantification_paradigm": {
             "anyOf": [
               {
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -2043,6 +2047,7 @@
           "seed": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
                 "minimum": 0.0,
                 "type": "integer"
               },
