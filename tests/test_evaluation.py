@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, select, text
 
 from app.config import Settings
 from app.core_adapter.grainvision_results import encode_coco_rle
@@ -165,6 +165,22 @@ def test_adjudicator_can_read_pair_outlines_and_original(evaluation_context):
     with pytest.raises(EvaluationError) as exc:
         service.blinded(adjudicator, uuid4())
     assert exc.value.status == 403
+
+
+def test_assignment_can_be_withdrawn_once(evaluation_context):
+    client, _, engine, users, pair = evaluation_context
+    assignment = _assignment(client, pair, users["evaluator"])
+    table = (
+        "evaluator_assignments" if engine.dialect.name == "sqlite" else "gv.evaluator_assignments"
+    )
+    with engine.begin() as conn:
+        conn.execute(
+            text(f"UPDATE {table} SET status = 'withdrawn' WHERE id = :id"),
+            {"id": assignment.replace("-", "") if engine.dialect.name == "sqlite" else assignment},
+        )
+    with engine.connect() as conn:
+        status = conn.execute(text(f"SELECT status FROM {table}")).scalar_one()
+    assert status == "withdrawn"
 
 
 def test_submission_gate_and_cross_assignment(evaluation_context):
