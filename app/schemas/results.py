@@ -47,6 +47,18 @@ class KernelsPage(BaseModel):
     next_after: int | None
 
 
+class EdgeRunResult(BaseModel):
+    manifest: dict[str, Any]
+    config_sha256: str
+    artifact_sha256: str
+    kernels: KernelsPage
+
+
+class EdgeRunResponse(RunStatus):
+    inference_location: str
+    result: EdgeRunResult | None
+
+
 class RunManifest(BaseModel):
     run_id: UUID
     manifest: dict[str, Any]

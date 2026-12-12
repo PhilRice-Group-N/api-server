@@ -9,9 +9,16 @@ from uuid import UUID
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core_adapter.grainvision_results import sweep, validate_record
-from app.domain.identity_contract import Principal
+from app.domain.identity_contract import DevicePrincipal, Principal
 from app.repositories.results import ResultsRepository
-from app.schemas.results import KernelsPage, RunManifest, RunsPage, RunStatus
+from app.schemas.results import (
+    EdgeRunResponse,
+    EdgeRunResult,
+    KernelsPage,
+    RunManifest,
+    RunsPage,
+    RunStatus,
+)
 
 _STAFF = frozenset({"admin", "researcher"})
 _FAILURE_CODES = frozenset(
@@ -102,6 +109,39 @@ class ResultsService:
             job = self._job(repo, run_id, principal)
             return self._status(job, repo.run(run_id))
 
+    def edge_run(
+        self,
+        run_id: UUID,
+        principal: DevicePrincipal,
+        *,
+        after: int | None,
+        limit: int,
+        projection: str,
+    ) -> EdgeRunResponse:
+        with self.factory() as session:
+            repo = ResultsRepository(session)
+            job = repo.job(run_id)
+            if (
+                job is None
+                or job.requested_by_device_id != principal.device_id
+                or job.inference_location != "hybrid_host_api"
+            ):
+                raise ResultReadError("not_found", 404)
+            run = repo.run(run_id)
+            result = None
+            if run is not None and (seal := repo.seal(run_id)) is not None:
+                result = EdgeRunResult(
+                    manifest=seal.manifest_json,
+                    config_sha256=run.config_sha256,
+                    artifact_sha256=run.artifact_sha256,
+                    kernels=self._kernels_page(repo, run_id, after, limit, projection),
+                )
+            return EdgeRunResponse(
+                **self._status(job, run).model_dump(),
+                inference_location=job.inference_location,
+                result=result,
+            )
+
     def history(
         self, principal: Principal, *, image_pair_id: UUID | None, after: str | None, limit: int
     ) -> RunsPage:
@@ -147,14 +187,18 @@ class ResultsService:
         with self.factory() as session:
             repo = ResultsRepository(session)
             self._sealed(repo, run_id, principal)
-            rows = repo.kernels(run_id, after=after, limit=limit + 1)
-            page = rows[:limit]
-            items = [row.record_json for row in page]
-            if projection == "summary":
-                items = [{key: item[key] for key in _SUMMARY} for item in items]
-            return KernelsPage(
-                items=items, next_after=page[-1].kernel_index if len(rows) > limit else None
-            )
+            return self._kernels_page(repo, run_id, after, limit, projection)
+
+    @staticmethod
+    def _kernels_page(repo, run_id, after, limit, projection) -> KernelsPage:
+        rows = repo.kernels(run_id, after=after, limit=limit + 1)
+        page = rows[:limit]
+        items = [row.record_json for row in page]
+        if projection == "summary":
+            items = [{key: item[key] for key in _SUMMARY} for item in items]
+        return KernelsPage(
+            items=items, next_after=page[-1].kernel_index if len(rows) > limit else None
+        )
 
     def manifest(self, run_id: UUID, principal: Principal) -> RunManifest:
         with self.factory() as session:
