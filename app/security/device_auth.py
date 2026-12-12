@@ -66,4 +66,5 @@ def session_creator(request: Request) -> Principal | DevicePrincipal:
     return _human_can_use(request, principal)
 
 
+device_principal.allowed_roles = frozenset({"device"})  # type: ignore[attr-defined]
 session_creator.allowed_roles = frozenset({"admin", "researcher", "operator"})  # type: ignore[attr-defined]

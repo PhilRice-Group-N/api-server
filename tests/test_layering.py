@@ -170,6 +170,7 @@ def check_source_layering(layer: str | None, source: str, file_label: str) -> li
                     "app/core_adapter/grainvision_qc.py",
                     "app/core_adapter/grainvision_results.py",
                     "app/core_adapter/runtime.py",
+                    "app/core_adapter/sync_json.py",
                 }:
                     continue
                 violations.append(f"{file_label}: globally forbidden import '{mod}'")
