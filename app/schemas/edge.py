@@ -41,6 +41,16 @@ class EdgePayload(BaseModel):
     rgb_sha256: str
     nir_sha256: str | None
 
+    @field_validator("camera_telemetry")
+    @classmethod
+    def telemetry(cls, value: dict[str, object] | None) -> dict[str, object] | None:
+        if value is not None and (
+            not _no_float(value)
+            or len(json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode()) > 16384
+        ):
+            raise ValueError("Telemetry must contain no floats and fit within 16 KiB.")
+        return value
+
     @field_validator("session_started_at", "captured_at")
     @classmethod
     def utc_time(cls, value: datetime | None) -> datetime | None:
@@ -73,16 +83,6 @@ class EdgeRunPayload(BaseModel):
     kernels: list[dict[str, Any]]
     predicted_instances: list[dict[str, Any]]
     summary: dict[str, Any]
-
-    @field_validator("camera_telemetry")
-    @classmethod
-    def telemetry(cls, value: dict[str, object] | None) -> dict[str, object] | None:
-        if value is not None and (
-            not _no_float(value)
-            or len(json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode()) > 16384
-        ):
-            raise ValueError("Telemetry must contain no floats and fit within 16 KiB.")
-        return value
 
 
 class EdgeSyncRequest(BaseModel):

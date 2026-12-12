@@ -34,7 +34,9 @@ def canonical_event(event_type: str, payload: dict[str, object]) -> bytes:
     return canonical_json_bytes({"event_type": event_type, "payload": _normalize(payload)})
 
 
-def canonical_payload(payload: dict[str, object], *, event_type: str = "capture_pair_upload") -> bytes:
+def canonical_payload(
+    payload: dict[str, object], *, event_type: str = "capture_pair_upload"
+) -> bytes:
     if event_type == "analysis_run_upload":
         return _run_canonical(payload)
     return canonical_json_bytes(_normalize(payload))
@@ -59,7 +61,14 @@ def _run_canonical(value: object) -> bytes:
                 finite(child)
 
     finite(value)
-    return json.dumps(value, default=default, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
+    return json.dumps(
+        value,
+        default=default,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
 
 
 def event_digest(event_type: str, payload: dict[str, object]) -> str:
