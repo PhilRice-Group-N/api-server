@@ -4,19 +4,24 @@ from __future__ import annotations
 
 import tempfile
 from typing import Annotated, Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response, Security
 from fastapi.security import APIKeyHeader, HTTPBearer
 
+from app.domain.identity_contract import DevicePrincipal
 from app.errors import GrainVisionError, ServiceUnavailableError
+from app.routers.v1.runs import submit_run_response
 from app.schemas.capture import SamplePageResponse, sample_response
 from app.schemas.edge import EdgeSyncRequest, SyncConflictItem, SyncConflictPage, SyncReceipt
+from app.schemas.results import EdgeRunResponse, RunEnqueueRequest, RunEnqueueResponse
 from app.security.dependencies import require_roles
 from app.security.device_auth import device_principal
 from app.services.assets import AssetError, AssetService
 from app.services.capture_registry import CaptureError, SampleService, encode_cursor
 from app.services.edge_sync import EdgeSyncService, SyncError
 from app.services.image_probe import ImageProbeError, probe_spooled_image, stream_to_spool
+from app.services.results import ResultReadError, ResultsService
 
 router = APIRouter(tags=["edge"])
 _staff = require_roles("admin", "researcher")
@@ -165,6 +170,50 @@ def edge_sync(
     if replay:
         response.status_code = 200
     return receipt
+
+
+@router.post(
+    "/v1/edge/runs",
+    response_model=RunEnqueueResponse,
+    status_code=202,
+    dependencies=_device_headers,
+    openapi_extra=_device_security,
+)
+def edge_enqueue_run(
+    body: RunEnqueueRequest,
+    request: Request,
+    principal: Annotated[DevicePrincipal, Depends(device_principal)],
+) -> RunEnqueueResponse:
+    return submit_run_response(body, request, principal, inference_location="hybrid_host_api")
+
+
+@router.get(
+    "/v1/edge/runs/{run_id}",
+    response_model=EdgeRunResponse,
+    dependencies=_device_headers,
+    openapi_extra=_device_security,
+)
+def edge_get_run(
+    run_id: UUID,
+    request: Request,
+    response: Response,
+    principal: Annotated[DevicePrincipal, Depends(device_principal)],
+    after: Annotated[int | None, Query(ge=0)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    projection: Literal["full", "summary"] = "full",
+) -> EdgeRunResponse:
+    response.headers["Cache-Control"] = "private, no-store"
+    factory = getattr(request.app.state, "session_factory", None)
+    if factory is None:
+        raise ServiceUnavailableError("Result service is not configured.")
+    try:
+        return ResultsService(factory).edge_run(
+            run_id, principal, after=after, limit=limit, projection=projection
+        )
+    except ResultReadError as exc:
+        raise GrainVisionError(
+            "Run result is unavailable.", error_code=exc.code, status_code=exc.status_code
+        ) from None
 
 
 @router.get(

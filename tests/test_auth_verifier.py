@@ -529,6 +529,8 @@ def test_role_gate_and_registered_route_inventory():
         ("GET", "/v1/edge/samples"),
         ("PUT", "/v1/edge/assets/{sha256}"),
         ("POST", "/v1/edge/sync"),
+        ("POST", "/v1/edge/runs"),
+        ("GET", "/v1/edge/runs/{run_id}"),
         ("GET", "/v1/sync-conflicts"),
         ("GET", "/v1/runs"),
         ("POST", "/v1/runs"),

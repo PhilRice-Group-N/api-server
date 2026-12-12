@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Path, Query, Request, Security
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPBearer
 
-from app.domain.identity_contract import Principal
+from app.domain.identity_contract import DevicePrincipal, Principal
 from app.errors import GrainVisionError, ServiceUnavailableError
 from app.schemas.results import (
     KernelsPage,
@@ -29,7 +29,7 @@ from app.services.job_queue import (
     JobServiceUnavailable,
 )
 from app.services.results import ResultReadError, ResultsService
-from app.services.run_submission import submit_run
+from app.services.run_submission import EdgeRunEligibilityError, submit_run
 
 router = APIRouter(
     prefix="/v1/runs", tags=["runs"], dependencies=[Security(HTTPBearer(auto_error=False))]
@@ -43,12 +43,28 @@ def enqueue_run(
     request: Request,
     principal: Annotated[Principal, Depends(_can_submit)],
 ) -> RunEnqueueResponse:
+    return submit_run_response(body, request, principal)
+
+
+def submit_run_response(
+    body: RunEnqueueRequest,
+    request: Request,
+    principal: Principal | DevicePrincipal,
+    *,
+    inference_location: str = "host_api",
+) -> RunEnqueueResponse:
     engine = getattr(request.app.state, "db_engine", None)
     settings = getattr(request.app.state, "settings", None)
     if engine is None or settings is None:
         raise ServiceUnavailableError("Run submission is unavailable.")
     try:
-        result = submit_run(engine, settings, principal, body)
+        result = submit_run(
+            engine, settings, principal, body, inference_location=inference_location
+        )
+    except EdgeRunEligibilityError as exc:
+        raise GrainVisionError(
+            "Run request is invalid.", error_code=exc.code, status_code=exc.status_code
+        ) from None
     except IdempotencyKeyReuse:
         raise GrainVisionError(
             "Idempotency key was used for another request.",
