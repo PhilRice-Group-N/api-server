@@ -14,6 +14,29 @@ from app.repositories.results import ResultsRepository
 from app.schemas.results import KernelsPage, RunManifest, RunsPage, RunStatus
 
 _STAFF = frozenset({"admin", "researcher"})
+_FAILURE_CODES = frozenset(
+    {
+        "artifact_missing",
+        "artifact_checksum_mismatch",
+        "artifact_identity_mismatch",
+        "artifact_unsupported",
+        "artifact_retired",
+        "runtime_config_unsupported",
+        "runtime_config_hash_mismatch",
+        "input_channel_mismatch",
+        "registration_failed",
+        "calibration_invalid",
+        "calibration_reference_unavailable",
+        "quantification_unsupported",
+        "core_output_invalid",
+        "invalid_result",
+        "storage_unavailable",
+        "input_asset_invalid",
+        "lease_expired",
+        "mask_too_large",
+        "inference_failed",
+    }
+)
 _SUMMARY = (
     "kernel_id",
     "kernel_index",
@@ -66,6 +89,11 @@ class ResultsService:
             created_at=job.created_at,
             finished_at=job.finished_at,
             sealed=run is not None,
+            failure_code=(
+                job.last_error if job.last_error in _FAILURE_CODES else "inference_failed"
+            )
+            if job.status == "failed"
+            else None,
         )
 
     def status(self, run_id: UUID, principal: Principal) -> RunStatus:

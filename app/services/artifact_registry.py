@@ -87,8 +87,8 @@ class ArtifactRegistry:
             row = session.get(ModelArtifact, artifact_id)
             if row is None:
                 raise ArtifactMissing("artifact registration missing")
-            manifest = self._manifest(row)
-            return manifest
+            session.expunge(row)
+        return self._manifest(row)
 
     def register(self, *, registered_by_user_id: UUID, **fields) -> UUID:
         row = ModelArtifact(

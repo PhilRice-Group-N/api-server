@@ -93,14 +93,16 @@ DRAFT_DTO_SCHEMAS: dict[str, dict[str, Any]] = {
             "idempotency_key",
             "image_pair_id",
             "model_artifact_id",
-            "paradigm",
+            "quantification_paradigm",
             "runtime_config",
         ],
         "properties": {
             "idempotency_key": {"type": "string", "minLength": 1},
             "image_pair_id": {"type": "string", "format": "uuid"},
             "model_artifact_id": {"type": "string", "format": "uuid"},
-            "paradigm": {"enum": ["paradigm_1_end_to_end", "paradigm_2_modular_nir"]},
+            "quantification_paradigm": {
+                "enum": ["paradigm_1_end_to_end", "paradigm_2_modular_nir"]
+            },
             "runtime_config": {"type": "object"},
             "calibration_profile_id": {"type": ["string", "null"], "format": "uuid"},
             "parent_masks_source_run_id": {"type": ["string", "null"], "format": "uuid"},
@@ -790,12 +792,6 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
             schema["x-contract-status"] = "approved-foundation"
         elif isinstance(schema, dict):
             schema.setdefault("x-contract-status", "canonical-blueprint-draft")
-    document["paths"]["/v1/runs"]["post"]["responses"]["202"]["content"]["application/json"][
-        "schema"
-    ] = {"$ref": "#/components/schemas/RunQueued"}
-    document["paths"]["/v1/runs/{run_id}"]["get"]["responses"]["200"]["content"][
-        "application/json"
-    ]["schema"] = {"$ref": "#/components/schemas/RunStatusDraft"}
     document["paths"]["/v1/runs/{run_id}/kernels"]["get"]["responses"]["200"]["content"][
         "application/json"
     ]["schema"] = {"$ref": "#/components/schemas/RunKernelsPageDraft"}

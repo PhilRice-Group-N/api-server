@@ -110,6 +110,19 @@ def test_concurrent_enqueue_and_claim(queue_env):
     assert len(attempts) == 1
 
 
+def test_concurrent_conflicting_enqueue(queue_env):
+    def submit(value):
+        try:
+            return enqueue(queue_env, "conflicting", runtime_config={"conf_threshold": value})
+        except IdempotencyKeyReuse as exc:
+            return exc
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(submit, (0.4, 0.5)))
+    assert sum(isinstance(item, IdempotencyKeyReuse) for item in results) == 1
+    assert sum(getattr(item, "status", None) == "queued" for item in results) == 1
+
+
 def test_expiry_fence_reclaim_and_publish(queue_env):
     enqueue(queue_env)
     engine, service = queue_env[:2]
