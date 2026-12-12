@@ -9,6 +9,7 @@ from sqlalchemy import (
     CHAR,
     JSON,
     Boolean,
+    CheckConstraint,
     Float,
     ForeignKey,
     Index,
@@ -29,10 +30,18 @@ _DOC = JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresq
 
 class AnalysisRun(IdentityBase):
     __tablename__ = "analysis_runs"
-    __table_args__ = (Index("ix_analysis_runs_pair", "image_pair_id", "created_at", "id"),)
+    __table_args__ = (
+        Index("ix_analysis_runs_pair", "image_pair_id", "created_at", "id"),
+        CheckConstraint(
+            "(origin = 'server_worker') = (job_id IS NOT NULL)", name="ck_analysis_run_origin_job"
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
-    job_id: Mapped[UUID] = mapped_column(
+    origin: Mapped[str] = mapped_column(
+        Text, default="server_worker", server_default="server_worker"
+    )
+    job_id: Mapped[UUID | None] = mapped_column(
         Uuid, ForeignKey("gv.job_queue.id", ondelete="RESTRICT"), unique=True
     )
     image_pair_id: Mapped[UUID] = mapped_column(

@@ -8,8 +8,10 @@ from uuid import UUID
 from sqlalchemy import select, tuple_
 from sqlalchemy.engine import Connection
 
+from app.models.analysis import CalibrationProfile, JobQueue, ModelArtifact
 from app.models.capture import Asset, CaptureSession, ImagePair, Sample
 from app.models.devices import SyncConflict, SyncInbox
+from app.models.results import AnalysisRun
 
 
 def inbox(conn: Connection, device_id: UUID, key: str):
@@ -101,3 +103,32 @@ def conflicts_page(conn: Connection, after: tuple[datetime, UUID] | None, limit:
         .mappings()
         .all()
     )
+
+
+def run_exists(conn: Connection, run_id: UUID) -> bool:
+    return any(
+        conn.execute(select(column).where(column == run_id)).first() is not None
+        for column in (AnalysisRun.id, JobQueue.run_id)
+    )
+
+
+def owned_pair(conn: Connection, pair_id: UUID, device_id: UUID):
+    """Return (pair, session) only when this device captured the session."""
+    pair = conn.execute(select(ImagePair.__table__).where(ImagePair.id == pair_id)).mappings()
+    pair = pair.one_or_none()
+    if pair is None:
+        return None
+    owner = session(conn, pair["session_id"])
+    if owner["created_by_device_id"] != device_id or owner["device_id"] != device_id:
+        return None
+    return pair, owner
+
+
+def model_artifact(conn: Connection, identifier: UUID):
+    table = ModelArtifact.__table__
+    return conn.execute(select(table).where(table.c.id == identifier)).mappings().one_or_none()
+
+
+def calibration(conn: Connection, identifier: UUID):
+    table = CalibrationProfile.__table__
+    return conn.execute(select(table).where(table.c.id == identifier)).mappings().one_or_none()

@@ -79,5 +79,20 @@ def sample_summary(records: list[KernelMeasurementRecord]):
     return compute_sample_summary(records)
 
 
+class RunManifestValidatorUnavailable(ValueError):
+    code = "grainvision_core_run_manifest_validator_missing"
+
+
+class RunScienceRejected(ValueError):
+    code = "scientific_validation_failed"
+
+
+def validate_run_science(
+    manifest: dict[str, Any], kernels: list[dict[str, Any]], summary: dict[str, Any]
+) -> None:
+    """Fail closed until grainvision_core validates run manifests and summaries."""
+    raise RunManifestValidatorUnavailable("grainvision_core run-manifest validator missing")
+
+
 def kappa(left: list[bool], right: list[bool]) -> float | None:
     return compute_cohens_kappa(left, right)

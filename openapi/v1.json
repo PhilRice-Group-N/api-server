@@ -1387,6 +1387,135 @@
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
+      "EdgeRunPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_core_version": {
+            "title": "Ai Core Version",
+            "type": "string"
+          },
+          "calibration_profile_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calibration Profile Id"
+          },
+          "config_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Config Sha256",
+            "type": "string"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "title": "Image Pair Id",
+            "type": "string"
+          },
+          "kernels": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 5000,
+            "title": "Kernels",
+            "type": "array"
+          },
+          "manifest": {
+            "additionalProperties": true,
+            "title": "Manifest",
+            "type": "object"
+          },
+          "model_artifact_id": {
+            "format": "uuid",
+            "title": "Model Artifact Id",
+            "type": "string"
+          },
+          "model_artifact_identity_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Model Artifact Identity Sha256",
+            "type": "string"
+          },
+          "model_artifact_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Model Artifact Sha256",
+            "type": "string"
+          },
+          "nir_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nir Sha256"
+          },
+          "predicted_instances": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 5000,
+            "title": "Predicted Instances",
+            "type": "array"
+          },
+          "quantification_paradigm": {
+            "enum": [
+              "paradigm_1_end_to_end",
+              "paradigm_2_modular_nir"
+            ],
+            "title": "Quantification Paradigm",
+            "type": "string"
+          },
+          "rgb_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Rgb Sha256",
+            "type": "string"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "runtime": {
+            "title": "Runtime",
+            "type": "string"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "title": "Summary",
+            "type": "object"
+          }
+        },
+        "required": [
+          "run_id",
+          "image_pair_id",
+          "model_artifact_id",
+          "model_artifact_sha256",
+          "model_artifact_identity_sha256",
+          "runtime",
+          "ai_core_version",
+          "config_sha256",
+          "rgb_sha256",
+          "nir_sha256",
+          "calibration_profile_id",
+          "quantification_paradigm",
+          "manifest",
+          "kernels",
+          "predicted_instances",
+          "summary"
+        ],
+        "title": "EdgeRunPayload",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "EdgeRunResponse": {
         "properties": {
           "created_at": {
@@ -1427,8 +1556,24 @@
             "type": "string"
           },
           "job_id": {
-            "format": "uuid",
-            "title": "Job Id",
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "origin": {
+            "default": "server_worker",
+            "enum": [
+              "server_worker",
+              "edge_import"
+            ],
+            "title": "Origin",
             "type": "string"
           },
           "result": {
@@ -1458,13 +1603,13 @@
         "required": [
           "run_id",
           "job_id",
+          "inference_location",
           "image_pair_id",
           "status",
           "created_at",
           "finished_at",
           "sealed",
           "failure_code",
-          "inference_location",
           "result"
         ],
         "title": "EdgeRunResponse",
@@ -1514,7 +1659,15 @@
             "type": "string"
           },
           "payload": {
-            "$ref": "#/components/schemas/EdgePayload"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EdgePayload"
+              },
+              {
+                "$ref": "#/components/schemas/EdgeRunPayload"
+              }
+            ],
+            "title": "Payload"
           },
           "payload_sha256": {
             "title": "Payload Sha256",
@@ -2841,9 +2994,36 @@
             "title": "Image Pair Id",
             "type": "string"
           },
+          "inference_location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inference Location"
+          },
           "job_id": {
-            "format": "uuid",
-            "title": "Job Id",
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "origin": {
+            "default": "server_worker",
+            "enum": [
+              "server_worker",
+              "edge_import"
+            ],
+            "title": "Origin",
             "type": "string"
           },
           "run_id": {
@@ -3507,9 +3687,16 @@
             "type": "string"
           },
           "image_pair_id": {
-            "format": "uuid",
-            "title": "Image Pair Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Pair Id"
           },
           "payload_sha256": {
             "title": "Payload Sha256",
@@ -3521,8 +3708,16 @@
             "type": "string"
           },
           "run_id": {
-            "title": "Run Id",
-            "type": "null"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
           },
           "status": {
             "enum": [

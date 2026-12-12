@@ -61,7 +61,7 @@ def test_evaluation_head_upgrade_and_downgrade(db_url: str) -> None:
             "instance_reference_matches",
         } <= tables
         with engine.connect() as conn:
-            assert MigrationContext.configure(conn).get_current_revision() == "0101_evaluation"
+            assert MigrationContext.configure(conn).get_current_revision() == "0103_edge_import"
     finally:
         engine.dispose()
     command.downgrade(cfg, "0005_device_sync")
