@@ -92,7 +92,9 @@ class EdgeSyncService:
         )
 
     def _quarantine(self, principal: DevicePrincipal, body: EdgeSyncRequest, expected: str) -> None:
-        payload_bytes = canonical_payload(body.payload.model_dump(mode="python"))
+        payload_bytes = canonical_payload(
+            body.payload.model_dump(mode="python"), event_type=body.event_type
+        )
         payload_digest = hashlib.sha256(payload_bytes).hexdigest()
         # AssetService durably publishes and registers the blob before the conflict row commits.
         self.assets.register(

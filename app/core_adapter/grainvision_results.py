@@ -76,3 +76,12 @@ def sweep(run_id: str, records: list[KernelMeasurementRecord]):
 
 def sample_summary(records: list[KernelMeasurementRecord]):
     return compute_sample_summary(records)
+
+
+class RunManifestValidatorUnavailable(ValueError):
+    code = "grainvision_core_run_manifest_validator_missing"
+
+
+def validate_run_manifest(manifest: dict[str, Any]) -> None:
+    """Fail closed until grainvision_core exposes a run-manifest validator."""
+    raise RunManifestValidatorUnavailable("grainvision_core run-manifest validator missing")

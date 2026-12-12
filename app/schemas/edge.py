@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 import re
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.domain.capture_contract import PairingMethod
 
@@ -53,6 +53,27 @@ class EdgePayload(BaseModel):
             raise ValueError("Digest must be 64 lowercase hexadecimal characters.")
         return value
 
+
+class EdgeRunPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    run_id: UUID = Field(strict=False)
+    image_pair_id: UUID = Field(strict=False)
+    model_artifact_id: UUID = Field(strict=False)
+    model_artifact_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    model_artifact_identity_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    runtime: str
+    ai_core_version: str
+    config_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    rgb_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    nir_sha256: str | None = Field(pattern=r"^[0-9a-f]{64}$")
+    calibration_profile_id: UUID | None = Field(strict=False)
+    quantification_paradigm: str
+    manifest: dict[str, Any]
+    kernels: list[dict[str, Any]]
+    predicted_instances: list[dict[str, Any]]
+    summary: dict[str, Any]
+
     @field_validator("camera_telemetry")
     @classmethod
     def telemetry(cls, value: dict[str, object] | None) -> dict[str, object] | None:
@@ -70,7 +91,13 @@ class EdgeSyncRequest(BaseModel):
     event_type: str
     idempotency_key: str = Field(min_length=1, max_length=255)
     payload_sha256: str
-    payload: EdgePayload
+    payload: EdgePayload | EdgeRunPayload
+
+    @model_validator(mode="after")
+    def match_event(self) -> EdgeSyncRequest:
+        if (self.event_type == "analysis_run_upload") != isinstance(self.payload, EdgeRunPayload):
+            raise ValueError("Event type and payload disagree")
+        return self
 
     @field_validator("payload_sha256")
     @classmethod
@@ -87,8 +114,8 @@ class SyncReceipt(BaseModel):
     idempotency_key: str
     payload_sha256: str
     event_type: str
-    image_pair_id: UUID
-    run_id: None = None
+    image_pair_id: UUID | None
+    run_id: UUID | None = None
     durable_commit_verified: bool = True
     assets_checksum_verified: bool = True
 
