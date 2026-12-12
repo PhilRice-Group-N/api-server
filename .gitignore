@@ -6,6 +6,7 @@ venv/
 .env
 .env.*
 !.env.example
+!.env.docker.example
 
 # Python caches and build artifacts
 __pycache__/
@@ -35,3 +36,6 @@ var/
 .vscode/
 .idea/
 .DS_Store
+
+# External model artifacts (never committed)
+models/
