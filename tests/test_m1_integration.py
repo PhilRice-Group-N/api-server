@@ -1141,14 +1141,29 @@ def test_ac8_route_inventory_declares_roles_and_openapi_bearer_security() -> Non
         ("POST", "/v1/edge/runs"): frozenset({"device"}),
         ("GET", "/v1/edge/runs/{run_id}"): frozenset({"device"}),
         ("GET", "/v1/sync-conflicts"): frozenset({"admin", "researcher"}),
-        ("GET", "/v1/runs"): all_active_roles,
+        ("GET", "/v1/runs"): frozenset({"admin", "researcher", "operator"}),
         ("POST", "/v1/runs"): frozenset({"admin", "researcher", "operator"}),
-        ("GET", "/v1/runs/{run_id}"): all_active_roles,
-        ("GET", "/v1/runs/{run_id}/kernels"): all_active_roles,
-        ("GET", "/v1/runs/{run_id}/manifest"): all_active_roles,
-        ("GET", "/v1/runs/{run_id}/sweep"): all_active_roles,
-        ("GET", "/v1/runs/{run_id}/export.{format}"): all_active_roles,
-        ("GET", "/v1/runs/{run_id}/assets/{sha256}"): all_active_roles,
+        ("GET", "/v1/runs/{run_id}"): frozenset({"admin", "researcher", "operator"}),
+        ("GET", "/v1/runs/{run_id}/kernels"): frozenset({"admin", "researcher", "operator"}),
+        ("GET", "/v1/runs/{run_id}/manifest"): frozenset({"admin", "researcher", "operator"}),
+        ("GET", "/v1/runs/{run_id}/sweep"): frozenset({"admin", "researcher", "operator"}),
+        ("GET", "/v1/runs/{run_id}/export.{format}"): frozenset(
+            {"admin", "researcher", "operator"}
+        ),
+        ("GET", "/v1/runs/{run_id}/assets/{sha256}"): frozenset(
+            {"admin", "researcher", "operator"}
+        ),
+        ("POST", "/v1/evaluation/reference-kernels"): frozenset({"admin", "researcher"}),
+        ("POST", "/v1/evaluation/assignments"): frozenset({"admin", "researcher"}),
+        ("GET", "/v1/evaluation/agreement"): frozenset({"admin", "researcher"}),
+        ("POST", "/v1/evaluation/matches:import"): frozenset({"admin", "researcher"}),
+        ("GET", "/v1/evaluator/tasks/{pair_id}/blinded"): frozenset({"evaluator"}),
+        ("GET", "/v1/evaluator/assets/{assignment_id}/{kind}"): frozenset({"evaluator"}),
+        ("POST", "/v1/evaluator/submissions"): frozenset({"evaluator"}),
+        ("GET", "/v1/evaluator/adjudications/{assignment_id}/{reference_kernel_id}"): frozenset(
+            {"evaluator"}
+        ),
+        ("POST", "/v1/evaluator/adjudications"): frozenset({"evaluator"}),
     }
 
     schema = app.openapi()

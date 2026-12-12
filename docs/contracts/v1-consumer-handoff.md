@@ -1,5 +1,11 @@
 # `/v1` consumer handoff (WG-3 initial draft)
 
+## Blinded evaluation endpoints (BE-M5-01, provisional)
+
+Evaluators use `GET /v1/evaluator/tasks/{pair_id}/blinded` for their assigned pair. The response contains only assignment ID, their own evaluator code, pair ID, `ai_labels_hidden: true`, original RGB/NIR asset URLs, and reference kernel ID, index, bbox, and grain mask RLE. `GET /v1/evaluator/assets/{assignment_id}/{kind}` serves only an owned rating assignment's original `rgb` or `nir` asset. `POST /v1/evaluator/submissions` writes one immutable judgment per evaluator, kernel, and annotation version. Assigned adjudicators use `GET /v1/evaluator/adjudications/{assignment_id}/{reference_kernel_id}` for the eligible first submissions and `POST /v1/evaluator/adjudications` with exactly those submission IDs; later decisions create a new version.
+
+Admin and researcher roles use `POST /v1/evaluation/reference-kernels`, `POST /v1/evaluation/assignments`, `GET /v1/evaluation/agreement?protocol_version=...`, and `POST /v1/evaluation/matches:import`. Match imports must cover every predicted instance and reference kernel for a sealed, QC-passed, nonpilot run. Evaluator routes require the evaluator role and ownership; unknown, withdrawn, and wrong-kind assignments return 403. Writes and agreement return 409 `evaluation_protocol_not_approved` until the server's `evaluation_protocol_version` is set. These live routes do not resolve the open protocol decisions or freeze the WG-3 contract.
+
 ## BE-M3-05 dashboard API client update (provisional)
 
 The backend basis is commit `5d3fe6b2b8deacebde1b9d6e77c290e1e7c3cad0` plus the local BE-M3-05 implementation. The dashboard reference is `15c31075d6c0c63fa47300e0248b8c03499109ea`. The regenerated `openapi/v1.json` SHA-256 is `3bf7d239d2435196e70005f10ce3f0941a0b54159fbb8809ed695d8324978de2`. The checked-in WG-3 and capture fixtures remain provisional; the HTTP consumer flow is exercised in `tests/test_run_submission.py`.

@@ -1,6 +1,231 @@
 {
   "components": {
     "schemas": {
+      "AdjudicationCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "adjudicated_is_chalky": {
+            "title": "Adjudicated Is Chalky",
+            "type": "boolean"
+          },
+          "assignment_id": {
+            "format": "uuid",
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "reference_chalk_rle": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Chalk Rle"
+          },
+          "reference_kernel_id": {
+            "format": "uuid",
+            "title": "Reference Kernel Id",
+            "type": "string"
+          },
+          "submission_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Submission Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "reference_kernel_id",
+          "submission_ids",
+          "adjudicated_is_chalky"
+        ],
+        "title": "AdjudicationCreate",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "AdjudicationInput": {
+        "additionalProperties": false,
+        "properties": {
+          "chalk_mask_rle": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chalk Mask Rle"
+          },
+          "chalk_mask_status": {
+            "title": "Chalk Mask Status",
+            "type": "string"
+          },
+          "judgment": {
+            "title": "Judgment",
+            "type": "string"
+          },
+          "submission_id": {
+            "format": "uuid",
+            "title": "Submission Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "submission_id",
+          "judgment",
+          "chalk_mask_status",
+          "chalk_mask_rle"
+        ],
+        "title": "AdjudicationInput",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "AdjudicationTask": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment_id": {
+            "format": "uuid",
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/AdjudicationInput"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "reference_kernel_id": {
+            "format": "uuid",
+            "title": "Reference Kernel Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "reference_kernel_id",
+          "inputs"
+        ],
+        "title": "AdjudicationTask",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "AgreementResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "abstentions": {
+            "title": "Abstentions",
+            "type": "integer"
+          },
+          "kappa": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kappa"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "protocol_version": {
+            "title": "Protocol Version",
+            "type": "string"
+          },
+          "rater_codes": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Rater Codes",
+            "type": "array"
+          },
+          "submission_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Submission Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "protocol_version",
+          "rater_codes",
+          "n",
+          "abstentions",
+          "kappa",
+          "submission_ids"
+        ],
+        "title": "AgreementResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "AssignmentCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment_kind": {
+            "enum": [
+              "rating",
+              "adjudication"
+            ],
+            "title": "Assignment Kind",
+            "type": "string"
+          },
+          "evaluator_code": {
+            "title": "Evaluator Code",
+            "type": "string"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "title": "Image Pair Id",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "evaluator_code",
+          "image_pair_id",
+          "assignment_kind"
+        ],
+        "title": "AssignmentCreate",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "AuthMeResponse": {
         "additionalProperties": false,
         "properties": {
@@ -88,6 +313,112 @@
           "items",
           "contract_status"
         ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "BlindedKernel": {
+        "additionalProperties": false,
+        "properties": {
+          "bbox": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Bbox",
+            "type": "array"
+          },
+          "grain_mask_rle": {
+            "additionalProperties": true,
+            "title": "Grain Mask Rle",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "index",
+          "bbox",
+          "grain_mask_rle"
+        ],
+        "title": "BlindedKernel",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "BlindedTask": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_labels_hidden": {
+            "const": true,
+            "default": true,
+            "title": "Ai Labels Hidden",
+            "type": "boolean"
+          },
+          "assignment_id": {
+            "format": "uuid",
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "evaluator_code": {
+            "title": "Evaluator Code",
+            "type": "string"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "title": "Image Pair Id",
+            "type": "string"
+          },
+          "nir_asset_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nir Asset Url"
+          },
+          "reference_kernels": {
+            "items": {
+              "$ref": "#/components/schemas/BlindedKernel"
+            },
+            "title": "Reference Kernels",
+            "type": "array"
+          },
+          "rgb_asset_url": {
+            "title": "Rgb Asset Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "evaluator_code",
+          "image_pair_id",
+          "rgb_asset_url",
+          "nir_asset_url",
+          "reference_kernels"
+        ],
+        "title": "BlindedTask",
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
@@ -1522,6 +1853,22 @@
         "type": "object",
         "x-contract-status": "approved-foundation"
       },
+      "IdResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "IdResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "ImagePairResponse": {
         "additionalProperties": false,
         "properties": {
@@ -1882,6 +2229,90 @@
         "type": "object",
         "x-contract-status": "approved-m1-identity"
       },
+      "MatchImport": {
+        "additionalProperties": false,
+        "properties": {
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/MatchItem"
+            },
+            "title": "Matches",
+            "type": "array"
+          },
+          "matching_algorithm_version": {
+            "title": "Matching Algorithm Version",
+            "type": "string"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "matching_algorithm_version",
+          "matches"
+        ],
+        "title": "MatchImport",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "MatchItem": {
+        "additionalProperties": false,
+        "properties": {
+          "mask_iou": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mask Iou"
+          },
+          "match_status": {
+            "enum": [
+              "matched",
+              "unmatched_prediction",
+              "unmatched_reference"
+            ],
+            "title": "Match Status",
+            "type": "string"
+          },
+          "predicted_instance_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Predicted Instance Id"
+          },
+          "reference_kernel_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Kernel Id"
+          }
+        },
+        "required": [
+          "match_status"
+        ],
+        "title": "MatchItem",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "PairUploadRequestDraft": {
         "additionalProperties": false,
         "properties": {
@@ -1980,6 +2411,59 @@
           "created_at"
         ],
         "title": "PendingAccountResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "ReferenceKernelCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "annotation_version": {
+            "title": "Annotation Version",
+            "type": "string"
+          },
+          "bbox_x_max": {
+            "title": "Bbox X Max",
+            "type": "integer"
+          },
+          "bbox_x_min": {
+            "title": "Bbox X Min",
+            "type": "integer"
+          },
+          "bbox_y_max": {
+            "title": "Bbox Y Max",
+            "type": "integer"
+          },
+          "bbox_y_min": {
+            "title": "Bbox Y Min",
+            "type": "integer"
+          },
+          "canonical_kernel_index": {
+            "minimum": 1.0,
+            "title": "Canonical Kernel Index",
+            "type": "integer"
+          },
+          "grain_mask_rle": {
+            "additionalProperties": true,
+            "title": "Grain Mask Rle",
+            "type": "object"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "title": "Image Pair Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "image_pair_id",
+          "canonical_kernel_index",
+          "bbox_x_min",
+          "bbox_y_min",
+          "bbox_x_max",
+          "bbox_y_max",
+          "grain_mask_rle",
+          "annotation_version"
+        ],
+        "title": "ReferenceKernelCreate",
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
@@ -2802,6 +3286,78 @@
           "created_at"
         ],
         "title": "SessionResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "SubmissionCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "annotation_version": {
+            "title": "Annotation Version",
+            "type": "string"
+          },
+          "assignment_id": {
+            "format": "uuid",
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "chalk_mask_rle": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chalk Mask Rle"
+          },
+          "chalk_mask_status": {
+            "enum": [
+              "provided",
+              "empty_valid",
+              "not_required",
+              "cannot_judge"
+            ],
+            "title": "Chalk Mask Status",
+            "type": "string"
+          },
+          "grain_mask_rle": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grain Mask Rle"
+          },
+          "judgment": {
+            "enum": [
+              "chalky",
+              "not_chalky",
+              "cannot_judge"
+            ],
+            "title": "Judgment",
+            "type": "string"
+          },
+          "reference_kernel_id": {
+            "format": "uuid",
+            "title": "Reference Kernel Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "reference_kernel_id",
+          "judgment",
+          "chalk_mask_status",
+          "annotation_version"
+        ],
+        "title": "SubmissionCreate",
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
@@ -4201,15 +4757,71 @@
         "x-executable": true
       }
     },
-    "/v1/evaluator/submissions": {
+    "/v1/evaluation/agreement": {
+      "get": {
+        "operationId": "get_agreement_v1_evaluation_agreement_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "protocol_version",
+            "required": true,
+            "schema": {
+              "title": "Protocol Version",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AgreementResponse"
+                  },
+                  "title": "Response Get Agreement V1 Evaluation Agreement Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Agreement",
+        "tags": [
+          "evaluation"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true,
+        "x-required-roles": [
+          "admin",
+          "researcher"
+        ]
+      }
+    },
+    "/v1/evaluation/assignments": {
       "post": {
-        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
-        "operationId": "draft_submit_evaluation",
+        "operationId": "create_assignment_v1_evaluation_assignments_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EvaluationSubmissionRequestDraft"
+                "$ref": "#/components/schemas/AssignmentCreate"
               }
             }
           },
@@ -4220,91 +4832,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EvaluationSubmissionResponseDraft"
+                  "$ref": "#/components/schemas/IdResponse"
                 }
               }
             },
-            "description": "Provisional response example; not an executable route."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 3A gate behavior is provisional."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 3A gate behavior is provisional."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 3A gate behavior is provisional."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 3A gate behavior is provisional."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 3A gate behavior is provisional."
+            "description": "Successful Response"
           },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             },
-            "description": "Safe error envelope; 3A gate behavior is provisional."
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 3A gate behavior is provisional."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 3A gate behavior is provisional."
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -4312,43 +4854,192 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Submit immutable evaluation",
+        "summary": "Create Assignment",
         "tags": [
-          "wg3-canonical-draft"
+          "evaluation"
         ],
-        "x-auth-before-gate": true,
-        "x-consumer-request-example": {
-          "annotation_version": "synthetic-v1",
-          "assignment_id": "6f1c2a9e-0000-4000-8000-000000000008",
-          "chalk_mask_status": "available",
-          "judgment": "chalky",
-          "reference_kernel_id": "6f1c2a9e-0000-4000-8000-000000000012"
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true,
+        "x-required-roles": [
+          "admin",
+          "researcher"
+        ]
+      }
+    },
+    "/v1/evaluation/matches:import": {
+      "post": {
+        "operationId": "import_matches_v1_evaluation_matches_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchImport"
+              }
+            }
+          },
+          "required": true
         },
-        "x-consumer-response-examples": [
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
           {
-            "ai_labels_hidden": true,
-            "submission_id": "6f1c2a9e-0000-4000-8000-000000000009"
+            "HTTPBearer": []
           }
         ],
-        "x-contract-status": "canonical-blueprint-draft",
-        "x-executable": false,
-        "x-gate": "3A",
+        "summary": "Import Matches",
+        "tags": [
+          "evaluation"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true,
+        "x-required-roles": [
+          "admin",
+          "researcher"
+        ]
+      }
+    },
+    "/v1/evaluation/reference-kernels": {
+      "post": {
+        "operationId": "create_reference_kernel_v1_evaluation_reference_kernels_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferenceKernelCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Reference Kernel",
+        "tags": [
+          "evaluation"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true,
+        "x-required-roles": [
+          "admin",
+          "researcher"
+        ]
+      }
+    },
+    "/v1/evaluator/adjudications": {
+      "post": {
+        "operationId": "create_adjudication_v1_evaluator_adjudications_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdjudicationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Adjudication",
+        "tags": [
+          "evaluator"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true,
         "x-required-roles": [
           "evaluator"
         ]
       }
     },
-    "/v1/evaluator/tasks/{pair_id}/blinded": {
+    "/v1/evaluator/adjudications/{assignment_id}/{reference_kernel_id}": {
       "get": {
-        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
-        "operationId": "draft_get_blinded_task",
+        "operationId": "get_adjudication_v1_evaluator_adjudications__assignment_id___reference_kernel_id__get",
         "parameters": [
           {
             "in": "path",
-            "name": "pair_id",
+            "name": "assignment_id",
             "required": true,
             "schema": {
               "format": "uuid",
+              "title": "Assignment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "reference_kernel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Reference Kernel Id",
               "type": "string"
             }
           }
@@ -4358,61 +5049,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BlindedTaskResponseDraft"
+                  "$ref": "#/components/schemas/AdjudicationTask"
                 }
               }
             },
-            "description": "Provisional response example; not an executable route."
+            "description": "Successful Response"
           },
-          "401": {
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             },
-            "description": "Safe error envelope; 3A gate behavior is provisional."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 3A gate behavior is provisional."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 3A gate behavior is provisional."
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 3A gate behavior is provisional."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 3A gate behavior is provisional."
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -4420,22 +5071,171 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Get assigned blinded task",
+        "summary": "Get Adjudication",
         "tags": [
-          "wg3-canonical-draft"
+          "evaluator"
         ],
-        "x-auth-before-gate": true,
-        "x-consumer-request-example": null,
-        "x-consumer-response-examples": [
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true,
+        "x-required-roles": [
+          "evaluator"
+        ]
+      }
+    },
+    "/v1/evaluator/assets/{assignment_id}/{kind}": {
+      "get": {
+        "operationId": "get_evaluator_asset_v1_evaluator_assets__assignment_id___kind__get",
+        "parameters": [
           {
-            "ai_labels_hidden": true,
-            "assignment_id": "6f1c2a9e-0000-4000-8000-000000000008",
-            "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004"
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assignment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "title": "Kind",
+              "type": "string"
+            }
           }
         ],
-        "x-contract-status": "canonical-blueprint-draft",
-        "x-executable": false,
-        "x-gate": "3A",
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Evaluator Asset",
+        "tags": [
+          "evaluator"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true,
+        "x-required-roles": [
+          "evaluator"
+        ]
+      }
+    },
+    "/v1/evaluator/submissions": {
+      "post": {
+        "operationId": "create_submission_v1_evaluator_submissions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmissionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Submission",
+        "tags": [
+          "evaluator"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true,
+        "x-required-roles": [
+          "evaluator"
+        ]
+      }
+    },
+    "/v1/evaluator/tasks/{pair_id}/blinded": {
+      "get": {
+        "operationId": "get_blinded_task_v1_evaluator_tasks__pair_id__blinded_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pair_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pair Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlindedTask"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Blinded Task",
+        "tags": [
+          "evaluator"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true,
         "x-required-roles": [
           "evaluator"
         ]

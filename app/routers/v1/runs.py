@@ -20,7 +20,7 @@ from app.schemas.results import (
     RunsPage,
     RunStatus,
 )
-from app.security.dependencies import get_principal, require_roles
+from app.security.dependencies import require_roles
 from app.services.assets import AssetError, AssetService
 from app.services.job_queue import (
     IdempotencyKeyReuse,
@@ -35,6 +35,7 @@ router = APIRouter(
     prefix="/v1/runs", tags=["runs"], dependencies=[Security(HTTPBearer(auto_error=False))]
 )
 _can_submit = require_roles("admin", "researcher", "operator")
+_can_read = require_roles("admin", "researcher", "operator")
 
 
 @router.post("", response_model=RunEnqueueResponse, status_code=202)
@@ -111,7 +112,7 @@ def _call(operation):
 @router.get("", response_model=RunsPage)
 def list_runs(
     request: Request,
-    principal: Annotated[Principal, Depends(get_principal)],
+    principal: Annotated[Principal, Depends(_can_read)],
     image_pair_id: UUID | None = None,
     after: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
@@ -125,7 +126,7 @@ def list_runs(
 
 @router.get("/{run_id}", response_model=RunStatus)
 def get_run(
-    run_id: UUID, request: Request, principal: Annotated[Principal, Depends(get_principal)]
+    run_id: UUID, request: Request, principal: Annotated[Principal, Depends(_can_read)]
 ) -> RunStatus:
     return _call(lambda: _service(request).status(run_id, principal))
 
@@ -134,7 +135,7 @@ def get_run(
 def get_kernels(
     run_id: UUID,
     request: Request,
-    principal: Annotated[Principal, Depends(get_principal)],
+    principal: Annotated[Principal, Depends(_can_read)],
     after: Annotated[int | None, Query(ge=0)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     projection: Annotated[str, Query(pattern="^(full|summary)$")] = "full",
@@ -148,14 +149,14 @@ def get_kernels(
 
 @router.get("/{run_id}/manifest", response_model=RunManifest)
 def get_manifest(
-    run_id: UUID, request: Request, principal: Annotated[Principal, Depends(get_principal)]
+    run_id: UUID, request: Request, principal: Annotated[Principal, Depends(_can_read)]
 ) -> RunManifest:
     return _call(lambda: _service(request).manifest(run_id, principal))
 
 
 @router.get("/{run_id}/sweep")
 def get_sweep(
-    run_id: UUID, request: Request, principal: Annotated[Principal, Depends(get_principal)]
+    run_id: UUID, request: Request, principal: Annotated[Principal, Depends(_can_read)]
 ) -> dict:
     return _call(lambda: _service(request).sweep(run_id, principal))
 
@@ -165,7 +166,7 @@ def get_export(
     run_id: UUID,
     format: Annotated[str, Path(pattern="^(json|csv)$")],
     request: Request,
-    principal: Annotated[Principal, Depends(get_principal)],
+    principal: Annotated[Principal, Depends(_can_read)],
 ) -> StreamingResponse:
     data, digest = _call(lambda: _service(request).export(run_id, principal, format))
     media_type = "application/json" if format == "json" else "text/csv"
@@ -185,7 +186,7 @@ def get_run_asset(
     run_id: UUID,
     sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
     request: Request,
-    principal: Annotated[Principal, Depends(get_principal)],
+    principal: Annotated[Principal, Depends(_can_read)],
 ) -> StreamingResponse:
     kind = _call(lambda: _service(request).asset_allowed(run_id, sha256, principal))
     asset_service = AssetService(
