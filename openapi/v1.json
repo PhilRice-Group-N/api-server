@@ -947,6 +947,146 @@
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
+      "EdgePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "camera_telemetry": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Camera Telemetry"
+          },
+          "capture_source": {
+            "enum": [
+              "dataset_replay",
+              "legacy_rpi_noir",
+              "pi5_conveyor_v2"
+            ],
+            "title": "Capture Source",
+            "type": "string"
+          },
+          "captured_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captured At"
+          },
+          "device_id": {
+            "format": "uuid",
+            "title": "Device Id",
+            "type": "string"
+          },
+          "frame_index": {
+            "minimum": 0.0,
+            "title": "Frame Index",
+            "type": "integer"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "title": "Image Pair Id",
+            "type": "string"
+          },
+          "nir_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nir Sha256"
+          },
+          "pairing_method": {
+            "enum": [
+              "sequential_capture",
+              "archival_timestamp_match",
+              "manual_pairing"
+            ],
+            "title": "Pairing Method",
+            "type": "string"
+          },
+          "rgb_sha256": {
+            "title": "Rgb Sha256",
+            "type": "string"
+          },
+          "sample_id": {
+            "format": "uuid",
+            "title": "Sample Id",
+            "type": "string"
+          },
+          "session_id": {
+            "format": "uuid",
+            "title": "Session Id",
+            "type": "string"
+          },
+          "session_started_at": {
+            "format": "date-time",
+            "title": "Session Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "sample_id",
+          "device_id",
+          "capture_source",
+          "session_started_at",
+          "image_pair_id",
+          "frame_index",
+          "captured_at",
+          "pairing_method",
+          "camera_telemetry",
+          "rgb_sha256",
+          "nir_sha256"
+        ],
+        "title": "EdgePayload",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "EdgeSyncRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "event_type": {
+            "title": "Event Type",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/EdgePayload"
+          },
+          "payload_sha256": {
+            "title": "Payload Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_type",
+          "idempotency_key",
+          "payload_sha256",
+          "payload"
+        ],
+        "title": "EdgeSyncRequest",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "EdgeSyncRequestDraft": {
         "additionalProperties": false,
         "properties": {
@@ -2502,6 +2642,147 @@
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
+      "SyncConflictItem": {
+        "properties": {
+          "device_id": {
+            "format": "uuid",
+            "title": "Device Id",
+            "type": "string"
+          },
+          "expected_payload_sha256": {
+            "title": "Expected Payload Sha256",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "received_payload_sha256": {
+            "title": "Received Payload Sha256",
+            "type": "string"
+          },
+          "resolution": {
+            "title": "Resolution",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "device_id",
+          "idempotency_key",
+          "expected_payload_sha256",
+          "received_payload_sha256",
+          "received_at",
+          "resolution"
+        ],
+        "title": "SyncConflictItem",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "SyncConflictPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SyncConflictItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          }
+        },
+        "required": [
+          "items",
+          "next_after"
+        ],
+        "title": "SyncConflictPage",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "SyncReceipt": {
+        "properties": {
+          "assets_checksum_verified": {
+            "default": true,
+            "title": "Assets Checksum Verified",
+            "type": "boolean"
+          },
+          "device_id": {
+            "format": "uuid",
+            "title": "Device Id",
+            "type": "string"
+          },
+          "durable_commit_verified": {
+            "default": true,
+            "title": "Durable Commit Verified",
+            "type": "boolean"
+          },
+          "event_type": {
+            "title": "Event Type",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "title": "Image Pair Id",
+            "type": "string"
+          },
+          "payload_sha256": {
+            "title": "Payload Sha256",
+            "type": "string"
+          },
+          "receipt_id": {
+            "format": "uuid",
+            "title": "Receipt Id",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "null"
+          },
+          "status": {
+            "enum": [
+              "committed",
+              "acknowledged_replay"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "receipt_id",
+          "device_id",
+          "idempotency_key",
+          "payload_sha256",
+          "event_type",
+          "image_pair_id"
+        ],
+        "title": "SyncReceipt",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "UpdateUserRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3386,110 +3667,56 @@
         "x-executable": true
       }
     },
-    "/v1/edge/sync": {
-      "post": {
-        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
-        "operationId": "draft_edge_sync",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EdgeSyncRequestDraft"
-              }
+    "/v1/edge/assets/{sha256}": {
+      "put": {
+        "operationId": "edge_asset_v1_edge_assets__sha256__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sha256",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Sha256",
+              "type": "string"
             }
           },
-          "required": true
-        },
+          {
+            "in": "query",
+            "name": "role",
+            "required": true,
+            "schema": {
+              "enum": [
+                "rgb",
+                "nir"
+              ],
+              "title": "Role",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EdgeSyncResponseDraft"
-                }
-              }
-            },
-            "description": "Provisional response example; not an executable route."
-          },
           "201": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EdgeSyncResponseDraft"
+                  "additionalProperties": true,
+                  "title": "Response Edge Asset V1 Edge Assets  Sha256  Put",
+                  "type": "object"
                 }
               }
             },
-            "description": "Provisional response example; not an executable route."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
+            "description": "Successful Response"
           },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -3498,39 +3725,130 @@
             "DeviceToken": []
           }
         ],
-        "summary": "Synchronize edge events",
+        "summary": "Edge Asset",
         "tags": [
-          "wg3-canonical-draft"
+          "edge"
         ],
-        "x-auth-before-gate": true,
-        "x-consumer-request-example": {
-          "assets": [],
-          "event_type": "capture_pair_upload",
-          "idempotency_key": "edge-fixture-001",
-          "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
-          "payload": {},
-          "payload_sha256": "e88643ed03cbfa3b0a672b38d2ca455a9af854f05de2477c739cdd9be52cfefb",
-          "run_id": "6f1c2a9e-0000-4000-8000-000000000006"
-        },
-        "x-consumer-response-examples": [
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
+    "/v1/edge/samples": {
+      "get": {
+        "operationId": "edge_samples_v1_edge_samples_get",
+        "parameters": [
           {
-            "assets_checksum_verified": true,
-            "device_id": "6f1c2a9e-0000-4000-8000-000000000010",
-            "durable_commit_verified": true,
-            "idempotency_key": "edge-fixture-001",
-            "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
-            "payload_sha256": "e88643ed03cbfa3b0a672b38d2ca455a9af854f05de2477c739cdd9be52cfefb",
-            "receipt_id": "6f1c2a9e-0000-4000-8000-000000000013",
-            "run_id": "6f1c2a9e-0000-4000-8000-000000000006",
-            "status": "committed"
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
           }
         ],
-        "x-contract-status": "canonical-blueprint-draft",
-        "x-executable": false,
-        "x-gate": "1",
-        "x-required-roles": [
-          "device"
-        ]
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SamplePageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "DeviceID": [],
+            "DeviceToken": []
+          }
+        ],
+        "summary": "Edge Samples",
+        "tags": [
+          "edge"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
+    "/v1/edge/sync": {
+      "post": {
+        "operationId": "edge_sync_v1_edge_sync_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EdgeSyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "DeviceID": [],
+            "DeviceToken": []
+          }
+        ],
+        "summary": "Edge Sync",
+        "tags": [
+          "edge"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
       }
     },
     "/v1/evaluator/submissions": {
@@ -5109,6 +5427,74 @@
         "summary": "Ingest Pair",
         "tags": [
           "pairs"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
+    "/v1/sync-conflicts": {
+      "get": {
+        "operationId": "sync_conflicts_v1_sync_conflicts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncConflictPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sync Conflicts",
+        "tags": [
+          "edge"
         ],
         "x-contract-status": "implemented-provisional",
         "x-executable": true

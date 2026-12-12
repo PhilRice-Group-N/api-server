@@ -248,6 +248,8 @@ def test_canonical_route_and_run_fixtures_match_draft_schemas() -> None:
         draft_operation_id = operation["operationId"]
         if live_operation and route["method"] == "POST" and path == "/v1/sessions":
             draft_operation_id = "draft_create_session"
+        if live_operation and route["method"] == "POST" and path == "/v1/edge/sync":
+            draft_operation_id = "draft_edge_sync"
         request = route.get("request")
         if request is not None:
             dto = request_dtos.get(draft_operation_id)

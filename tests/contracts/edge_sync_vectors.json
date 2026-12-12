@@ -1,0 +1,34 @@
+{
+  "event_type": "capture_pair_upload",
+  "payload": {
+    "session_id": "10000000-0000-4000-8000-000000000001",
+    "sample_id": "10000000-0000-4000-8000-000000000002",
+    "device_id": "10000000-0000-4000-8000-000000000003",
+    "capture_source": "dataset_replay",
+    "session_started_at": "2026-12-12T04:00:00Z",
+    "image_pair_id": "10000000-0000-4000-8000-000000000004",
+    "frame_index": 0,
+    "captured_at": null,
+    "pairing_method": "sequential_capture",
+    "camera_telemetry": {
+      "label": "é",
+      "gain": 2
+    },
+    "rgb_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "nir_sha256": null
+  },
+  "canonical_json": "{\"event_type\":\"capture_pair_upload\",\"payload\":{\"camera_telemetry\":{\"gain\":2,\"label\":\"é\"},\"capture_source\":\"dataset_replay\",\"captured_at\":null,\"device_id\":\"10000000-0000-4000-8000-000000000003\",\"frame_index\":0,\"image_pair_id\":\"10000000-0000-4000-8000-000000000004\",\"nir_sha256\":null,\"pairing_method\":\"sequential_capture\",\"rgb_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sample_id\":\"10000000-0000-4000-8000-000000000002\",\"session_id\":\"10000000-0000-4000-8000-000000000001\",\"session_started_at\":\"2026-12-12T04:00:00Z\"}}",
+  "payload_sha256": "2b8d1c87f7799d22314b6a640812147df35dff5bab08b935c664d5e4c57ea215",
+  "receipt": {
+    "status": "committed",
+    "receipt_id": "10000000-0000-4000-8000-000000000005",
+    "device_id": "10000000-0000-4000-8000-000000000003",
+    "idempotency_key": "vector-1",
+    "payload_sha256": "2b8d1c87f7799d22314b6a640812147df35dff5bab08b935c664d5e4c57ea215",
+    "event_type": "capture_pair_upload",
+    "image_pair_id": "10000000-0000-4000-8000-000000000004",
+    "run_id": null,
+    "durable_commit_verified": true,
+    "assets_checksum_verified": true
+  }
+}

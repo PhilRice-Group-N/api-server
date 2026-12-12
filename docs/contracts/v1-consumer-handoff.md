@@ -23,7 +23,7 @@ Fixture QC reports have `qc_engine: "fixture"` and `genuine: false`. Display the
 Freeze still requires the released core contract, approved OD-B01 and wire decisions, FE/Edge/AI/QA agreement, owner sign-off, and Gate 0 evidence.
 
 - **Frontend (`GV-WEB-01/02`):** use M1 schemas for identity; review the canonical run, kernel, sweep, and export drafts. Dashboard `S-1` fields such as `count_chalky_pct`, `mean_r_chalk`, and an estimated PNS grade are proposal-only. Keep any PNS value explicitly labelled as an estimate; it is not a verified lab result.
-- **Edge (`GV-EDGE-01`):** review device headers, replay/conflict behavior, and digest vectors. Device sync remains a draft operation; do not treat this OpenAPI representation as a deployed endpoint.
+- **Edge (`GV-EDGE-01`):** review device headers, replay/conflict behavior, and digest vectors. The BE-M4-02 routes below are implemented provisionally; cross-verification is still pending.
 - **AI/Core (`GV-ARCH-02`):** compare `kernel-v1-schema-draft.json` against the released `grainvision_core` contract before accepting it. The 48 names are copied from the approved blueprint, but the included golden is synthetic and provisional; it is not evidence of a released kernel schema or validated COCO RLE encoding.
 - **QA:** validate error envelopes, request ID syntax, UUID/kernel ID separation, status-discriminated run examples, and the missing-artifact policy. Report contract review separately from Gate 0 evidence.
 
@@ -33,9 +33,17 @@ API/database entity IDs are RFC UUIDs. `kernel_id` is a canonical run-scoped ide
 
 `KernelSummaryProjection` has a separate schema and omits mask fields. It must never be serialized as `CanonicalKernelRecordV1Draft`. The 48-field draft schema is marked provisional pending the GV-ARCH-02 release and confirmation of every field and codec against that release.
 
-## Edge sync digest (provisional)
+## WG-3 edge sync digest draft (provisional)
 
 The design hashes `{event_type, payload, assets, image_pair_id, run_id}` as UTF-8 canonical JSON: lexicographically sorted object keys, compact separators, absent IDs represented as `null`, and assets sorted by `(role, sha256)`. The checked-in provisional vectors use integer-only numeric payload values because Python and JavaScript serialize floating-point numbers differently; float canonicalization awaits a shared RFC 8785 implementation in the core. The output is lowercase hexadecimal SHA-256. The server recomputes the digest; identical idempotency replay is acknowledged, while a mismatched digest conflicts and is quarantined. Consumers should run the checked-in vectors in their language and raise mismatches for review; the vectors remain provisional until compared with the released core canonicalizer.
+
+## Implemented edge sync (BE-M4-02, provisional)
+
+The live device routes are `GET /v1/edge/samples`, `PUT /v1/edge/assets/{sha256}?role=rgb|nir`, and `POST /v1/edge/sync`. They require `X-Device-ID` and `X-Device-Token`. Staff with the `admin` or `researcher` role can read `GET /v1/sync-conflicts`; this view contains receipt conflict metadata only. Conflict resolution and edge run upload are outside this implementation.
+
+For the implemented `capture_pair_upload` event, hash only `{"event_type":...,"payload":...}` using sorted UTF-8 JSON keys, compact separators, and unescaped non-ASCII text. Normalize UUIDs to lowercase hyphenated form and aware datetimes to UTC with a `Z` suffix; reject floating-point values. `idempotency_key` and `payload_sha256` are outside the digest. The implementation vector is `tests/contracts/edge_sync_vectors.json`. The older WG-3 vectors above describe a separate draft and are not the executable wire format.
+
+Upload referenced RGB and NIR assets first. The server accepts only pre-registered, unarchived samples. A committed request returns 201 with a durable receipt; an identical replay returns 200 with its original receipt ID; a changed digest on the same device and key returns 409 after the submitted payload is quarantined. These contracts remain provisional and do not declare Gate 0 or edge cross-verification complete.
 
 ## Governance
 

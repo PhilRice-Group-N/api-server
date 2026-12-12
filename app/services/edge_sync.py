@@ -1,0 +1,291 @@
+"""Device-serialized capture sync with durable receipts and conflict quarantine."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+from contextlib import ExitStack
+from dataclasses import dataclass
+from uuid import UUID, uuid4
+
+from sqlalchemy.engine import Engine
+
+from app.core_adapter.capture_qc import CaptureQcPort, CaptureQcUnavailable
+from app.db.utc import utc_now
+from app.domain.identity_contract import DevicePrincipal
+from app.domain.storage_contract import (
+    BlobIntegrityError,
+    BlobNotFound,
+    BlobStore,
+    BlobStoreUnavailable,
+)
+from app.domain.sync_contract import canonical_payload, event_digest
+from app.repositories import devices, sync
+from app.schemas.edge import EdgeSyncRequest, SyncReceipt
+from app.services.account_lifecycle import decode_cursor, encode_cursor
+from app.services.assets import AssetService
+from app.services.image_probe import ImageProbeError, probe_spooled_image, stream_to_spool
+
+PAYLOAD_MEDIA_TYPE = "application/vnd.grainvision.sync-payload+json"
+
+
+@dataclass(slots=True)
+class SyncError(Exception):
+    code: str
+    status_code: int
+    message: str
+    details: dict[str, object]
+
+
+def _error(code: str, status: int, message: str, **details: object) -> SyncError:
+    return SyncError(code, status, message, details)
+
+
+def _receipt(row, status: str) -> SyncReceipt:
+    return SyncReceipt(
+        status=status,
+        receipt_id=row["id"],
+        device_id=row["device_id"],
+        idempotency_key=row["idempotency_key"],
+        payload_sha256=row["payload_sha256"],
+        event_type=row["event_type"],
+        image_pair_id=row["image_pair_id"],
+    )
+
+
+class EdgeSyncService:
+    def __init__(
+        self,
+        engine: Engine,
+        store: BlobStore,
+        assets: AssetService,
+        qc: CaptureQcPort,
+        *,
+        max_upload_bytes: int,
+        max_image_pixels: int,
+    ) -> None:
+        self.engine = engine
+        self.store = store
+        self.assets = assets
+        self.qc = qc
+        self.max_upload_bytes = max_upload_bytes
+        self.max_image_pixels = max_image_pixels
+
+    def _lock_device(self, conn, device_id: UUID) -> None:
+        row = devices.device(conn, device_id, lock=True)
+        if row is None or row["status"] != "active":
+            raise _error("device_unauthorized", 401, "Device authentication failed.")
+
+    def _conflict_error(self, key: str, expected: str, received: str) -> SyncError:
+        return _error(
+            "idempotency_digest_conflict",
+            409,
+            "Idempotency key has a different payload.",
+            idempotency_key=key,
+            expected_payload_sha256=expected,
+            received_payload_sha256=received,
+            disposition="quarantined_for_operator_review",
+        )
+
+    def _quarantine(self, principal: DevicePrincipal, body: EdgeSyncRequest, expected: str) -> None:
+        payload_bytes = canonical_payload(body.payload.model_dump(mode="python"))
+        payload_digest = hashlib.sha256(payload_bytes).hexdigest()
+        # AssetService durably publishes and registers the blob before the conflict row commits.
+        self.assets.register(
+            io.BytesIO(payload_bytes),
+            media_type=PAYLOAD_MEDIA_TYPE,
+            first_registered_role="sync_payload",
+            expected_sha256=payload_digest,
+        )
+        with self.engine.begin() as conn:
+            self._lock_device(conn, principal.device_id)
+            if sync.conflict(conn, principal.device_id, body.idempotency_key, body.payload_sha256):
+                return
+            sync.insert_conflict(
+                conn,
+                dict(
+                    id=uuid4(),
+                    device_id=principal.device_id,
+                    idempotency_key=body.idempotency_key,
+                    expected_payload_sha256=expected,
+                    received_payload_sha256=body.payload_sha256,
+                    received_payload_asset_sha256=payload_digest,
+                    received_at=utc_now(),
+                    resolution="pending",
+                ),
+            )
+
+    def _probe_asset(self, conn, digest: str, role: str, capture_source: str, stack: ExitStack):
+        row = sync.asset(conn, digest)
+        if (
+            row is None
+            or row["purged_at"] is not None
+            or not row["media_type"].startswith("image/")
+        ):
+            raise _error("missing_dependency", 422, "Referenced asset is unavailable.")
+        if row["storage_backend"] != self.store.backend_name:
+            raise _error("asset_missing", 422, "Referenced asset blob is unavailable.")
+        try:
+            stream = stack.enter_context(self.store.open_verified(digest))
+            upload = stack.enter_context(
+                stream_to_spool(stream, max_upload_bytes=self.max_upload_bytes)
+            )
+            probe = probe_spooled_image(
+                upload,
+                role=role,
+                capture_source=capture_source,
+                max_image_pixels=self.max_image_pixels,
+            )
+        except (BlobNotFound, BlobIntegrityError, BlobStoreUnavailable):
+            raise _error("asset_missing", 422, "Referenced asset blob is unavailable.") from None
+        except ImageProbeError as exc:
+            raise _error(exc.code, exc.status_code, exc.message, **exc.details) from None
+        if (
+            probe.sha256 != digest
+            or probe.byte_size != row["byte_size"]
+            or probe.width_px != row["width_px"]
+            or probe.height_px != row["height_px"]
+            or probe.media_type != row["media_type"]
+        ):
+            raise _error("asset_missing", 422, "Referenced asset blob is unavailable.")
+        return probe, upload
+
+    def submit(self, principal: DevicePrincipal, body: EdgeSyncRequest) -> tuple[SyncReceipt, bool]:
+        if body.event_type != "capture_pair_upload":
+            raise _error("unsupported_event_type", 422, "Event type is not supported.")
+        payload = body.payload
+        if event_digest(body.event_type, payload.model_dump(mode="python")) != body.payload_sha256:
+            raise _error("payload_digest_mismatch", 422, "Payload digest does not match.")
+        if payload.device_id != principal.device_id:
+            raise _error("forbidden", 403, "This action is not permitted.")
+        expected: str | None = None
+        with self.engine.begin() as conn:
+            self._lock_device(conn, principal.device_id)
+            old = sync.inbox(conn, principal.device_id, body.idempotency_key)
+            if old is not None:
+                if old["payload_sha256"] == body.payload_sha256:
+                    return _receipt(old, "acknowledged_replay"), True
+                expected = old["payload_sha256"]
+            else:
+                if sync.sample(conn, payload.sample_id) is None:
+                    raise _error("missing_dependency", 422, "Referenced sample is unavailable.")
+                session = sync.session(conn, payload.session_id)
+                if session is not None:
+                    if session["created_by_device_id"] != principal.device_id:
+                        raise _error("forbidden", 403, "This action is not permitted.")
+                    if (
+                        session["sample_id"] != payload.sample_id
+                        or session["device_id"] != payload.device_id
+                        or session["capture_source"] != payload.capture_source
+                        or session["started_at"] != payload.session_started_at
+                        or session["notes"] is not None
+                    ):
+                        raise _error("immutable_record", 409, "Capture session is immutable.")
+                if sync.pair(conn, payload.image_pair_id, payload.session_id, payload.frame_index):
+                    raise _error("immutable_record", 409, "This image pair slot is immutable.")
+                if payload.nir_sha256 == payload.rgb_sha256:
+                    raise _error("validation_error", 422, "RGB and NIR assets must differ.")
+                with ExitStack() as stack:
+                    rgb, rgb_upload = self._probe_asset(
+                        conn, payload.rgb_sha256, "rgb", payload.capture_source, stack
+                    )
+                    nir_result = (
+                        self._probe_asset(
+                            conn, payload.nir_sha256, "nir", payload.capture_source, stack
+                        )
+                        if payload.nir_sha256
+                        else None
+                    )
+                    nir, nir_upload = nir_result if nir_result else (None, None)
+                    if nir and (rgb.width_px, rgb.height_px) != (nir.width_px, nir.height_px):
+                        raise _error(
+                            "pair_dimension_mismatch",
+                            422,
+                            "RGB and NIR image dimensions must match.",
+                        )
+                    try:
+                        qc = self.qc.evaluate(
+                            rgb=rgb,
+                            nir=nir,
+                            capture_source=payload.capture_source,
+                            rgb_source=rgb_upload.rewind(),
+                            nir_source=nir_upload.rewind() if nir_upload else None,
+                        )
+                    except CaptureQcUnavailable:
+                        raise _error(
+                            "capture_qc_unavailable", 503, "Capture QC is temporarily unavailable."
+                        ) from None
+                now = utc_now()
+                if session is None:
+                    sync.insert_session(
+                        conn,
+                        dict(
+                            id=payload.session_id,
+                            sample_id=payload.sample_id,
+                            device_id=principal.device_id,
+                            capture_source=payload.capture_source,
+                            operator_user_id=None,
+                            created_by_user_id=None,
+                            created_by_device_id=principal.device_id,
+                            started_at=payload.session_started_at,
+                            notes=None,
+                            created_at=now,
+                        ),
+                    )
+                sync.insert_pair(
+                    conn,
+                    dict(
+                        id=payload.image_pair_id,
+                        session_id=payload.session_id,
+                        frame_index=payload.frame_index,
+                        rgb_sha256=payload.rgb_sha256,
+                        nir_sha256=payload.nir_sha256,
+                        width_px=rgb.width_px,
+                        height_px=rgb.height_px,
+                        captured_at=payload.captured_at,
+                        pairing_method=payload.pairing_method,
+                        camera_telemetry_json=payload.camera_telemetry,
+                        qc_status=qc.status,
+                        qc_report_json=qc.report,
+                        source_manifest_sha256=None,
+                        ingested_via="edge_sync",
+                        ingested_by_user_id=None,
+                        ingested_by_device_id=principal.device_id,
+                        created_at=now,
+                    ),
+                )
+                receipt_id = uuid4()
+                sync.insert_inbox(
+                    conn,
+                    dict(
+                        id=receipt_id,
+                        device_id=principal.device_id,
+                        idempotency_key=body.idempotency_key,
+                        payload_sha256=body.payload_sha256,
+                        event_type=body.event_type,
+                        image_pair_id=payload.image_pair_id,
+                        run_id=None,
+                        committed_at=now,
+                    ),
+                )
+        if expected is not None:
+            self._quarantine(principal, body, expected)
+            raise self._conflict_error(body.idempotency_key, expected, body.payload_sha256)
+        with self.engine.begin() as conn:
+            committed = sync.inbox(conn, principal.device_id, body.idempotency_key)
+        return _receipt(committed, "committed"), False
+
+    def conflicts(self, *, after: str | None, limit: int):
+        if not 1 <= limit <= 1000:
+            raise _error("validation_error", 422, "Request validation failed.")
+        try:
+            cursor = decode_cursor(after) if after else None
+        except ValueError:
+            raise _error("validation_error", 422, "Invalid pagination cursor.") from None
+        with self.engine.begin() as conn:
+            rows = sync.conflicts_page(conn, cursor, limit)
+        page = rows[:limit]
+        next_after = (
+            encode_cursor(page[-1]["received_at"], page[-1]["id"]) if len(rows) > limit else None
+        )
+        return page, next_after
