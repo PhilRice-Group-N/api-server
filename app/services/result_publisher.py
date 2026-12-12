@@ -130,7 +130,7 @@ def publish_result(
             if str(exc) == "mask_too_large":
                 raise MaskTooLarge("mask_too_large") from exc
             raise ResultPublishError("invalid predicted instance") from exc
-        except (KeyError, TypeError) as exc:
+        except (AttributeError, KeyError, TypeError) as exc:
             raise ResultPublishError("invalid predicted instance") from exc
         instances.append(instance)
     json_bytes, csv_bytes, json_sha, csv_sha = seal_payload(manifest, records, instances)

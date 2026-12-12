@@ -1090,6 +1090,7 @@
               "additionalProperties": true,
               "type": "object"
             },
+            "maxItems": 5000,
             "title": "Kernels",
             "type": "array"
           },
@@ -1130,6 +1131,7 @@
               "additionalProperties": true,
               "type": "object"
             },
+            "maxItems": 5000,
             "title": "Predicted Instances",
             "type": "array"
           },

@@ -80,8 +80,8 @@ class EdgeRunPayload(BaseModel):
     calibration_profile_id: UUID | None = Field(strict=False)
     quantification_paradigm: str
     manifest: dict[str, Any]
-    kernels: list[dict[str, Any]]
-    predicted_instances: list[dict[str, Any]]
+    kernels: list[dict[str, Any]] = Field(max_length=5000)
+    predicted_instances: list[dict[str, Any]] = Field(max_length=5000)
     summary: dict[str, Any]
 
 

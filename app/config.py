@@ -32,6 +32,7 @@ class EdgeRunQualification(BaseModel):
     runtime: str
     ai_core_version: str
     model_artifact_id: UUID
+    model_artifact_identity_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class Settings(BaseSettings):

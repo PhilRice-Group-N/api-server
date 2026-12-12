@@ -6,15 +6,19 @@ import hashlib
 import io
 from contextlib import ExitStack
 from dataclasses import dataclass
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.config import EdgeRunQualification
 from app.core_adapter.capture_qc import CaptureQcPort, CaptureQcUnavailable
 from app.core_adapter.grainvision_results import (
     RunManifestValidatorUnavailable,
-    validate_run_manifest,
+    RunScienceRejected,
+    validate_run_science,
 )
 from app.db.utc import utc_now
 from app.domain.identity_contract import DevicePrincipal
@@ -30,6 +34,7 @@ from app.schemas.edge import EdgeSyncRequest, SyncReceipt
 from app.services.account_lifecycle import decode_cursor, encode_cursor
 from app.services.assets import AssetService
 from app.services.image_probe import ImageProbeError, probe_spooled_image, stream_to_spool
+from app.services.result_publisher import PublishPayload, ResultPublishError, publish_result
 
 PAYLOAD_MEDIA_TYPE = "application/vnd.grainvision.sync-payload+json"
 
@@ -94,25 +99,147 @@ class EdgeSyncService:
             and entry.runtime == payload.runtime
             and entry.ai_core_version == payload.ai_core_version
             and entry.model_artifact_id == payload.model_artifact_id
+            and entry.model_artifact_identity_sha256 == payload.model_artifact_identity_sha256
             for entry in self.edge_run_qualifications
         )
         if not qualified:
             raise _error("edge_runtime_unqualified", 403, "Device runtime is not qualified.")
         with self.engine.connect() as conn:
-            self._lock_device(conn, principal.device_id)
             old = sync.inbox(conn, principal.device_id, body.idempotency_key)
-            if old is not None and old["payload_sha256"] == body.payload_sha256:
-                return _receipt(old, "acknowledged_replay"), True
         if old is not None:
-            self._quarantine(principal, body, old["payload_sha256"])
-            raise self._conflict_error(
-                body.idempotency_key, old["payload_sha256"], body.payload_sha256
-            )
+            return self._replay_run(principal, body, old)
+        # Ownership, blob hashing and validation run before the write lock is taken.
+        pair, session_row = self._check_run(principal, payload)
         try:
-            validate_run_manifest(payload.manifest)
-        except RunManifestValidatorUnavailable as exc:
-            raise _error(exc.code, 422, "Core run manifest validation is unavailable.") from None
-        raise _error("edge_run_import_unavailable", 503, "Edge run import is unavailable.")
+            validate_run_science(payload.manifest, payload.kernels, payload.summary)
+        except (RunManifestValidatorUnavailable, RunScienceRejected) as exc:
+            raise _error(exc.code, 422, "Scientific validation did not accept the run.") from None
+        for record in payload.kernels:
+            if (
+                record.get("sample_id") != str(session_row["sample_id"])
+                or record.get("session_id") != str(session_row["id"])
+                or record.get("capture_source") != session_row["capture_source"]
+                or record.get("ai_core_version") != payload.ai_core_version
+            ):
+                raise _error("invalid_result", 422, "Kernel provenance disagrees with capture.")
+        verified = {
+            "ai_core_version": payload.ai_core_version,
+            "runtime": payload.runtime,
+            "model_artifact_identity_sha256": payload.model_artifact_identity_sha256,
+            "calibration_profile_id": str(payload.calibration_profile_id)
+            if payload.calibration_profile_id
+            else None,
+        }
+        if any(payload.manifest.get(k, v) != v for k, v in verified.items()):
+            raise _error("invalid_result", 422, "Manifest provenance disagrees with the run.")
+        source = SimpleNamespace(
+            id=None,
+            image_pair_id=pair["id"],
+            model_artifact_id=payload.model_artifact_id,
+            config_sha256=payload.config_sha256,
+            inference_location="local_edge_pi5",
+            quantification_paradigm=payload.quantification_paradigm,
+        )
+        old = None
+        try:
+            with Session(self.engine) as db, db.begin():
+                conn = db.connection()
+                self._lock_device(conn, principal.device_id)
+                old = sync.inbox(conn, principal.device_id, body.idempotency_key)
+                if old is None:
+                    if sync.run_exists(conn, payload.run_id):
+                        raise _error("duplicate_run", 409, "This run already exists.")
+                    publish_result(
+                        db,
+                        PublishPayload(
+                            payload.run_id,
+                            {**payload.manifest, **verified},
+                            payload.kernels,
+                            payload.predicted_instances,
+                        ),
+                        source,
+                        payload.model_artifact_sha256,
+                    )
+                    sync.insert_inbox(
+                        db.connection(),
+                        dict(
+                            id=uuid4(),
+                            device_id=principal.device_id,
+                            idempotency_key=body.idempotency_key,
+                            payload_sha256=body.payload_sha256,
+                            event_type=body.event_type,
+                            image_pair_id=None,
+                            run_id=payload.run_id,
+                            committed_at=utc_now(),
+                        ),
+                    )
+        except ResultPublishError as exc:
+            raise _error(exc.code, 422, "Run result is invalid.") from None
+        except IntegrityError:
+            raise _error("duplicate_run", 409, "This run already exists.") from None
+        if old is not None:
+            return self._replay_run(principal, body, old)
+        with self.engine.connect() as conn:
+            committed = sync.inbox(conn, principal.device_id, body.idempotency_key)
+        return _receipt(committed, "committed"), False
+
+    def _replay_run(self, principal, body, old) -> tuple[SyncReceipt, bool]:
+        if old["payload_sha256"] == body.payload_sha256:
+            return _receipt(old, "acknowledged_replay"), True
+        self._quarantine(principal, body, old["payload_sha256"])
+        raise self._conflict_error(body.idempotency_key, old["payload_sha256"], body.payload_sha256)
+
+    def _check_run(self, principal: DevicePrincipal, payload):
+        with self.engine.connect() as conn:  # short read; released before hashing
+            owned = sync.owned_pair(conn, payload.image_pair_id, principal.device_id)
+            artifact = sync.model_artifact(conn, payload.model_artifact_id)
+            calibration = (
+                sync.calibration(conn, payload.calibration_profile_id)
+                if payload.calibration_profile_id
+                else None
+            )
+        if owned is None:
+            raise _error("forbidden", 403, "This action is not permitted.")
+        pair, session_row = owned
+        if session_row["capture_source"] != "pi5_conveyor_v2":
+            raise _error("invalid_result", 422, "Capture source cannot carry a Pi 5 run.")
+        if (
+            artifact is None
+            or artifact["retired_at"] is not None
+            or artifact["sha256"] != payload.model_artifact_sha256
+            or artifact["artifact_identity_sha256"] != payload.model_artifact_identity_sha256
+        ):
+            raise _error("model_identity_mismatch", 422, "Model identity does not match.")
+        if (pair["rgb_sha256"], pair["nir_sha256"]) != (payload.rgb_sha256, payload.nir_sha256):
+            raise _error("input_hash_mismatch", 422, "Input hashes do not match the capture.")
+        needs_calibration = payload.quantification_paradigm == "paradigm_2_modular_nir"
+        if (needs_calibration and payload.calibration_profile_id is None) or (
+            payload.calibration_profile_id is not None
+            and (
+                calibration is None
+                or calibration["device_id"] not in (None, principal.device_id)
+                or not calibration["is_valid"]
+                or (calibration["valid_until"] and calibration["valid_until"] <= utc_now())
+            )
+        ):
+            raise _error("calibration_invalid", 422, "Calibration is unavailable.")
+        for digest in (
+            pair["rgb_sha256"],
+            pair["nir_sha256"],
+            artifact["sha256"],
+            artifact["secondary_sha256"],
+        ):
+            if digest is None:
+                continue
+            try:
+                with self.store.open_verified(digest) as stream:
+                    while stream.read(1 << 20):
+                        pass
+            except (BlobNotFound, BlobIntegrityError, BlobStoreUnavailable):
+                raise _error(
+                    "asset_missing", 422, "Referenced asset blob is unavailable."
+                ) from None
+        return pair, session_row
 
     def _lock_device(self, conn, device_id: UUID) -> None:
         row = devices.device(conn, device_id, lock=True)

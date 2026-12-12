@@ -129,11 +129,11 @@ def test_run_import_requires_server_qualification_and_core_validator(context):
             runtime="synthetic-runtime",
             ai_core_version="gv-kernel-v1.0",
             model_artifact_id=artifact_id,
+            model_artifact_identity_sha256="b" * 64,
         )
     )
     unavailable = client.post("/v1/edge/sync", headers=headers, json=event)
-    assert unavailable.status_code == 422, unavailable.text
-    assert unavailable.json()["error"] == "grainvision_core_run_manifest_validator_missing"
+    assert unavailable.status_code == 403, unavailable.text  # pair is not this device's
     with engine.connect() as conn:
         assert conn.execute(select(func.count()).select_from(SyncInbox)).scalar_one() == 0
 
