@@ -16,15 +16,15 @@ class MetricIn(StrictModel):
     model_artifact_id: UUID | None = None
     model_family: str = Field(min_length=1)
     model_arm: str = Field(min_length=1)
-    quantification_paradigm: str | None = None
-    seed: int | None = Field(default=None, ge=0)
+    quantification_paradigm: str | None = Field(default=None, min_length=1)
+    seed: int | None = Field(default=None, ge=0, le=2147483647)
     split: Literal["val", "test"]
     stratum: str = Field(min_length=1)
     evaluation_unit: Literal["sample", "kernel", "instance"]
     population: Literal[
         "matched_kernels", "end_to_end_reference", "end_to_end_predictions", "all_samples"
     ]
-    n_denominator: int = Field(ge=0)
+    n_denominator: int = Field(ge=0, le=2147483647)
     metric_name: Literal[
         "mask_map50",
         "mask_map50_95",
@@ -42,8 +42,8 @@ class MetricIn(StrictModel):
     value: float = Field(allow_inf_nan=False)
     ci_low: float | None = Field(default=None, allow_inf_nan=False)
     ci_high: float | None = Field(default=None, allow_inf_nan=False)
-    n_samples: int | None = Field(default=None, ge=0)
-    n_kernels: int | None = Field(default=None, ge=0)
+    n_samples: int | None = Field(default=None, ge=0, le=2147483647)
+    n_kernels: int | None = Field(default=None, ge=0, le=2147483647)
 
 
 class ReportIn(StrictModel):
