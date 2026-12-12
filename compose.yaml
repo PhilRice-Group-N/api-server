@@ -29,6 +29,7 @@ services:
       retries: 10
 
   migrate:
+    image: gv-api-server:local
     build:
       context: .
       dockerfile: Dockerfile
@@ -48,26 +49,44 @@ services:
           python -m scripts.provision_db_login --role gv_api --password-fd 0
         alembic upgrade head
 
-  api:
-    build:
-      context: .
-      dockerfile: Dockerfile
+  api: &backend
+    image: gv-api-server:local
     container_name: gv-api-server
     profiles: ["api"]
+    restart: unless-stopped
     depends_on:
       migrate:
         condition: service_completed_successfully
+    # Later files win: committed defaults, then optional git-ignored overrides
+    # (auth, pepper, CORS, QC). See docker.env.example. Keys under `environment`
+    # are fixed by this deployment and intentionally not overridable.
+    env_file:
+      - path: compose.defaults.env
+      - path: .env.docker
+        required: false
     environment:
       GV_ENV: dev
       GV_DATABASE_URL: postgresql+psycopg://gv_api:gv_api_local_only_not_for_prod@postgres:5432/grainvision_dev
-      GV_CORS_ALLOWED_ORIGINS: '["http://localhost:5173"]'
       GV_BLOB_ROOT: /app/var/blobs
+      GV_ARTIFACT_ROOT: /app/var/artifacts
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
       - gv-api-blobs:/app/var/blobs
+      # Approved ONNX files named by sha256; kept outside the image, read-only.
+      - ${GV_MODEL_DIR:-./models}:/app/var/artifacts:ro
     networks:
       - gv-api-net
+
+  worker:
+    <<: *backend
+    container_name: gv-api-worker
+    command: ["python", "-m", "app.worker"]
+    # SIGINT maps to the worker's KeyboardInterrupt clean stop; unfinished
+    # leases are recovered by live-lease expiry.
+    stop_signal: SIGINT
+    stop_grace_period: 30s
+    ports: []
 
 volumes:
   gv-api-pgdata:

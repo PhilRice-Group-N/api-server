@@ -2,17 +2,15 @@
 
 FastAPI backend service for GrainVision (`PhilRice-Group-N/api-server`).
 
-## Current Scope Boundary (WG-1 Foundation — `GV-ARCH-03`)
+## Current Scope
 
-This repository currently implements **WG-1 (Backend Foundation)** only:
-- Python 3.12 project with hash-pinned dependencies (`requirements.lock`, `requirements-dev.lock`)
-- FastAPI app factory (`app/main.py`), validated `GV_*` settings (`app/config.py`), and structured error envelope (`app/errors.py`)
-- SQLAlchemy 2.0 synchronous engine and Unit of Work (`app/db/`) for SQLite WAL and PostgreSQL via psycopg 3
-- Alembic configured with one empty baseline revision (`0000_baseline`, creating `alembic_version` only)
-- `GET /v1/health` reporting service version, database reachability, and Alembic revision vs head
-- Dual-engine `pytest` suite (SQLite WAL + local Docker PostgreSQL 17), Ruff `TID251` + AST layering tests, secret-hygiene tests, slim PyTorch-free `Dockerfile`, and GitHub Actions CI workflow
+Implemented: identity/auth (Supabase JWT verification, device credentials), capture and
+sample registries, content-addressed blob storage, durable jobs and the ONNX inference
+worker, edge sync/imports, benchmarks, Alembic history on SQLite WAL and PostgreSQL 17,
+GrainVision Core Capture QC, CI and a non-root, PyTorch-free Docker image.
+Not implemented: Supabase Storage backend, hosted database rollout beyond `0001_identity`.
 
-**Not yet implemented (deferred to later authorized work groups):** domain tables/models (`M1`–`M6`), Supabase Auth JWT verification, Supabase Storage backend, device auth, edge sync, durable job queue/worker, `grainvision_core` integration, and blinded evaluation routes.
+**Teammate Docker deployment:** see [docs/docker-deployment.md](docs/docker-deployment.md).
 
 ## Local Setup
 
@@ -39,7 +37,7 @@ Start the local PostgreSQL 17 service on host port `55432` (uses local-only thro
 docker compose up -d
 ```
 
-Optional: start both PostgreSQL and the containerized API server:
+Start PostgreSQL, migrations, API and inference worker ([details](docs/docker-deployment.md)):
 
 ```bash
 docker compose --profile api up -d --build

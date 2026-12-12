@@ -35,3 +35,7 @@ var/
 .vscode/
 .idea/
 .DS_Store
+
+# External model artifacts (never committed)
+models/*
+!models/.gitkeep
