@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
@@ -77,6 +78,8 @@ def test_routes_history_pagination_manifest_and_authz(queue_env):
 
 
 def test_imported_run_readback_and_export(queue_env):
+    if queue_env[0].dialect.name == "postgresql":
+        pytest.skip("Imported-row readback requires a PostgreSQL fixture without downgrade")
     app, claimed, _ = _setup(queue_env)
     engine = queue_env[0]
     imported_id = uuid4()
