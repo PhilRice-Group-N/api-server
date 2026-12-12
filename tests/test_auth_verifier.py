@@ -531,6 +531,7 @@ def test_role_gate_and_registered_route_inventory():
         ("POST", "/v1/edge/sync"),
         ("GET", "/v1/sync-conflicts"),
         ("GET", "/v1/runs"),
+        ("POST", "/v1/runs"),
         ("GET", "/v1/runs/{run_id}"),
         ("GET", "/v1/runs/{run_id}/kernels"),
         ("GET", "/v1/runs/{run_id}/manifest"),

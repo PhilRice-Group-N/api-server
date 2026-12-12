@@ -1,5 +1,13 @@
 # `/v1` consumer handoff (WG-3 initial draft)
 
+## BE-M3-05 dashboard API client update (provisional)
+
+The backend basis is commit `5d3fe6b2b8deacebde1b9d6e77c290e1e7c3cad0` plus the local BE-M3-05 implementation. The dashboard reference is `15c31075d6c0c63fa47300e0248b8c03499109ea`. The regenerated `openapi/v1.json` SHA-256 is `aeb96aab2c7d8672eeb0b34f97b9d4d171814e7d8ae36c1aef97b16515d8206a`. The checked-in WG-3 and capture fixtures remain provisional; the HTTP consumer flow is exercised in `tests/test_run_submission.py`.
+
+The dashboard API client can submit `POST /v1/runs` with `idempotency_key`, `image_pair_id`, `model_artifact_id`, `quantification_paradigm`, `runtime_config`, and optional `calibration_profile_id`. The response is HTTP 202 with `job_id`, `run_id`, and current `status`. The client must obtain `model_artifact_id` through project configuration or another authorized channel; this API has no artifact listing route. The backend computes `config_sha256` with the installed core and rejects client supplied digests. A matching idempotency replay returns the same job, including after artifact retirement; a changed request returns 409. `failure_code` is nullable on both run status and history, and is restricted to stable codes.
+
+The installed core registers NIR into the native RGB frame. Predictor bboxes and masks, including those from registered NIR inference, use that RGB coordinate frame. The protected NIR asset endpoint serves the uploaded raw NIR image, so clients must not treat its pixels as already registered. The export `ETag` contains the sealed byte digest, but CORS does not expose `ETag`; a cross-origin dashboard client cannot read it from the response headers. Contracts are still provisional and not frozen.
+
 **Issue #12 status is `status:proposed`. This artifact is not frozen, does not approve OD-B01 or ADR-007, and does not declare Gate 0 passed.** `openapi/v1.json` combines live FastAPI routes with clearly marked, non-executable canonical route drafts for parallel consumer review.
 
 ## Contract tiers

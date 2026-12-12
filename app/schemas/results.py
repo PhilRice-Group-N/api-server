@@ -6,7 +6,24 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class RunEnqueueRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    idempotency_key: str = Field(min_length=1, max_length=200)
+    image_pair_id: UUID
+    model_artifact_id: UUID
+    quantification_paradigm: Literal["paradigm_1_end_to_end", "paradigm_2_modular_nir"]
+    runtime_config: dict[str, Any]
+    calibration_profile_id: UUID | None = None
+
+
+class RunEnqueueResponse(BaseModel):
+    job_id: UUID
+    run_id: UUID
+    status: str
 
 
 class RunStatus(BaseModel):
@@ -17,6 +34,7 @@ class RunStatus(BaseModel):
     created_at: datetime
     finished_at: datetime | None
     sealed: bool
+    failure_code: str | None
 
 
 class RunsPage(BaseModel):

@@ -1870,6 +1870,62 @@
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
+      "RunEnqueueRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "calibration_profile_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calibration Profile Id"
+          },
+          "idempotency_key": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "title": "Image Pair Id",
+            "type": "string"
+          },
+          "model_artifact_id": {
+            "format": "uuid",
+            "title": "Model Artifact Id",
+            "type": "string"
+          },
+          "quantification_paradigm": {
+            "enum": [
+              "paradigm_1_end_to_end",
+              "paradigm_2_modular_nir"
+            ],
+            "title": "Quantification Paradigm",
+            "type": "string"
+          },
+          "runtime_config": {
+            "additionalProperties": true,
+            "title": "Runtime Config",
+            "type": "object"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "image_pair_id",
+          "model_artifact_id",
+          "quantification_paradigm",
+          "runtime_config"
+        ],
+        "title": "RunEnqueueRequest",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "RunEnqueueRequestDraft": {
         "additionalProperties": false,
         "properties": {
@@ -1892,17 +1948,17 @@
             "format": "uuid",
             "type": "string"
           },
-          "paradigm": {
-            "enum": [
-              "paradigm_1_end_to_end",
-              "paradigm_2_modular_nir"
-            ]
-          },
           "parent_masks_source_run_id": {
             "format": "uuid",
             "type": [
               "string",
               "null"
+            ]
+          },
+          "quantification_paradigm": {
+            "enum": [
+              "paradigm_1_end_to_end",
+              "paradigm_2_modular_nir"
             ]
           },
           "runtime_config": {
@@ -1913,9 +1969,35 @@
           "idempotency_key",
           "image_pair_id",
           "model_artifact_id",
-          "paradigm",
+          "quantification_paradigm",
           "runtime_config"
         ],
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "RunEnqueueResponse": {
+        "properties": {
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "run_id",
+          "status"
+        ],
+        "title": "RunEnqueueResponse",
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
@@ -2134,6 +2216,17 @@
             "title": "Created At",
             "type": "string"
           },
+          "failure_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Code"
+          },
           "finished_at": {
             "anyOf": [
               {
@@ -2177,7 +2270,8 @@
           "status",
           "created_at",
           "finished_at",
-          "sealed"
+          "sealed",
+          "failure_code"
         ],
         "title": "RunStatus",
         "type": "object",
@@ -4436,13 +4530,12 @@
         "x-executable": true
       },
       "post": {
-        "description": "Canonical blueprint route represented for consumer review. Not implemented by this checkout; no route freeze is implied.",
-        "operationId": "draft_enqueue_run",
+        "operationId": "enqueue_run_v1_runs_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RunEnqueueRequestDraft"
+                "$ref": "#/components/schemas/RunEnqueueRequest"
               }
             }
           },
@@ -4453,91 +4546,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RunQueued"
+                  "$ref": "#/components/schemas/RunEnqueueResponse"
                 }
               }
             },
-            "description": "Provisional response example; not an executable route."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
+            "description": "Successful Response"
           },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftErrorEnvelope"
-                }
-              }
-            },
-            "description": "Safe error envelope; 1 gate behavior is provisional."
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -4545,33 +4568,12 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Enqueue inference run",
+        "summary": "Enqueue Run",
         "tags": [
-          "wg3-canonical-draft"
+          "runs"
         ],
-        "x-auth-before-gate": true,
-        "x-consumer-request-example": {
-          "idempotency_key": "fixture-run-001",
-          "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
-          "model_artifact_id": "6f1c2a9e-0000-4000-8000-000000000005",
-          "paradigm": "paradigm_1_end_to_end",
-          "runtime_config": {}
-        },
-        "x-consumer-response-examples": [
-          {
-            "job_id": "6f1c2a9e-0000-4000-8000-000000000007",
-            "job_status": "queued",
-            "run_id": "6f1c2a9e-0000-4000-8000-000000000006"
-          }
-        ],
-        "x-contract-status": "canonical-blueprint-draft",
-        "x-executable": false,
-        "x-gate": "1",
-        "x-required-roles": [
-          "admin",
-          "researcher",
-          "operator"
-        ]
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
       }
     },
     "/v1/runs/{run_id}": {

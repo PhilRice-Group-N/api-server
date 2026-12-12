@@ -12,14 +12,57 @@ from fastapi.security import HTTPBearer
 
 from app.domain.identity_contract import Principal
 from app.errors import GrainVisionError, ServiceUnavailableError
-from app.schemas.results import KernelsPage, RunManifest, RunsPage, RunStatus
-from app.security.dependencies import get_principal
+from app.schemas.results import (
+    KernelsPage,
+    RunEnqueueRequest,
+    RunEnqueueResponse,
+    RunManifest,
+    RunsPage,
+    RunStatus,
+)
+from app.security.dependencies import get_principal, require_roles
 from app.services.assets import AssetError, AssetService
+from app.services.job_queue import IdempotencyKeyReuse, JobAccessError, JobRequestError
 from app.services.results import ResultReadError, ResultsService
+from app.services.run_submission import submit_run
 
 router = APIRouter(
     prefix="/v1/runs", tags=["runs"], dependencies=[Security(HTTPBearer(auto_error=False))]
 )
+_can_submit = require_roles("admin", "researcher", "operator")
+
+
+@router.post("", response_model=RunEnqueueResponse, status_code=202)
+def enqueue_run(
+    body: RunEnqueueRequest,
+    request: Request,
+    principal: Annotated[Principal, Depends(_can_submit)],
+) -> RunEnqueueResponse:
+    engine = getattr(request.app.state, "db_engine", None)
+    settings = getattr(request.app.state, "settings", None)
+    if engine is None or settings is None:
+        raise ServiceUnavailableError("Run submission is unavailable.")
+    try:
+        result = submit_run(engine, settings, principal, body)
+    except IdempotencyKeyReuse:
+        raise GrainVisionError(
+            "Idempotency key was used for another request.",
+            error_code="idempotency_key_reuse",
+            status_code=409,
+        ) from None
+    except JobAccessError:
+        raise GrainVisionError(
+            "This action is not permitted.",
+            error_code="forbidden",
+            status_code=403,
+        ) from None
+    except JobRequestError:
+        raise GrainVisionError(
+            "Run request is invalid.",
+            error_code="invalid_job_request",
+            status_code=422,
+        ) from None
+    return RunEnqueueResponse(job_id=result.job_id, run_id=result.run_id, status=result.status)
 
 
 def _service(request: Request) -> ResultsService:

@@ -13,11 +13,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.core_adapter.runtime import InferenceInputError, apply_runtime_config
 from app.db.clock import db_now_ms
 from app.db.utc import utc_now
 from app.models.analysis import CalibrationProfile, JobQueue, ModelArtifact
 from app.models.capture import ImagePair
 from app.repositories import jobs
+from app.repositories.results import ResultsRepository
+from app.services.artifact_registry import ArtifactError, ArtifactRegistry
 
 
 class IdempotencyKeyReuse(ValueError):
@@ -26,6 +29,10 @@ class IdempotencyKeyReuse(ValueError):
 
 class JobRequestError(ValueError):
     code = "invalid_job_request"
+
+
+class JobAccessError(ValueError):
+    code = "forbidden"
 
 
 @dataclass(frozen=True)
@@ -46,9 +53,15 @@ class ClaimedJob:
 
 
 class JobQueueService:
-    def __init__(self, engine: Engine, settings: Settings | None = None) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        settings: Settings | None = None,
+        registry: ArtifactRegistry | None = None,
+    ) -> None:
         self.engine = engine
         self.settings = settings or Settings()
+        self.registry = registry
 
     def _replay(self, row, digest: str) -> EnqueueResult:
         if row.request_sha256 != digest:
@@ -99,20 +112,52 @@ class JobQueueService:
                 "utf-8"
             )
         ).hexdigest()
+        # Resolve the first replay before state checks: an accepted artifact may be retired later.
+        with Session(self.engine) as session:
+            existing = jobs.by_key(session, key)
+            if existing is not None:
+                return self._replay(existing, digest)
+        if self.registry is not None:
+            try:
+                manifest = self.registry.resolve(model_artifact_id)
+                apply_runtime_config(manifest, runtime_config, config_sha256)
+            except (ArtifactError, InferenceInputError) as exc:
+                with Session(self.engine) as session:
+                    existing = jobs.by_key(session, key)
+                    if existing is not None:
+                        return self._replay(existing, digest)
+                raise JobRequestError("artifact or runtime configuration is invalid") from exc
         with Session(self.engine) as session, session.begin():
             existing = jobs.by_key(session, key)
             if existing is not None:
                 return self._replay(existing, digest)
-            if session.get(ImagePair, image_pair_id) is None:
+            pair = session.get(ImagePair, image_pair_id)
+            if pair is None:
                 raise JobRequestError("image pair does not exist")
+            role = getattr(principal, "role", None)
+            if role is not None and role not in {"admin", "researcher", "operator"}:
+                raise JobAccessError("requester cannot submit runs")
+            if role == "operator" and not ResultsRepository(session).operator_pair_access(
+                image_pair_id, user_id
+            ):
+                raise JobAccessError("requester cannot access image pair")
             artifact = session.get(ModelArtifact, model_artifact_id)
             if artifact is None or artifact.retired_at is not None:
                 raise JobRequestError("model artifact does not exist or is retired")
-            if (
-                calibration_profile_id is not None
-                and session.get(CalibrationProfile, calibration_profile_id) is None
-            ):
+            calibration = (
+                session.get(CalibrationProfile, calibration_profile_id)
+                if calibration_profile_id is not None
+                else None
+            )
+            if calibration_profile_id is not None and calibration is None:
                 raise JobRequestError("calibration profile does not exist")
+            if quantification_paradigm == "paradigm_2_modular_nir" and (
+                calibration is None
+                or not calibration.is_valid
+                or (calibration.valid_until is not None and calibration.valid_until < utc_now())
+                or pair.nir_sha256 is None
+            ):
+                raise JobRequestError("paradigm 2 requires valid calibration and NIR")
             job_id, run_id = uuid4(), uuid4()
             try:
                 with session.begin_nested():

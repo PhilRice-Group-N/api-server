@@ -1140,6 +1140,7 @@ def test_ac8_route_inventory_declares_roles_and_openapi_bearer_security() -> Non
         ("POST", "/v1/edge/sync"): frozenset({"device"}),
         ("GET", "/v1/sync-conflicts"): frozenset({"admin", "researcher"}),
         ("GET", "/v1/runs"): all_active_roles,
+        ("POST", "/v1/runs"): frozenset({"admin", "researcher", "operator"}),
         ("GET", "/v1/runs/{run_id}"): all_active_roles,
         ("GET", "/v1/runs/{run_id}/kernels"): all_active_roles,
         ("GET", "/v1/runs/{run_id}/manifest"): all_active_roles,

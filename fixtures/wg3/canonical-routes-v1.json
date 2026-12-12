@@ -37,7 +37,7 @@
         "idempotency_key": "fixture-run-001",
         "image_pair_id": "6f1c2a9e-0000-4000-8000-000000000004",
         "model_artifact_id": "6f1c2a9e-0000-4000-8000-000000000005",
-        "paradigm": "paradigm_1_end_to_end",
+        "quantification_paradigm": "paradigm_1_end_to_end",
         "runtime_config": {}
       },
       "responses": [
