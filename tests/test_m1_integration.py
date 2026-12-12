@@ -1156,6 +1156,7 @@ def test_ac8_route_inventory_declares_roles_and_openapi_bearer_security() -> Non
         ("POST", "/v1/evaluation/reference-kernels"): frozenset({"admin", "researcher"}),
         ("POST", "/v1/evaluation/assignments"): frozenset({"admin", "researcher"}),
         ("GET", "/v1/evaluation/agreement"): frozenset({"admin", "researcher"}),
+        ("GET", "/v1/benchmarks"): frozenset({"admin", "researcher"}),
         ("POST", "/v1/evaluation/matches:import"): frozenset({"admin", "researcher"}),
         ("GET", "/v1/evaluator/tasks/{pair_id}/blinded"): frozenset({"evaluator"}),
         ("GET", "/v1/evaluator/assets/{assignment_id}/{kind}"): frozenset({"evaluator"}),
