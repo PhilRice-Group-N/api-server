@@ -4596,7 +4596,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RunStatusDraft"
+                  "$ref": "#/components/schemas/RunStatus"
                 }
               }
             },

@@ -2,19 +2,24 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import io
 import json
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
+import numpy as np
 from sqlalchemy import select, update
 
+import app.services.job_queue as job_queue_module
 from app.core_adapter.runtime import compute_config_sha256
-from app.models.analysis import JobQueue, ModelArtifact
+from app.models.analysis import CalibrationProfile, JobQueue, ModelArtifact
 from app.models.capture import ImagePair
 from app.services.artifact_registry import ArtifactRegistry
 from app.services.inference_worker import InferenceWorker
+from app.services.results import ResultsService
 from tests.capture_support import seed_asset, seed_pair
 from tests.test_pair_routes import _headers, make_image_bytes
 
@@ -25,23 +30,52 @@ class FixturePredictorForSubmission:
     def __init__(self, _manifest):
         pass
 
-    def predict(self, _image):
-        return []
+    def predict(self, image):
+        height, width = image.shape[:2]
+        valid = np.zeros((height, width), dtype=np.uint8)
+        valid[4:14, 4:14] = 1
+        invalid = np.zeros((height, width), dtype=np.uint8)
+        invalid[0:5, 20:30] = 1
+        chalk = np.zeros((height, width), dtype=np.uint8)
+        chalk[5:11, 5:11] = 1
+        return [
+            SimpleNamespace(
+                class_id=0,
+                class_name="milled_grain",
+                confidence=0.9,
+                bbox_xyxy_px=[4, 4, 14, 14],
+                mask=valid,
+            ),
+            SimpleNamespace(
+                class_id=0,
+                class_name="milled_grain",
+                confidence=0.8,
+                bbox_xyxy_px=[20, 0, 30, 5],
+                mask=invalid,
+            ),
+            SimpleNamespace(
+                class_id=1,
+                class_name="chalky_region",
+                confidence=0.7,
+                bbox_xyxy_px=[5, 5, 11, 11],
+                mask=chalk,
+            ),
+        ]
 
 
-def _artifact(context):
-    content = b"test-only-registry-artifact"
+def _artifact(context, arm_code="A_rgb"):
+    content = b"test-only-registry-artifact" + arm_code.encode()
     digest = hashlib.sha256(content).hexdigest()
     root = context["tmp_path"] / "artifacts"
-    root.mkdir()
+    root.mkdir(exist_ok=True)
     (root / digest).write_bytes(content)
     seed_asset(context["engine"], digest)
     context["app"].state.settings.artifact_root = root
     return ArtifactRegistry(context["engine"], root).register(
         registered_by_user_id=context["users"]["admin"],
         family="yolo11n-seg",
-        arm_code="A_rgb",
-        version_tag="submission",
+        arm_code=arm_code,
+        version_tag=f"submission-{arm_code}",
         runtime_format="onnx",
         precision="fp32",
         sha256=digest,
@@ -153,14 +187,31 @@ def test_dashboard_submit_and_worker(pair_route_context):
     assert status.status_code == 200 and status.json()["sealed"] is True
     assert status.json()["failure_code"] is None
     assert client.get("/v1/runs", headers=_headers("admin")).json()["items"][0]["run_id"] == run_id
-    assert client.get(f"/v1/runs/{run_id}/kernels", headers=_headers("admin")).status_code == 200
-    assert client.get(f"/v1/runs/{run_id}/sweep", headers=_headers("admin")).status_code == 200
+    kernels = client.get(f"/v1/runs/{run_id}/kernels", headers=_headers("admin"))
+    assert kernels.status_code == 200
+    assert len(kernels.json()["items"]) == 2
+    assert {item["measurement_validity"] for item in kernels.json()["items"]} == {
+        "valid",
+        "invalid_geometry",
+    }
+    invalid_kernel = next(
+        item for item in kernels.json()["items"] if item["measurement_validity"] != "valid"
+    )
+    assert invalid_kernel["r_chalk"] is None and invalid_kernel["chalky_pixels"] is None
+    sweep = client.get(f"/v1/runs/{run_id}/sweep", headers=_headers("admin"))
+    assert sweep.status_code == 200
+    assert sweep.json()["points"]
+    assert sweep.json()["eligible_valid_kernel_count"] == 1
     manifest_response = client.get(f"/v1/runs/{run_id}/manifest", headers=_headers("admin"))
     assert manifest_response.status_code == 200
     for format in ("json", "csv"):
         response = client.get(f"/v1/runs/{run_id}/export.{format}", headers=_headers("admin"))
         assert response.status_code == 200
         assert response.headers["etag"].strip('"') == hashlib.sha256(response.content).hexdigest()
+        if format == "json":
+            assert len(response.json()["kernels"]) == 2
+        else:
+            assert len(list(csv.DictReader(io.StringIO(response.text)))) == 2
     asset_path = manifest_response.json()["assets"]["rgb"]
     assert client.get(asset_path, headers=_headers("admin")).content == rgb
     assert client.get(asset_path).status_code == 401
@@ -192,6 +243,115 @@ def test_operator_submission_ownership(pair_route_context):
         "/v1/runs", headers=_headers("other_operator"), json=_body(pair_id, artifact_id, "denied")
     )
     assert response.status_code == 403 and response.json()["error"] == "forbidden"
+    own_pair = seed_pair(
+        context["engine"], context["op_session"], user_id=context["users"]["operator"]
+    )
+    own = context["client"].post(
+        "/v1/runs", headers=_headers("operator"), json=_body(own_pair, artifact_id, "own")
+    )
+    assert own.status_code == 202, own.text
+
+
+def test_artifact_server_faults_and_access_order(pair_route_context, monkeypatch):
+    context = pair_route_context
+    seed_asset(context["engine"])
+    pair_id = seed_pair(
+        context["engine"], context["replay_session"], user_id=context["users"]["admin"]
+    )
+    artifact_id = _artifact(context)
+    client = context["client"]
+    root = context["app"].state.settings.artifact_root
+    artifact_file = next(root.iterdir())
+    artifact_file.unlink()
+    denied = client.post(
+        "/v1/runs", headers=_headers("other_operator"), json=_body(pair_id, artifact_id, "foreign")
+    )
+    assert denied.status_code == 403
+    missing = client.post(
+        "/v1/runs", headers=_headers("admin"), json=_body(pair_id, artifact_id, "missing")
+    )
+    assert missing.status_code == 503 and missing.json()["error"] == "service_unavailable"
+    assert str(root) not in missing.text
+    artifact_file.write_bytes(b"corrupt")
+    mismatch = client.post(
+        "/v1/runs", headers=_headers("admin"), json=_body(pair_id, artifact_id, "mismatch")
+    )
+    assert mismatch.status_code == 503 and mismatch.json()["error"] == "service_unavailable"
+    monkeypatch.setattr(
+        ArtifactRegistry, "_verify_file", lambda *_: (_ for _ in ()).throw(OSError("private path"))
+    )
+    os_error = client.post(
+        "/v1/runs", headers=_headers("admin"), json=_body(pair_id, artifact_id, "oserror")
+    )
+    assert os_error.status_code == 503 and "private path" not in os_error.text
+
+
+def test_paradigm_two_and_nir_gate(pair_route_context, monkeypatch):
+    context = pair_route_context
+    rgb = seed_asset(context["engine"])
+    nir = seed_asset(context["engine"], "b" * 64)
+    pair_id = seed_pair(
+        context["engine"],
+        context["replay_session"],
+        rgb_sha256=rgb,
+        nir_sha256=nir,
+        user_id=context["users"]["admin"],
+    )
+    no_nir_pair = seed_pair(
+        context["engine"], context["op_session"], user_id=context["users"]["admin"]
+    )
+    artifact_id = _artifact(context)
+    calibration_id = uuid4()
+    with context["engine"].begin() as conn:
+        conn.execute(
+            CalibrationProfile.__table__.insert().values(
+                id=calibration_id,
+                version_tag="submission-test",
+                image_width_px=40,
+                image_height_px=24,
+                px_per_mm=1.0,
+                reprojection_rms_px=0.1,
+                nir_chalky_polarity="darker",
+                nir_clear_min=180,
+                nir_clear_max=200,
+                nir_chalky_min=20,
+                nir_chalky_max=40,
+                is_valid=True,
+                calibrated_at=datetime.now(UTC),
+                created_at=datetime.now(UTC),
+            )
+        )
+    client = context["client"]
+    base = {
+        **_body(pair_id, artifact_id, "p2"),
+        "quantification_paradigm": "paradigm_2_modular_nir",
+        "calibration_profile_id": str(calibration_id),
+    }
+    rejected = client.post("/v1/runs", headers=_headers("admin"), json=base)
+    assert rejected.status_code == 422
+    assert rejected.json()["error"] == "calibration_reference_unavailable"
+    legacy = {**base, "idempotency_key": "accepted-before-reference-gate"}
+    original_gate = job_queue_module.validate_calibration_reference
+    monkeypatch.setattr(job_queue_module, "validate_calibration_reference", lambda *_: None)
+    accepted = client.post("/v1/runs", headers=_headers("admin"), json=legacy)
+    assert accepted.status_code == 202
+    monkeypatch.setattr(job_queue_module, "validate_calibration_reference", original_gate)
+    replay = client.post("/v1/runs", headers=_headers("admin"), json=legacy)
+    assert replay.status_code == 202 and replay.json() == accepted.json()
+    no_nir = client.post(
+        "/v1/runs",
+        headers=_headers("admin"),
+        json={**base, "image_pair_id": str(no_nir_pair), "idempotency_key": "p2-no-nir"},
+    )
+    assert no_nir.status_code == 422
+    assert no_nir.json()["error"] == "invalid_job_request"
+    nir_artifact_id = _artifact(context, "B_nir")
+    nir_arm = client.post(
+        "/v1/runs",
+        headers=_headers("admin"),
+        json=_body(no_nir_pair, nir_artifact_id, "nir-arm"),
+    )
+    assert nir_arm.status_code == 422
 
 
 def test_failed_worker_exposes_only_safe_failure_code(pair_route_context):
@@ -244,3 +404,17 @@ def test_failed_worker_exposes_only_safe_failure_code(pair_route_context):
     history = client.get("/v1/runs", headers=_headers("admin")).json()["items"]
     assert history[0]["failure_code"] == "inference_failed"
     assert "secret" not in json.dumps(history)
+
+
+def test_failure_code_allow_list():
+    for code in ("lease_expired", "mask_too_large"):
+        job = SimpleNamespace(
+            run_id=uuid4(),
+            id=uuid4(),
+            image_pair_id=uuid4(),
+            status="failed",
+            created_at=datetime.now(UTC),
+            finished_at=datetime.now(UTC),
+            last_error=code,
+        )
+        assert ResultsService._status(job, None).failure_code == code

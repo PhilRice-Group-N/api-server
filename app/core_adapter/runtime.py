@@ -31,6 +31,30 @@ class InferenceInputError(ValueError):
         super().__init__(code)
 
 
+def requires_nir(manifest) -> bool:
+    return manifest.model_arm in ("B_nir", "C_dual_branch", "D_4ch_early_fusion")
+
+
+def validate_calibration_reference(calibration: dict | None, profile_id: str | None):
+    if calibration is None or not calibration["is_valid"]:
+        raise InferenceInputError("calibration_invalid")
+    profile = CoreCalibrationProfile(
+        profile_id=profile_id,
+        px_per_mm=calibration["px_per_mm"],
+        reprojection_rms_px=calibration["reprojection_rms_px"],
+        expected_width_px=calibration["image_width_px"],
+        expected_height_px=calibration["image_height_px"],
+        nir_chalky_polarity=calibration["nir_chalky_polarity"],
+        is_expired=calibration["is_expired"],
+        clear_ref_intensity=None,
+        chalky_ref_intensity=None,
+    )
+    try:
+        return Paradigm2Config.from_profile(profile)
+    except ValueError as exc:
+        raise InferenceInputError("calibration_reference_unavailable") from exc
+
+
 def model_manifest(row, primary: Path, secondary: Path | None = None) -> ModelArmManifest:
     names = row.class_map_json.get("class_names")
     kwargs = {"class_names": tuple(names)} if names else {}
@@ -113,7 +137,7 @@ def infer(manifest, predictor, rgb_bytes: bytes, nir_bytes: bytes | None, contex
     if nir_bytes is not None:
         with Image.open(BytesIO(nir_bytes)) as image:
             nir = np.asarray(image.convert("L"), dtype=np.uint8)
-    if manifest.model_arm in ("B_nir", "C_dual_branch", "D_4ch_early_fusion") and nir is None:
+    if requires_nir(manifest) and nir is None:
         raise InferenceInputError("input_channel_mismatch")
     registration = register_nir_to_rgb_ecc(bgr, nir) if nir is not None else None
     aligned = (
@@ -169,23 +193,7 @@ def infer(manifest, predictor, rgb_bytes: bytes, nir_bytes: bytes | None, contex
         )
     elif paradigm == "paradigm_2_modular_nir":
         calibration = context.get("calibration")
-        if calibration is None or not calibration["is_valid"]:
-            raise InferenceInputError("calibration_invalid")
-        profile = CoreCalibrationProfile(
-            profile_id=context["calibration_profile_id"],
-            px_per_mm=calibration["px_per_mm"],
-            reprojection_rms_px=calibration["reprojection_rms_px"],
-            expected_width_px=calibration["image_width_px"],
-            expected_height_px=calibration["image_height_px"],
-            nir_chalky_polarity=calibration["nir_chalky_polarity"],
-            is_expired=calibration["is_expired"],
-            clear_ref_intensity=None,
-            chalky_ref_intensity=None,
-        )
-        try:
-            config = Paradigm2Config.from_profile(profile)
-        except ValueError as exc:
-            raise InferenceInputError("calibration_reference_unavailable") from exc
+        config = validate_calibration_reference(calibration, context["calibration_profile_id"])
         outcomes = quantify_paradigm_2(
             [item.mask for item in parents],
             [item.class_name for item in parents],

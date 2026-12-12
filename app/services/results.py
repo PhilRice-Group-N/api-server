@@ -32,6 +32,8 @@ _FAILURE_CODES = frozenset(
         "invalid_result",
         "storage_unavailable",
         "input_asset_invalid",
+        "lease_expired",
+        "mask_too_large",
         "inference_failed",
     }
 )

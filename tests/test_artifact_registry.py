@@ -1,6 +1,7 @@
 """Artifact integrity and typed failure tests on both database engines."""
 
 import hashlib
+import sqlite3
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -114,3 +115,22 @@ def test_register_computes_identity_and_resolves(queue_env, tmp_path):
             select(ModelArtifact.artifact_identity_sha256).where(ModelArtifact.id == artifact_id)
         ).scalar_one()
     assert identity == compute_artifact_identity_sha256(manifest)
+
+
+def test_resolve_hashes_after_sqlite_session_closes(queue_env, tmp_path, monkeypatch):
+    engine, _, _, _, artifact_id = queue_env
+    registry = ArtifactRegistry(engine, tmp_path)
+    if engine.dialect.name != "sqlite":
+        with pytest.raises(ArtifactMissing):
+            registry.resolve(artifact_id)
+        return
+    original = registry._verify_file
+
+    def verify(digest):
+        with sqlite3.connect(engine.url.database, timeout=0) as second:
+            second.execute("BEGIN IMMEDIATE")
+        return original(digest)
+
+    monkeypatch.setattr(registry, "_verify_file", verify)
+    with pytest.raises(ArtifactMissing):
+        registry.resolve(artifact_id)

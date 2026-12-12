@@ -2,9 +2,11 @@
 
 ## BE-M3-05 dashboard API client update (provisional)
 
-The backend basis is commit `5d3fe6b2b8deacebde1b9d6e77c290e1e7c3cad0` plus the local BE-M3-05 implementation. The dashboard reference is `15c31075d6c0c63fa47300e0248b8c03499109ea`. The regenerated `openapi/v1.json` SHA-256 is `aeb96aab2c7d8672eeb0b34f97b9d4d171814e7d8ae36c1aef97b16515d8206a`. The checked-in WG-3 and capture fixtures remain provisional; the HTTP consumer flow is exercised in `tests/test_run_submission.py`.
+The backend basis is commit `5d3fe6b2b8deacebde1b9d6e77c290e1e7c3cad0` plus the local BE-M3-05 implementation. The dashboard reference is `15c31075d6c0c63fa47300e0248b8c03499109ea`. The regenerated `openapi/v1.json` SHA-256 is `3bf7d239d2435196e70005f10ce3f0941a0b54159fbb8809ed695d8324978de2`. The checked-in WG-3 and capture fixtures remain provisional; the HTTP consumer flow is exercised in `tests/test_run_submission.py`.
 
 The dashboard API client can submit `POST /v1/runs` with `idempotency_key`, `image_pair_id`, `model_artifact_id`, `quantification_paradigm`, `runtime_config`, and optional `calibration_profile_id`. The response is HTTP 202 with `job_id`, `run_id`, and current `status`. The client must obtain `model_artifact_id` through project configuration or another authorized channel; this API has no artifact listing route. The backend computes `config_sha256` with the installed core and rejects client supplied digests. A matching idempotency replay returns the same job, including after artifact retirement; a changed request returns 409. `failure_code` is nullable on both run status and history, and is restricted to stable codes.
+
+Paradigm 2 submissions currently return HTTP 422 with `calibration_reference_unavailable` after valid calibration and NIR checks because the installed core requires reference intensities that this backend cannot supply. The reference mapping is tracked in [api-server issue #55](https://github.com/PhilRice-Group-N/api-server/issues/55). A paradigm 2 pair without NIR also returns 422. Model arms B, C, and D require a NIR pair at submission.
 
 The installed core registers NIR into the native RGB frame. Predictor bboxes and masks, including those from registered NIR inference, use that RGB coordinate frame. The protected NIR asset endpoint serves the uploaded raw NIR image, so clients must not treat its pixels as already registered. The export `ETag` contains the sealed byte digest, but CORS does not expose `ETag`; a cross-origin dashboard client cannot read it from the response headers. Contracts are still provisional and not frozen.
 
@@ -37,7 +39,7 @@ Freeze still requires the released core contract, approved OD-B01 and wire decis
 
 ## IDs, runs, and scientific schema
 
-API/database entity IDs are RFC UUIDs. `kernel_id` is a canonical run-scoped identifier (`<run UUID>:k<kernel_index>`) and is never a UUID. Run examples are discriminated by `job_status` (`queued`, `running`, `succeeded`, `failed`). A missing or checksum-mismatched model artifact fails the job with an error and does not publish a run or fall back to another artifact, per Technical Record 004's implementation roadmap. `published_run_id` and `fallback_used` on the failed-run example are explicitly tagged proposal additions, not blueprint fields.
+API/database entity IDs are RFC UUIDs. `kernel_id` is a canonical run-scoped identifier (`<run UUID>:k<kernel_index>`) and is never a UUID. The live run status and history use `status` (`queued`, `running`, `succeeded`, `failed`) and nullable `failure_code`; the WG-3 run examples use these names. A missing or checksum-mismatched model artifact at submission returns a sanitized 503. If an accepted job's pinned artifact later becomes unavailable, the worker fails the job without publishing a run or falling back to another artifact, per Technical Record 004's implementation roadmap. `published_run_id` and `fallback_used` on the failed-run example are explicitly tagged proposal additions, not blueprint fields.
 
 `KernelSummaryProjection` has a separate schema and omits mask fields. It must never be serialized as `CanonicalKernelRecordV1Draft`. The 48-field draft schema is marked provisional pending the GV-ARCH-02 release and confirmation of every field and codec against that release.
 

@@ -22,7 +22,12 @@ from app.schemas.results import (
 )
 from app.security.dependencies import get_principal, require_roles
 from app.services.assets import AssetError, AssetService
-from app.services.job_queue import IdempotencyKeyReuse, JobAccessError, JobRequestError
+from app.services.job_queue import (
+    IdempotencyKeyReuse,
+    JobAccessError,
+    JobRequestError,
+    JobServiceUnavailable,
+)
 from app.services.results import ResultReadError, ResultsService
 from app.services.run_submission import submit_run
 
@@ -56,10 +61,12 @@ def enqueue_run(
             error_code="forbidden",
             status_code=403,
         ) from None
-    except JobRequestError:
+    except JobServiceUnavailable:
+        raise ServiceUnavailableError("Run submission is unavailable.") from None
+    except JobRequestError as exc:
         raise GrainVisionError(
             "Run request is invalid.",
-            error_code="invalid_job_request",
+            error_code=exc.code,
             status_code=422,
         ) from None
     return RunEnqueueResponse(job_id=result.job_id, run_id=result.run_id, status=result.status)

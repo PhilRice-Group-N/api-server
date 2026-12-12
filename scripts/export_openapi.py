@@ -792,9 +792,6 @@ def _add_draft_contract(document: dict[str, Any]) -> None:
             schema["x-contract-status"] = "approved-foundation"
         elif isinstance(schema, dict):
             schema.setdefault("x-contract-status", "canonical-blueprint-draft")
-    document["paths"]["/v1/runs/{run_id}"]["get"]["responses"]["200"]["content"][
-        "application/json"
-    ]["schema"] = {"$ref": "#/components/schemas/RunStatusDraft"}
     document["paths"]["/v1/runs/{run_id}/kernels"]["get"]["responses"]["200"]["content"][
         "application/json"
     ]["schema"] = {"$ref": "#/components/schemas/RunKernelsPageDraft"}
