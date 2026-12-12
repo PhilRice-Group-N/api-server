@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.core_adapter.grainvision_results import kappa, validate_mask
+from app.core_adapter.grainvision_results import validate_mask
 
 
 def mask_digest(rle: dict, width: int, height: int) -> str:
@@ -10,5 +10,3 @@ def mask_digest(rle: dict, width: int, height: int) -> str:
     if (actual_width, actual_height) != (width, height):
         raise ValueError("mask_dimensions")
     return digest
-
-
