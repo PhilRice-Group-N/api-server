@@ -57,7 +57,7 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-    # Optional, git-ignored runtime overrides (auth, pepper, CORS). See .env.docker.example.
+    # Optional, git-ignored runtime overrides (auth, pepper, CORS). See docker.env.example.
     env_file:
       - path: .env.docker
         required: false

@@ -10,7 +10,7 @@ only; ARM64 (Apple Silicon) is **not verified**.
 git clone https://github.com/PhilRice-Group-N/api-server.git && cd api-server
 gh auth login                       # needs read access to PhilRice-Group-N/ai-model
 sh scripts/fetch_core_wheel.sh      # pinned grainvision_core wheel -> vendor/, hash-checked
-cp .env.docker.example .env.docker  # fill in; git-ignored, never committed
+cp docker.env.example .env.docker  # fill in; git-ignored, never committed
 mkdir -p models                     # approved ONNX files go here, named by their sha256
 docker compose --profile api up -d --build
 ```

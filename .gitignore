@@ -6,7 +6,6 @@ venv/
 .env
 .env.*
 !.env.example
-!.env.docker.example
 
 # Python caches and build artifacts
 __pycache__/
