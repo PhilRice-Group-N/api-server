@@ -1,0 +1,186 @@
+"""Synthetic provisional benchmark acceptance cases."""
+
+import hashlib
+import io
+import json
+from uuid import UUID
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from sqlalchemy.exc import DBAPIError, IntegrityError
+
+from app.config import Settings
+from app.db.engine import create_db_engine
+from app.db.session import create_session_factory
+from app.domain.identity_contract import Principal
+from app.main import create_app
+from app.models.benchmarks import DatasetVersion, EvaluationMetric, EvaluationReport
+from app.security.dependencies import get_principal
+from app.services.benchmarks import list_benchmarks
+from app.services.report_ingest import ReportConflict, ingest_report
+from tests.capture_support import seed_asset, seed_users
+
+HASH = "a" * 64
+
+
+class VerifiedBlobs:
+    def open_verified(self, sha256):
+        assert len(sha256) == 64
+        return io.BytesIO(b"verified")
+
+
+def metric(**changes):
+    row = dict(
+        model_family="synthetic",
+        model_arm="A_rgb",
+        split="test",
+        stratum="all",
+        evaluation_unit="sample",
+        population="all_samples",
+        n_denominator=3,
+        metric_name="accuracy",
+        value=0.5,
+    )
+    row.update(changes)
+    return row
+
+
+def payload(**changes):
+    report = dict(
+        dataset_version_tag="synthetic-v1",
+        manifest_sha256=HASH,
+        split_strategy="sample_grouped",
+        gate="3A",
+        experiment_label="synthetic",
+        report_version="v1",
+        producer_git_sha="b" * 40,
+        ai_core_version="synthetic",
+        reference_snapshot_sha256=HASH,
+        metrics=[metric()],
+    )
+    report.update(changes)
+    return report
+
+
+def save_report(tmp_path, report):
+    raw = json.dumps(report, sort_keys=True).encode()
+    path = tmp_path / (hashlib.sha256(raw).hexdigest() + ".json")
+    path.write_bytes(raw)
+    return path, hashlib.sha256(raw).hexdigest()
+
+
+def test_ingest_replay_versions_and_atomicity(migrated_db_url, tmp_path):
+    engine = create_db_engine(migrated_db_url)
+    users = seed_users(engine)
+    seed_asset(engine, HASH)
+    factory = create_session_factory(engine)
+    blobs = VerifiedBlobs()
+
+    registered = set()
+
+    def ingest(report):
+        path, digest = save_report(tmp_path, report)
+        if digest not in registered:
+            seed_asset(engine, digest)
+            registered.add(digest)
+        return ingest_report(path, digest, users["researcher"], factory, blobs)
+
+    first = ingest(payload())
+    assert ingest(payload()) == first
+    with factory() as session:
+        assert session.scalar(select(func.count()).select_from(EvaluationReport)) == 1
+        assert list_benchmarks(session).items[0].reference_snapshot_sha256 == HASH
+        assert list_benchmarks(session, "3B").items == []
+    with pytest.raises(ReportConflict):
+        ingest(payload(producer_git_sha="c" * 40))
+    second = ingest(payload(report_version="v2", gate="3B"))
+    assert second != first
+    with factory() as session:
+        assert len(list_benchmarks(session, "3A").items) == 1
+        assert len(list_benchmarks(session, "3B").items) == 1
+    with pytest.raises((ValueError, IntegrityError)):
+        ingest(payload(report_version="v3", metrics=[metric(), metric()]))
+    with factory() as session:
+        assert session.scalar(select(func.count()).select_from(EvaluationReport)) == 2
+        assert session.scalar(select(func.count()).select_from(DatasetVersion)) == 1
+    engine.dispose()
+
+
+def test_metric_identity_and_immutability(migrated_db_url, tmp_path):
+    engine = create_db_engine(migrated_db_url)
+    users = seed_users(engine)
+    seed_asset(engine, HASH)
+    factory = create_session_factory(engine)
+    variants = [
+        metric(population="all_samples"),
+        metric(population="matched_kernels"),
+        metric(stratum="cultivar"),
+        metric(evaluation_unit="kernel"),
+        metric(n_denominator=4),
+    ]
+    path, digest = save_report(tmp_path, payload(metrics=variants))
+    seed_asset(engine, digest)
+    report_id = ingest_report(path, digest, users["admin"], factory, VerifiedBlobs())
+    with factory() as session:
+        assert len(list_benchmarks(session).items) == 5
+    for statement in (
+        EvaluationReport.__table__.update().values(gate="3B"),
+        EvaluationReport.__table__.delete(),
+        EvaluationMetric.__table__.update().values(value=0.1),
+        EvaluationMetric.__table__.delete(),
+    ):
+        with pytest.raises(DBAPIError), engine.begin() as conn:
+            conn.execute(statement)
+    from uuid import uuid4
+
+    for label, overrides in (
+        ("null_artifact", {"quantification_paradigm": "p1", "seed": 1}),
+        ("null_paradigm", {"seed": 1}),
+        ("null_seed", {"quantification_paradigm": "p1"}),
+    ):
+        values = metric(stratum=label, **overrides)
+        with engine.begin() as conn:
+            conn.execute(
+                EvaluationMetric.__table__.insert().values(
+                    id=uuid4(), report_id=report_id, **values
+                )
+            )
+        with pytest.raises(DBAPIError), engine.begin() as conn:
+            conn.execute(
+                EvaluationMetric.__table__.insert().values(
+                    id=uuid4(), report_id=report_id, **values
+                )
+            )
+    with pytest.raises(DBAPIError), engine.begin() as conn:
+        conn.execute(
+            EvaluationMetric.__table__.insert().values(
+                id=uuid4(), report_id=report_id, **metric(stratum="sentinel", seed=-2147483648)
+            )
+        )
+    engine.dispose()
+
+
+def test_provenance_hash_and_strict_contract(migrated_db_url, tmp_path):
+    engine = create_db_engine(migrated_db_url)
+    users = seed_users(engine)
+    seed_asset(engine, HASH)
+    factory = create_session_factory(engine)
+    path, digest = save_report(tmp_path, payload())
+    with pytest.raises(ValueError, match="SHA-256"):
+        ingest_report(path, "c" * 64, users["admin"], factory, VerifiedBlobs())
+    with factory() as session:
+        assert session.scalar(select(func.count()).select_from(EvaluationReport)) == 0
+    engine.dispose()
+
+
+def test_read_role_gate_before_db_or_feature_error():
+    app = create_app(Settings(database_url="sqlite:///:memory:"))
+    with TestClient(app) as client:
+        assert client.get("/v1/benchmarks").status_code == 401
+        for role in ("evaluator", "operator"):
+            app.dependency_overrides[get_principal] = lambda role=role: Principal(
+                UUID(int=1), role, "Synthetic"
+            )
+            assert client.get("/v1/benchmarks").status_code == 403
+    app.dependency_overrides.clear()
