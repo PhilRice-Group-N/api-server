@@ -115,8 +115,9 @@ class EdgeSyncService:
                 ),
             )
 
-    def _probe_asset(self, conn, digest: str, role: str, capture_source: str, stack: ExitStack):
-        row = sync.asset(conn, digest)
+    def _probe_asset(self, digest: str, role: str, capture_source: str, stack: ExitStack):
+        with self.engine.connect() as conn:  # short read; no connection held while hashing
+            row = sync.asset(conn, digest)
         if (
             row is None
             or row["purged_at"] is not None
@@ -150,6 +151,62 @@ class EdgeSyncService:
             raise _error("asset_missing", 422, "Referenced asset blob is unavailable.")
         return probe, upload
 
+    def _check_refs(self, conn, principal: DevicePrincipal, payload):
+        if sync.sample(conn, payload.sample_id) is None:
+            raise _error("missing_dependency", 422, "Referenced sample is unavailable.")
+        session = sync.session(conn, payload.session_id)
+        if session is not None:
+            if session["created_by_device_id"] != principal.device_id:
+                raise _error("forbidden", 403, "This action is not permitted.")
+            if (
+                session["sample_id"] != payload.sample_id
+                or session["device_id"] != payload.device_id
+                or session["capture_source"] != payload.capture_source
+                or session["started_at"] != payload.session_started_at
+                or session["notes"] is not None
+            ):
+                raise _error("immutable_record", 409, "Capture session is immutable.")
+        if sync.pair(conn, payload.image_pair_id, payload.session_id, payload.frame_index):
+            raise _error("immutable_record", 409, "This image pair slot is immutable.")
+        if payload.nir_sha256 == payload.rgb_sha256:
+            raise _error("validation_error", 422, "RGB and NIR assets must differ.")
+        return session
+
+    def _prepare(self, payload):
+        """Probe blobs and run QC; returns (rgb probe, qc, {sha: asset metadata snapshot})."""
+        with ExitStack() as stack:
+            rgb, rgb_upload = self._probe_asset(
+                payload.rgb_sha256, "rgb", payload.capture_source, stack
+            )
+            nir_result = (
+                self._probe_asset(payload.nir_sha256, "nir", payload.capture_source, stack)
+                if payload.nir_sha256
+                else None
+            )
+            nir, nir_upload = nir_result if nir_result else (None, None)
+            if nir and (rgb.width_px, rgb.height_px) != (nir.width_px, nir.height_px):
+                raise _error(
+                    "pair_dimension_mismatch", 422, "RGB and NIR image dimensions must match."
+                )
+            try:
+                qc = self.qc.evaluate(
+                    rgb=rgb,
+                    nir=nir,
+                    capture_source=payload.capture_source,
+                    rgb_source=rgb_upload.rewind(),
+                    nir_source=nir_upload.rewind() if nir_upload else None,
+                )
+            except CaptureQcUnavailable:
+                raise _error(
+                    "capture_qc_unavailable", 503, "Capture QC is temporarily unavailable."
+                ) from None
+        assets = {
+            p.sha256: (p.byte_size, p.width_px, p.height_px, p.media_type)
+            for p in (rgb, nir)
+            if p is not None
+        }
+        return rgb, qc, assets
+
     def submit(self, principal: DevicePrincipal, body: EdgeSyncRequest) -> tuple[SyncReceipt, bool]:
         if body.event_type != "capture_pair_upload":
             raise _error("unsupported_event_type", 422, "Event type is not supported.")
@@ -159,6 +216,17 @@ class EdgeSyncService:
         if payload.device_id != principal.device_id:
             raise _error("forbidden", 403, "This action is not permitted.")
         expected: str | None = None
+        prepared = None
+        with self.engine.connect() as conn:
+            # Read-only pre-phase: no write lock is held while blobs are hashed and QC runs.
+            fresh = sync.inbox(conn, principal.device_id, body.idempotency_key) is None
+            if fresh:
+                try:
+                    self._check_refs(conn, principal, payload)
+                except SyncError:
+                    fresh = False  # the locked phase re-checks and raises or replays
+        if fresh:
+            prepared = self._prepare(payload)
         with self.engine.begin() as conn:
             self._lock_device(conn, principal.device_id)
             old = sync.inbox(conn, principal.device_id, body.idempotency_key)
@@ -167,54 +235,24 @@ class EdgeSyncService:
                     return _receipt(old, "acknowledged_replay"), True
                 expected = old["payload_sha256"]
             else:
-                if sync.sample(conn, payload.sample_id) is None:
-                    raise _error("missing_dependency", 422, "Referenced sample is unavailable.")
-                session = sync.session(conn, payload.session_id)
-                if session is not None:
-                    if session["created_by_device_id"] != principal.device_id:
-                        raise _error("forbidden", 403, "This action is not permitted.")
+                session = self._check_refs(conn, principal, payload)
+                if prepared is None:  # state changed since the pre-phase; rare
+                    prepared = self._prepare(payload)
+                rgb, qc, assets = prepared
+                for digest, meta in assets.items():
+                    row = sync.asset(conn, digest)
                     if (
-                        session["sample_id"] != payload.sample_id
-                        or session["device_id"] != payload.device_id
-                        or session["capture_source"] != payload.capture_source
-                        or session["started_at"] != payload.session_started_at
-                        or session["notes"] is not None
+                        row is None
+                        or row["purged_at"] is not None
+                        or (
+                            row["byte_size"],
+                            row["width_px"],
+                            row["height_px"],
+                            row["media_type"],
+                        )
+                        != meta
                     ):
-                        raise _error("immutable_record", 409, "Capture session is immutable.")
-                if sync.pair(conn, payload.image_pair_id, payload.session_id, payload.frame_index):
-                    raise _error("immutable_record", 409, "This image pair slot is immutable.")
-                if payload.nir_sha256 == payload.rgb_sha256:
-                    raise _error("validation_error", 422, "RGB and NIR assets must differ.")
-                with ExitStack() as stack:
-                    rgb, rgb_upload = self._probe_asset(
-                        conn, payload.rgb_sha256, "rgb", payload.capture_source, stack
-                    )
-                    nir_result = (
-                        self._probe_asset(
-                            conn, payload.nir_sha256, "nir", payload.capture_source, stack
-                        )
-                        if payload.nir_sha256
-                        else None
-                    )
-                    nir, nir_upload = nir_result if nir_result else (None, None)
-                    if nir and (rgb.width_px, rgb.height_px) != (nir.width_px, nir.height_px):
-                        raise _error(
-                            "pair_dimension_mismatch",
-                            422,
-                            "RGB and NIR image dimensions must match.",
-                        )
-                    try:
-                        qc = self.qc.evaluate(
-                            rgb=rgb,
-                            nir=nir,
-                            capture_source=payload.capture_source,
-                            rgb_source=rgb_upload.rewind(),
-                            nir_source=nir_upload.rewind() if nir_upload else None,
-                        )
-                    except CaptureQcUnavailable:
-                        raise _error(
-                            "capture_qc_unavailable", 503, "Capture QC is temporarily unavailable."
-                        ) from None
+                        raise _error("missing_dependency", 422, "Referenced asset is unavailable.")
                 now = utc_now()
                 if session is None:
                     sync.insert_session(

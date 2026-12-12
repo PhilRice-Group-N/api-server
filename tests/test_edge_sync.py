@@ -336,3 +336,29 @@ def test_missing_blob_and_retired_device_are_denied(context):
     service.retire(device, users["admin"])
     assert client.post("/v1/edge/sync", headers=headers, json=event).status_code == 401
     assert client.get("/v1/edge/samples", headers=headers).status_code == 401
+
+
+def test_blob_probe_and_qc_run_outside_the_write_lock(context, monkeypatch):
+    client, app, engine, users, sample, device, _, headers, _ = context
+    rgb = _image("RGB", (10, 20, 30))
+    digest = hashlib.sha256(rgb).hexdigest()
+    client.put(
+        f"/v1/edge/assets/{digest}?role=rgb",
+        headers={**headers, "Content-Type": "image/png"},
+        content=rgb,
+    )
+    from app.services.edge_sync import EdgeSyncService
+
+    original = EdgeSyncService._prepare
+    wrote: list[bool] = []
+
+    def prepare_with_foreign_write(self, payload):
+        # An unrelated writer must not be blocked while blobs are probed and QC runs.
+        seed_sample(engine, users["admin"])
+        wrote.append(True)
+        return original(self, payload)
+
+    monkeypatch.setattr(EdgeSyncService, "_prepare", prepare_with_foreign_write)
+    response = client.post("/v1/edge/sync", headers=headers, json=_event(sample, device, digest))
+    assert response.status_code == 201, response.text
+    assert wrote == [True]
