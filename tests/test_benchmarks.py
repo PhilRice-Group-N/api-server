@@ -184,3 +184,42 @@ def test_read_role_gate_before_db_or_feature_error():
             )
             assert client.get("/v1/benchmarks").status_code == 403
     app.dependency_overrides.clear()
+
+
+def test_concurrent_import_replays_after_unique_race(migrated_db_url, tmp_path, monkeypatch):
+    if not migrated_db_url.startswith("postgresql"):
+        pytest.skip("PostgreSQL concurrent insert semantics")
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    import app.services.report_ingest as ingest_module
+
+    engine = create_db_engine(migrated_db_url)
+    users = seed_users(engine)
+    seed_asset(engine, HASH)
+    path, digest = save_report(tmp_path, payload())
+    seed_asset(engine, digest)
+    factory = create_session_factory(engine)
+    seed_path, seed_digest = save_report(tmp_path, payload(experiment_label="dataset-seed"))
+    seed_asset(engine, seed_digest)
+    ingest_report(seed_path, seed_digest, users["researcher"], factory, VerifiedBlobs())
+    barrier = Barrier(2)
+    original = ingest_module.report_by_identity
+
+    def synchronize(*args):
+        result = original(*args)
+        barrier.wait(timeout=10)
+        return result
+
+    monkeypatch.setattr(ingest_module, "report_by_identity", synchronize)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [
+                pool.submit(
+                    ingest_report, path, digest, users["researcher"], factory, VerifiedBlobs()
+                )
+                for _ in range(2)
+            ]
+            assert futures[0].result(timeout=20) == futures[1].result(timeout=20)
+    finally:
+        engine.dispose()

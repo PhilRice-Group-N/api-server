@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.models.benchmarks import DatasetVersion, EvaluationMetric, EvaluationReport
@@ -39,6 +40,44 @@ def ingest_report(
     for digest in {expected_sha256, payload.manifest_sha256, payload.reference_snapshot_sha256}:
         _verify_asset(blob_store, digest)
     now = datetime.now(UTC)
+    try:
+        return _insert_report(payload, expected_sha256, user_id, session_factory, now)
+    except IntegrityError:
+        # The losing writer must discard its transaction before observing the winner.
+        with session_factory() as session:
+            existing = session.scalar(
+                select(EvaluationReport).where(EvaluationReport.report_sha256 == expected_sha256)
+            )
+            if existing is not None:
+                return existing.id
+            dataset = session.scalar(
+                select(DatasetVersion).where(
+                    DatasetVersion.version_tag == payload.dataset_version_tag
+                )
+            )
+            if dataset is not None:
+                if (
+                    dataset.manifest_sha256 != payload.manifest_sha256
+                    or dataset.split_strategy != payload.split_strategy
+                    or dataset.rights_confirmation_ref != payload.rights_confirmation_ref
+                ):
+                    raise ReportConflict(
+                        "Dataset version conflicts with its frozen metadata"
+                    ) from None
+                if report_by_identity(
+                    session,
+                    dataset.id,
+                    payload.gate,
+                    payload.experiment_label,
+                    payload.report_version,
+                ):
+                    raise ReportConflict(
+                        "Report identity and version already have different content"
+                    ) from None
+            raise
+
+
+def _insert_report(payload, expected_sha256, user_id, session_factory, now):
     with session_factory.begin() as session:
         hashes = {expected_sha256, payload.manifest_sha256, payload.reference_snapshot_sha256}
         present = set(session.scalars(select(Asset.sha256).where(Asset.sha256.in_(hashes))))
