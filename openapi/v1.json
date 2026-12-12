@@ -3977,12 +3977,6 @@
         },
         "security": [
           {
-            "DeviceID": []
-          },
-          {
-            "DeviceToken": []
-          },
-          {
             "DeviceID": [],
             "DeviceToken": []
           }
@@ -4076,12 +4070,6 @@
           }
         },
         "security": [
-          {
-            "DeviceID": []
-          },
-          {
-            "DeviceToken": []
-          },
           {
             "DeviceID": [],
             "DeviceToken": []

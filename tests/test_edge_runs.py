@@ -9,11 +9,12 @@ from uuid import UUID, uuid4
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.domain.sync_contract import event_digest
 from app.models.analysis import CalibrationProfile, JobQueue, ModelArtifact
 from app.services.artifact_registry import ArtifactRegistry
 from app.services.inference_worker import InferenceWorker
 from tests.capture_support import seed_asset, seed_pair, seed_session
-from tests.test_edge_sync import _image
+from tests.test_edge_sync import _event, _image
 from tests.test_pair_routes import _headers
 from tests.test_run_submission import FixturePredictorForSubmission, _artifact, _body
 
@@ -191,3 +192,27 @@ def test_eligibility_and_artifact_order(context, tmp_path):
         ).status_code
         == 422
     )
+
+
+def test_synced_pair_is_eligible(context, tmp_path):
+    """Real upload + /v1/edge/sync, not a seeded pair."""
+    client, app, engine, users, sample, device, other, headers, service = context
+    artifact = _artifact({"tmp_path": tmp_path, "engine": engine, "app": app, "users": users})
+    rgb = _image("RGB", (40, 90, 120))
+    digest = hashlib.sha256(rgb).hexdigest()
+    client.put(
+        f"/v1/edge/assets/{digest}?role=rgb",
+        headers={**headers, "Content-Type": "image/png"},
+        content=rgb,
+    )
+    event = _event(sample, device, digest)
+    event["payload"]["capture_source"] = "pi5_conveyor_v2"
+    event["payload_sha256"] = event_digest(event["event_type"], event["payload"])
+    synced = client.post("/v1/edge/sync", headers=headers, json=event)
+    assert synced.status_code == 201, synced.text
+    pair = UUID(event["payload"]["image_pair_id"])
+    created = client.post("/v1/edge/runs", headers=headers, json=_body(pair, artifact))
+    assert created.status_code == 202, created.text
+    paths = client.get("/openapi.json").json()["paths"]
+    for path, method in (("/v1/edge/runs", "post"), ("/v1/edge/runs/{run_id}", "get")):
+        assert paths[path][method]["security"] == [{"DeviceID": [], "DeviceToken": []}]

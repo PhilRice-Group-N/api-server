@@ -145,6 +145,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ("/v1/edge/samples", "get"),
             ("/v1/edge/assets/{sha256}", "put"),
             ("/v1/edge/sync", "post"),
+            ("/v1/edge/runs", "post"),
+            ("/v1/edge/runs/{run_id}", "get"),
         ):
             schema["paths"][path][method]["security"] = [{"DeviceID": [], "DeviceToken": []}]
         return schema
