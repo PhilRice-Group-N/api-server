@@ -310,3 +310,29 @@ def test_concurrent_different_payloads_one_receipt_one_quarantine(context):
         quarantined = json.loads(stream.read())
     losing = second if results[1].status_code == 409 else first
     assert quarantined["camera_telemetry"] == losing["payload"]["camera_telemetry"]
+
+
+def test_missing_blob_and_retired_device_are_denied(context):
+    client, app, engine, users, sample, device, _, headers, service = context
+    rgb = _image("RGB", (9, 19, 29))
+    digest = hashlib.sha256(rgb).hexdigest()
+    assert (
+        client.put(
+            f"/v1/edge/assets/{digest}?role=rgb",
+            headers={**headers, "Content-Type": "image/png"},
+            content=rgb,
+        ).status_code
+        == 201
+    )
+    for blob in app.state.blob_store._root.rglob(digest):
+        blob.unlink()
+    event = _event(sample, device, digest)
+    missing = client.post("/v1/edge/sync", headers=headers, json=event)
+    assert missing.status_code == 422, missing.text
+    assert missing.json()["error"] == "asset_missing"
+    with engine.connect() as conn:
+        for model in (SyncInbox, ImagePair, CaptureSession):
+            assert conn.execute(select(func.count()).select_from(model)).scalar_one() == 0
+    service.retire(device, users["admin"])
+    assert client.post("/v1/edge/sync", headers=headers, json=event).status_code == 401
+    assert client.get("/v1/edge/samples", headers=headers).status_code == 401
