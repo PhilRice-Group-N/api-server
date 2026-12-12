@@ -10,7 +10,12 @@ from uuid import UUID, uuid4
 
 from sqlalchemy.engine import Engine
 
+from app.config import EdgeRunQualification
 from app.core_adapter.capture_qc import CaptureQcPort, CaptureQcUnavailable
+from app.core_adapter.grainvision_results import (
+    RunManifestValidatorUnavailable,
+    validate_run_manifest,
+)
 from app.db.utc import utc_now
 from app.domain.identity_contract import DevicePrincipal
 from app.domain.storage_contract import (
@@ -54,6 +59,7 @@ def _receipt(row, status: str) -> SyncReceipt:
         payload_sha256=row["payload_sha256"],
         event_type=row["event_type"],
         image_pair_id=row["image_pair_id"],
+        run_id=row["run_id"],
     )
 
 
@@ -67,6 +73,7 @@ class EdgeSyncService:
         *,
         max_upload_bytes: int,
         max_image_pixels: int,
+        edge_run_qualifications: list[EdgeRunQualification] | None = None,
     ) -> None:
         self.engine = engine
         self.store = store
@@ -74,6 +81,38 @@ class EdgeSyncService:
         self.qc = qc
         self.max_upload_bytes = max_upload_bytes
         self.max_image_pixels = max_image_pixels
+        self.edge_run_qualifications = edge_run_qualifications or []
+
+    def _submit_run(
+        self, principal: DevicePrincipal, body: EdgeSyncRequest
+    ) -> tuple[SyncReceipt, bool]:
+        payload = body.payload
+        if event_digest(body.event_type, payload.model_dump(mode="python")) != body.payload_sha256:
+            raise _error("payload_digest_mismatch", 422, "Payload digest does not match.")
+        qualified = any(
+            entry.device_id == principal.device_id
+            and entry.runtime == payload.runtime
+            and entry.ai_core_version == payload.ai_core_version
+            and entry.model_artifact_id == payload.model_artifact_id
+            for entry in self.edge_run_qualifications
+        )
+        if not qualified:
+            raise _error("edge_runtime_unqualified", 403, "Device runtime is not qualified.")
+        with self.engine.connect() as conn:
+            self._lock_device(conn, principal.device_id)
+            old = sync.inbox(conn, principal.device_id, body.idempotency_key)
+            if old is not None and old["payload_sha256"] == body.payload_sha256:
+                return _receipt(old, "acknowledged_replay"), True
+        if old is not None:
+            self._quarantine(principal, body, old["payload_sha256"])
+            raise self._conflict_error(
+                body.idempotency_key, old["payload_sha256"], body.payload_sha256
+            )
+        try:
+            validate_run_manifest(payload.manifest)
+        except RunManifestValidatorUnavailable as exc:
+            raise _error(exc.code, 422, "Core run manifest validation is unavailable.") from None
+        raise _error("edge_run_import_unavailable", 503, "Edge run import is unavailable.")
 
     def _lock_device(self, conn, device_id: UUID) -> None:
         row = devices.device(conn, device_id, lock=True)
@@ -214,6 +253,8 @@ class EdgeSyncService:
         return rgb, qc, assets
 
     def submit(self, principal: DevicePrincipal, body: EdgeSyncRequest) -> tuple[SyncReceipt, bool]:
+        if body.event_type == "analysis_run_upload":
+            return self._submit_run(principal, body)
         if body.event_type != "capture_pair_upload":
             raise _error("unsupported_event_type", 422, "Event type is not supported.")
         payload = body.payload

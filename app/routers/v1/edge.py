@@ -52,6 +52,7 @@ def _service(request: Request) -> EdgeSyncService:
         qc,
         max_upload_bytes=settings.max_upload_bytes,
         max_image_pixels=settings.max_image_pixels,
+        edge_run_qualifications=settings.edge_run_qualifications,
     )
 
 

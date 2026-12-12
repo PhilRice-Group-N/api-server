@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import func, select
 
-from app.config import Settings
+from app.config import EdgeRunQualification, Settings
 from app.domain.sync_contract import canonical_event, event_digest
 from app.main import create_app
 from app.models.capture import CaptureSession, ImagePair
@@ -80,6 +80,51 @@ def _event(sample, device, rgb, nir=None):
         payload_sha256=event_digest("capture_pair_upload", payload),
         payload=payload,
     )
+
+
+def test_run_import_requires_server_qualification_and_core_validator(context):
+    client, app, engine, _, _, device, _, headers, _ = context
+    artifact_id = uuid4()
+    payload = dict(
+        run_id=str(uuid4()),
+        image_pair_id=str(uuid4()),
+        model_artifact_id=str(artifact_id),
+        model_artifact_sha256="a" * 64,
+        model_artifact_identity_sha256="b" * 64,
+        runtime="synthetic-runtime",
+        ai_core_version="gv-kernel-v1.0",
+        config_sha256="c" * 64,
+        rgb_sha256="d" * 64,
+        nir_sha256=None,
+        calibration_profile_id=None,
+        quantification_paradigm="synthetic",
+        manifest={},
+        kernels=[],
+        predicted_instances=[],
+        summary={},
+    )
+    event = dict(
+        event_type="analysis_run_upload",
+        idempotency_key="run-1",
+        payload_sha256=event_digest("analysis_run_upload", payload),
+        payload=payload,
+    )
+    denied = client.post("/v1/edge/sync", headers=headers, json=event)
+    assert denied.status_code == 403, denied.text
+    assert denied.json()["error"] == "edge_runtime_unqualified"
+    app.state.settings.edge_run_qualifications.append(
+        EdgeRunQualification(
+            device_id=device,
+            runtime="synthetic-runtime",
+            ai_core_version="gv-kernel-v1.0",
+            model_artifact_id=artifact_id,
+        )
+    )
+    unavailable = client.post("/v1/edge/sync", headers=headers, json=event)
+    assert unavailable.status_code == 422, unavailable.text
+    assert unavailable.json()["error"] == "grainvision_core_run_manifest_validator_missing"
+    with engine.connect() as conn:
+        assert conn.execute(select(func.count()).select_from(SyncInbox)).scalar_one() == 0
 
 
 def test_commit_replay_conflict_and_immutability(context):
