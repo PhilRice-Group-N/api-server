@@ -128,7 +128,7 @@ def upgrade() -> None:
             "model_family <> '' AND model_arm <> '' AND stratum <> '' AND (quantification_paradigm IS NULL OR quantification_paradigm <> '')",
             name="ck_metric_nonempty",
         ),
-        sa.CheckConstraint("seed IS NULL OR seed <> -2147483648", name="ck_metric_seed_sentinel"),
+        sa.CheckConstraint("seed IS NULL OR seed >= 0", name="ck_metric_seed_sentinel"),
         schema=schema,
     )
     op.execute(
