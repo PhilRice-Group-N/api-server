@@ -51,7 +51,9 @@ def build_publish(payload: PublishPayload) -> Callable[[Session], None]:
     return publish
 
 
-def publish_result(session: Session, payload: PublishPayload, source: Any, artifact_sha256: str) -> None:
+def publish_result(
+    session: Session, payload: PublishPayload, source: Any, artifact_sha256: str
+) -> None:
     """Validate and seal one result inside the caller's transaction."""
     if not isinstance(payload.manifest, Mapping):
         raise ResultPublishError("manifest must be an object")

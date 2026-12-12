@@ -1,7 +1,8 @@
 """Allow sealed edge imports without queue jobs."""
 
-from alembic import op
 import sqlalchemy as sa
+
+from alembic import op
 
 revision = "0006_edge_import"
 down_revision = "0005_device_sync"
@@ -23,7 +24,9 @@ def upgrade() -> None:
         op.execute("DROP TRIGGER analysis_runs_no_update")
         op.execute("DROP TRIGGER analysis_runs_no_delete")
     with op.batch_alter_table("analysis_runs", schema=None if sqlite else "gv") as batch:
-        batch.add_column(sa.Column("origin", sa.Text(), nullable=False, server_default="server_worker"))
+        batch.add_column(
+            sa.Column("origin", sa.Text(), nullable=False, server_default="server_worker")
+        )
         batch.alter_column("job_id", existing_type=sa.Uuid(), nullable=True)
         batch.create_check_constraint(
             "ck_analysis_run_origin_job", "(origin = 'server_worker') = (job_id IS NOT NULL)"

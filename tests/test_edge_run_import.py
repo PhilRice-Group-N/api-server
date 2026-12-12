@@ -16,7 +16,8 @@ from app.schemas.edge import EdgeSyncRequest
 def test_run_digest_accepts_finite_float_and_rejects_nonfinite():
     payload = {"run_id": str(uuid4()), "score": 0.5}
     assert event_digest("analysis_run_upload", payload) == event_digest(
-        "analysis_run_upload", json.loads(canonical_event("analysis_run_upload", payload))["payload"]
+        "analysis_run_upload",
+        json.loads(canonical_event("analysis_run_upload", payload))["payload"],
     )
     with pytest.raises(ValueError):
         event_digest("analysis_run_upload", {"score": float("nan")})
@@ -31,6 +32,10 @@ def test_core_manifest_dependency_fails_closed():
 def test_run_event_cannot_use_capture_payload():
     with pytest.raises(ValueError):
         EdgeSyncRequest.model_validate(
-            {"event_type": "analysis_run_upload", "idempotency_key": "k", "payload_sha256": "a" * 64,
-             "payload": {}}
+            {
+                "event_type": "analysis_run_upload",
+                "idempotency_key": "k",
+                "payload_sha256": "a" * 64,
+                "payload": {},
+            }
         )
