@@ -74,7 +74,8 @@ def ingest_report(
                     raise ReportConflict(
                         "Report identity and version already have different content"
                     ) from None
-            raise
+        # Lost only the shared dataset_version race: retry once; all conflict checks run again.
+        return _insert_report(payload, expected_sha256, user_id, session_factory, now)
 
 
 def _insert_report(payload, expected_sha256, user_id, session_factory, now):
