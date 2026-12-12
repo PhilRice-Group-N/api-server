@@ -3,7 +3,7 @@
 from sqlalchemy.orm import Session
 
 from app.repositories.benchmarks import list_rows
-from app.schemas.benchmarks import BenchmarkRecord, BenchmarksResponse, MetricIn
+from app.schemas.benchmarks import BenchmarkMetric, BenchmarkRecord, BenchmarksResponse, MetricIn
 
 
 def list_benchmarks(session: Session, gate: str | None = None) -> BenchmarksResponse:
@@ -23,7 +23,7 @@ def list_benchmarks(session: Session, gate: str | None = None) -> BenchmarksResp
                 gate=report.gate,
                 experiment_label=report.experiment_label,
                 report_version=report.report_version,
-                metric=MetricIn(**values),
+                metric=BenchmarkMetric(**values),
             )
         )
     return BenchmarksResponse(items=items)

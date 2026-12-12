@@ -7,7 +7,7 @@ from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.config import Settings
@@ -273,4 +273,43 @@ def test_benchmark_read_roles(migrated_db_url):
         assert client.get(
             "/v1/benchmarks", headers={"X-Device-Id": str(UUID(int=1)), "X-Device-Token": "x" * 32}
         ).status_code in (401, 403)
+    engine.dispose()
+
+
+def test_report_version_db_check_and_postgres_privileges(migrated_db_url, tmp_path):
+    engine = create_db_engine(migrated_db_url)
+    users = seed_users(engine)
+    seed_asset(engine, HASH)
+    path, digest = save_report(tmp_path, payload())
+    seed_asset(engine, digest)
+    report_id = ingest_report(
+        path, digest, users["admin"], create_session_factory(engine), VerifiedBlobs()
+    )
+    from uuid import uuid4
+
+    with engine.connect() as conn:
+        row = dict(
+            conn.execute(
+                EvaluationReport.__table__.select().where(EvaluationReport.id == report_id)
+            )
+            .mappings()
+            .one()
+        )
+    for bad in ("", "bad version", "x" * 65):
+        with pytest.raises(DBAPIError), engine.begin() as conn:
+            conn.execute(
+                EvaluationReport.__table__.insert().values(
+                    {**row, "id": uuid4(), "report_version": bad, "experiment_label": "db-check"}
+                )
+            )
+    if engine.dialect.name == "postgresql":
+        for table in ("dataset_versions", "evaluation_reports", "evaluation_metrics"):
+            with pytest.raises(DBAPIError), engine.begin() as conn:
+                conn.exec_driver_sql(f"TRUNCATE gv.{table} CASCADE")
+            with engine.connect() as conn:
+                for privilege in ("UPDATE", "DELETE", "TRUNCATE"):
+                    assert not conn.execute(
+                        text("SELECT has_table_privilege('gv_runtime', :t, :p)"),
+                        {"t": f"gv.{table}", "p": privilege},
+                    ).scalar_one()
     engine.dispose()

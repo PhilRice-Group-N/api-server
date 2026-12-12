@@ -358,6 +358,13 @@ def test_exact_capture_catalog_and_policies(owner_engine) -> None:
             "device_credentials",
             "sync_inbox",
             "sync_conflicts",
+            "evaluators",
+            "evaluator_assignments",
+            "reference_kernels",
+            "evaluator_submissions",
+            "adjudications",
+            "adjudication_inputs",
+            "instance_reference_matches",
         }
         | (set() if postgres else {"alembic_version"})
     )

@@ -9,7 +9,9 @@ Hash = str
 
 
 class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(
+        extra="forbid", json_schema_extra={"x-contract-status": "implemented-provisional"}
+    )
 
 
 class MetricIn(StrictModel):
@@ -60,6 +62,10 @@ class ReportIn(StrictModel):
     metrics: list[MetricIn] = Field(min_length=1)
 
 
+class BenchmarkMetric(MetricIn):
+    """Stored metric as served; same fields as the provisional ingest contract."""
+
+
 class BenchmarkRecord(StrictModel):
     report_id: UUID
     report_sha256: str
@@ -72,7 +78,7 @@ class BenchmarkRecord(StrictModel):
     gate: Literal["3A", "3B"]
     experiment_label: str
     report_version: str
-    metric: MetricIn
+    metric: BenchmarkMetric
 
 
 class BenchmarksResponse(StrictModel):

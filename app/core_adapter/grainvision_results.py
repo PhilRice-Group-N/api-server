@@ -10,6 +10,7 @@ from grainvision_core import (  # noqa: TID251
     KernelMeasurementRecord,
     canonical_json_bytes,
     canonical_sha256,
+    compute_cohens_kappa,
     compute_sample_summary,
     decode_coco_rle,
     encode_coco_rle,
@@ -76,3 +77,7 @@ def sweep(run_id: str, records: list[KernelMeasurementRecord]):
 
 def sample_summary(records: list[KernelMeasurementRecord]):
     return compute_sample_summary(records)
+
+
+def kappa(left: list[bool], right: list[bool]) -> float | None:
+    return compute_cohens_kappa(left, right)

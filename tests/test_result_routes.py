@@ -40,7 +40,7 @@ def _setup(queue_env):
             database_url=engine.url.render_as_string(hide_password=False),
         )
     )
-    owner = Principal(queue_env[2].user_id, "evaluator", "Owner")
+    owner = Principal(queue_env[2].user_id, "researcher", "Owner")
     app.dependency_overrides[get_principal] = lambda: owner
     return app, claimed, owner
 
@@ -72,7 +72,7 @@ def test_routes_history_pagination_manifest_and_authz(queue_env):
         app.dependency_overrides[get_principal] = lambda: Principal(uuid4(), "evaluator", "Other")
         assert client.get(f"/v1/runs/{run}").status_code == 403
         assert client.get(f"/v1/runs/{run}/manifest").status_code == 403
-        assert client.get("/v1/runs").json()["items"] == []
+        assert client.get("/v1/runs").status_code == 403
         app.dependency_overrides[get_principal] = lambda: owner
 
 
@@ -164,7 +164,7 @@ def test_private_asset_link_and_stream_authorization(queue_env):
         assert client.get(f"/v1/runs/{run}/manifest").status_code == 403
         assert client.get(link).status_code == 403
         assert client.get(f"/v1/runs/{run}/assets/{missing}").status_code == 403
-        assert client.get(f"/v1/runs/{uuid4()}/assets/{digest}").status_code == 404
+        assert client.get(f"/v1/runs/{uuid4()}/assets/{digest}").status_code == 403
 
         app.dependency_overrides.pop(get_principal)
         assert client.get(f"/v1/runs/{run}/manifest").status_code == 401
@@ -196,8 +196,8 @@ def test_history_cursor_has_no_duplicates_or_gaps(queue_env):
         for invalid in ("not-a-cursor", "2026-12-11T00:00:00|not-a-uuid"):
             assert client.get("/v1/runs", params={"after": invalid}).status_code == 422
         app.dependency_overrides[get_principal] = lambda: Principal(uuid4(), "evaluator", "Other")
-        assert client.get("/v1/runs", params={"after": cursor or "bad"}).status_code == 422
-        assert client.get("/v1/runs").json()["items"] == []
+        assert client.get("/v1/runs", params={"after": cursor or "bad"}).status_code == 403
+        assert client.get("/v1/runs").status_code == 403
         app.dependency_overrides[get_principal] = lambda: owner
 
 
@@ -269,7 +269,7 @@ def test_kernels_three_page_walk(queue_env):
         )
     )
     app.dependency_overrides[get_principal] = lambda: Principal(
-        queue_env[2].user_id, "evaluator", "Owner"
+        queue_env[2].user_id, "researcher", "Owner"
     )
     seen = []
     after = None

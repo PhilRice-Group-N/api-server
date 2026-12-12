@@ -44,6 +44,39 @@ def test_alembic_upgrade_head_and_downgrade_base_only_alembic_version(db_url: st
         engine.dispose()
 
 
+def test_evaluation_head_upgrade_and_downgrade(db_url: str) -> None:
+    cfg = make_alembic_config(db_url)
+    command.upgrade(cfg, "head")
+    engine = create_db_engine(db_url)
+    try:
+        schema = "gv" if engine.dialect.name == "postgresql" else None
+        tables = set(inspect(engine).get_table_names(schema=schema))
+        assert {
+            "evaluators",
+            "evaluator_assignments",
+            "reference_kernels",
+            "evaluator_submissions",
+            "adjudications",
+            "adjudication_inputs",
+            "instance_reference_matches",
+        } <= tables
+        with engine.connect() as conn:
+            assert MigrationContext.configure(conn).get_current_revision() == "0101_evaluation"
+    finally:
+        engine.dispose()
+    command.downgrade(cfg, "0005_device_sync")
+    engine = create_db_engine(db_url)
+    try:
+        schema = "gv" if engine.dialect.name == "postgresql" else None
+        assert "evaluators" not in inspect(engine).get_table_names(schema=schema)
+        with engine.connect() as conn:
+            assert MigrationContext.configure(conn).get_current_revision() == "0005_device_sync"
+    finally:
+        if engine.dialect.name == "postgresql":
+            command.downgrade(cfg, "base")
+        engine.dispose()
+
+
 def test_sqlite_pragmas_enforced(tmp_path: Path) -> None:
     sqlite_url = f"sqlite:///{tmp_path / 'pragmas.db'}"
     engine = create_db_engine(sqlite_url)
