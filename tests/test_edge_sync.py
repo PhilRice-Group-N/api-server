@@ -362,3 +362,73 @@ def test_blob_probe_and_qc_run_outside_the_write_lock(context, monkeypatch):
     response = client.post("/v1/edge/sync", headers=headers, json=_event(sample, device, digest))
     assert response.status_code == 201, response.text
     assert wrote == [True]
+
+
+def test_fallback_prepare_leaves_the_write_transaction(context, monkeypatch):
+    client, app, engine, users, sample, device, _, headers, _ = context
+    rgb = _image("RGB", (11, 22, 33))
+    digest = hashlib.sha256(rgb).hexdigest()
+    client.put(
+        f"/v1/edge/assets/{digest}?role=rgb",
+        headers={**headers, "Content-Type": "image/png"},
+        content=rgb,
+    )
+    from app.services.edge_sync import EdgeSyncService, SyncError
+
+    real_check = EdgeSyncService._check_refs
+    real_prepare = EdgeSyncService._prepare
+    calls = {"check": 0, "prepare": 0}
+
+    def check_fails_once(self, conn, principal, payload):
+        calls["check"] += 1
+        if calls["check"] == 1:  # pre-phase sees the reference as unavailable
+            raise SyncError("missing_dependency", 422, "unavailable", {})
+        return real_check(self, conn, principal, payload)
+
+    def prepare_outside_transaction(self, payload):
+        calls["prepare"] += 1
+        seed_sample(engine, users["admin"])  # blocked if a write transaction were open
+        return real_prepare(self, payload)
+
+    monkeypatch.setattr(EdgeSyncService, "_check_refs", check_fails_once)
+    monkeypatch.setattr(EdgeSyncService, "_prepare", prepare_outside_transaction)
+    response = client.post("/v1/edge/sync", headers=headers, json=_event(sample, device, digest))
+    assert response.status_code == 201, response.text
+    assert calls["prepare"] == 1
+
+
+def test_concurrent_syncs_with_realistic_images(context):
+    import os
+
+    client, app, engine, users, sample, device, _, headers, _ = context
+    events = []
+    for index in range(4):
+        buffer = io.BytesIO()
+        Image.frombytes("RGB", (1600, 1200), os.urandom(1600 * 1200 * 3)).save(buffer, format="PNG")
+        data = buffer.getvalue()
+        digest = hashlib.sha256(data).hexdigest()
+        assert (
+            client.put(
+                f"/v1/edge/assets/{digest}?role=rgb",
+                headers={**headers, "Content-Type": "image/png"},
+                content=data,
+            ).status_code
+            == 201
+        )
+        event = _event(sample, device, digest)
+        event["idempotency_key"] = f"key-{index}"
+        events.append(event)
+
+    def submit(event):
+        return client.post("/v1/edge/sync", headers=headers, json=event)
+
+    def foreign_write(_):
+        seed_sample(engine, users["admin"])
+        return 201
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futures = [pool.submit(submit, e) for e in events]
+        futures += [pool.submit(foreign_write, i) for i in range(2)]
+        results = [f.result() for f in futures]
+    codes = [r.status_code if hasattr(r, "status_code") else r for r in results]
+    assert codes == [201] * 6, codes

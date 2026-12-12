@@ -37,6 +37,10 @@ class SyncError(Exception):
     details: dict[str, object]
 
 
+class _NeedPrepare(Exception):
+    pass
+
+
 def _error(code: str, status: int, message: str, **details: object) -> SyncError:
     return SyncError(code, status, message, details)
 
@@ -227,85 +231,93 @@ class EdgeSyncService:
                     fresh = False  # the locked phase re-checks and raises or replays
         if fresh:
             prepared = self._prepare(payload)
-        with self.engine.begin() as conn:
-            self._lock_device(conn, principal.device_id)
-            old = sync.inbox(conn, principal.device_id, body.idempotency_key)
-            if old is not None:
-                if old["payload_sha256"] == body.payload_sha256:
-                    return _receipt(old, "acknowledged_replay"), True
-                expected = old["payload_sha256"]
-            else:
-                session = self._check_refs(conn, principal, payload)
-                if prepared is None:  # state changed since the pre-phase; rare
-                    prepared = self._prepare(payload)
-                rgb, qc, assets = prepared
-                for digest, meta in assets.items():
-                    row = sync.asset(conn, digest)
-                    if (
-                        row is None
-                        or row["purged_at"] is not None
-                        or (
-                            row["byte_size"],
-                            row["width_px"],
-                            row["height_px"],
-                            row["media_type"],
+        while True:
+            try:
+                with self.engine.begin() as conn:
+                    self._lock_device(conn, principal.device_id)
+                    old = sync.inbox(conn, principal.device_id, body.idempotency_key)
+                    if old is not None:
+                        if old["payload_sha256"] == body.payload_sha256:
+                            return _receipt(old, "acknowledged_replay"), True
+                        expected = old["payload_sha256"]
+                    else:
+                        session = self._check_refs(conn, principal, payload)
+                        if prepared is None:  # state changed since the pre-phase; rare
+                            raise _NeedPrepare
+                        rgb, qc, assets = prepared
+                        for digest, meta in assets.items():
+                            row = sync.asset(conn, digest)
+                            if (
+                                row is None
+                                or row["purged_at"] is not None
+                                or (
+                                    row["byte_size"],
+                                    row["width_px"],
+                                    row["height_px"],
+                                    row["media_type"],
+                                )
+                                != meta
+                            ):
+                                raise _error(
+                                    "missing_dependency", 422, "Referenced asset is unavailable."
+                                )
+                        now = utc_now()
+                        if session is None:
+                            sync.insert_session(
+                                conn,
+                                dict(
+                                    id=payload.session_id,
+                                    sample_id=payload.sample_id,
+                                    device_id=principal.device_id,
+                                    capture_source=payload.capture_source,
+                                    operator_user_id=None,
+                                    created_by_user_id=None,
+                                    created_by_device_id=principal.device_id,
+                                    started_at=payload.session_started_at,
+                                    notes=None,
+                                    created_at=now,
+                                ),
+                            )
+                        sync.insert_pair(
+                            conn,
+                            dict(
+                                id=payload.image_pair_id,
+                                session_id=payload.session_id,
+                                frame_index=payload.frame_index,
+                                rgb_sha256=payload.rgb_sha256,
+                                nir_sha256=payload.nir_sha256,
+                                width_px=rgb.width_px,
+                                height_px=rgb.height_px,
+                                captured_at=payload.captured_at,
+                                pairing_method=payload.pairing_method,
+                                camera_telemetry_json=payload.camera_telemetry,
+                                qc_status=qc.status,
+                                qc_report_json=qc.report,
+                                source_manifest_sha256=None,
+                                ingested_via="edge_sync",
+                                ingested_by_user_id=None,
+                                ingested_by_device_id=principal.device_id,
+                                created_at=now,
+                            ),
                         )
-                        != meta
-                    ):
-                        raise _error("missing_dependency", 422, "Referenced asset is unavailable.")
-                now = utc_now()
-                if session is None:
-                    sync.insert_session(
-                        conn,
-                        dict(
-                            id=payload.session_id,
-                            sample_id=payload.sample_id,
-                            device_id=principal.device_id,
-                            capture_source=payload.capture_source,
-                            operator_user_id=None,
-                            created_by_user_id=None,
-                            created_by_device_id=principal.device_id,
-                            started_at=payload.session_started_at,
-                            notes=None,
-                            created_at=now,
-                        ),
-                    )
-                sync.insert_pair(
-                    conn,
-                    dict(
-                        id=payload.image_pair_id,
-                        session_id=payload.session_id,
-                        frame_index=payload.frame_index,
-                        rgb_sha256=payload.rgb_sha256,
-                        nir_sha256=payload.nir_sha256,
-                        width_px=rgb.width_px,
-                        height_px=rgb.height_px,
-                        captured_at=payload.captured_at,
-                        pairing_method=payload.pairing_method,
-                        camera_telemetry_json=payload.camera_telemetry,
-                        qc_status=qc.status,
-                        qc_report_json=qc.report,
-                        source_manifest_sha256=None,
-                        ingested_via="edge_sync",
-                        ingested_by_user_id=None,
-                        ingested_by_device_id=principal.device_id,
-                        created_at=now,
-                    ),
-                )
-                receipt_id = uuid4()
-                sync.insert_inbox(
-                    conn,
-                    dict(
-                        id=receipt_id,
-                        device_id=principal.device_id,
-                        idempotency_key=body.idempotency_key,
-                        payload_sha256=body.payload_sha256,
-                        event_type=body.event_type,
-                        image_pair_id=payload.image_pair_id,
-                        run_id=None,
-                        committed_at=now,
-                    ),
-                )
+                        receipt_id = uuid4()
+                        sync.insert_inbox(
+                            conn,
+                            dict(
+                                id=receipt_id,
+                                device_id=principal.device_id,
+                                idempotency_key=body.idempotency_key,
+                                payload_sha256=body.payload_sha256,
+                                event_type=body.event_type,
+                                image_pair_id=payload.image_pair_id,
+                                run_id=None,
+                                committed_at=now,
+                            ),
+                        )
+                break
+            except _NeedPrepare:
+                # Leave the write transaction before probing blobs and running QC.
+                prepared = self._prepare(payload)
         if expected is not None:
             self._quarantine(principal, body, expected)
             raise self._conflict_error(body.idempotency_key, expected, body.payload_sha256)
