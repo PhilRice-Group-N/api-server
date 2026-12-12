@@ -94,16 +94,20 @@ def test_ingest_replay_versions_and_atomicity(migrated_db_url, tmp_path):
         assert list_benchmarks(session, "3B").items == []
     with pytest.raises(ReportConflict):
         ingest(payload(producer_git_sha="c" * 40))
-    second = ingest(payload(report_version="v2", gate="3B"))
+    with pytest.raises(ReportConflict, match="Dataset version"):
+        ingest(payload(experiment_label="other", split_strategy="different"))
+    second = ingest(payload(report_version="v2"))
     assert second != first
+    third = ingest(payload(dataset_version_tag="synthetic-gate-3b", gate="3B"))
+    assert third != second
     with factory() as session:
-        assert len(list_benchmarks(session, "3A").items) == 1
+        assert len(list_benchmarks(session, "3A").items) == 2
         assert len(list_benchmarks(session, "3B").items) == 1
     with pytest.raises((ValueError, IntegrityError)):
         ingest(payload(report_version="v3", metrics=[metric(), metric()]))
     with factory() as session:
-        assert session.scalar(select(func.count()).select_from(EvaluationReport)) == 2
-        assert session.scalar(select(func.count()).select_from(DatasetVersion)) == 1
+        assert session.scalar(select(func.count()).select_from(EvaluationReport)) == 3
+        assert session.scalar(select(func.count()).select_from(DatasetVersion)) == 2
     engine.dispose()
 
 
@@ -223,3 +227,50 @@ def test_concurrent_import_replays_after_unique_race(migrated_db_url, tmp_path, 
             assert futures[0].result(timeout=20) == futures[1].result(timeout=20)
     finally:
         engine.dispose()
+
+
+def test_invalid_report_contract_and_assets(migrated_db_url, tmp_path):
+    from pydantic import ValidationError
+
+    from app.schemas.benchmarks import ReportIn
+
+    for report in (
+        payload(report_version="bad version"),
+        payload(metrics=[metric(quantification_paradigm="")]),
+        payload(metrics=[metric(n_denominator=3_000_000_000)]),
+    ):
+        with pytest.raises(ValidationError):
+            ReportIn.model_validate(report)
+    engine = create_db_engine(migrated_db_url)
+    users = seed_users(engine)
+    seed_asset(engine, HASH)
+    factory = create_session_factory(engine)
+    path, digest = save_report(tmp_path, payload())
+    with pytest.raises(ValueError, match="unregistered asset"):
+        ingest_report(path, digest, users["admin"], factory, VerifiedBlobs())
+    seed_asset(engine, digest)
+
+    class CorruptBlobs:
+        def open_verified(self, sha256):
+            raise ValueError("corrupt blob")
+
+    with pytest.raises(ValueError, match="corrupt blob"):
+        ingest_report(path, digest, users["admin"], factory, CorruptBlobs())
+    engine.dispose()
+
+
+def test_benchmark_read_roles(migrated_db_url):
+    engine = create_db_engine(migrated_db_url)
+    users = seed_users(engine)
+    app = create_app(Settings(database_url=migrated_db_url))
+    with TestClient(app) as client:
+        for role in ("admin", "researcher"):
+            app.dependency_overrides[get_principal] = lambda role=role: Principal(
+                users[role], role, "Synthetic"
+            )
+            assert client.get("/v1/benchmarks").status_code == 200
+        app.dependency_overrides.clear()
+        assert client.get(
+            "/v1/benchmarks", headers={"X-Device-Id": str(UUID(int=1)), "X-Device-Token": "x" * 32}
+        ).status_code in (401, 403)
+    engine.dispose()
