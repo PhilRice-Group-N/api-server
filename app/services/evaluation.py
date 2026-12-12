@@ -25,11 +25,12 @@ def _now():
 def _rle(value: dict | None, pair: dict) -> tuple[str | None, str | None]:
     if value is None:
         return None, None
+    canonical = {key: value[key] for key in ("size", "counts") if key in value}
     try:
-        digest = mask_digest(value, pair["width_px"], pair["height_px"])
+        digest = mask_digest(canonical, pair["width_px"], pair["height_px"])
     except (TypeError, ValueError, KeyError) as exc:
         raise EvaluationError("invalid_mask", 422) from exc
-    return json.dumps(value, sort_keys=True, separators=(",", ":")), digest
+    return json.dumps(canonical, sort_keys=True, separators=(",", ":")), digest
 
 
 class EvaluationService:
@@ -69,6 +70,11 @@ class EvaluationService:
                 or body.bbox_y_min >= body.bbox_y_max
             ):
                 raise EvaluationError("invalid_reference_kernel", 422)
+            if any(
+                repo.one("analysis_runs", id=match["run_id"])["image_pair_id"] == pair["id"]
+                for match in repo.all("instance_reference_matches")
+            ):
+                raise EvaluationError("match_import_conflict")
             value, digest = _rle(body.grain_mask_rle, pair)
             row_id = uuid4()
             try:
@@ -131,18 +137,21 @@ class EvaluationService:
             if others:
                 raise EvaluationError("assignment_conflict")
             row_id = uuid4()
-            repo.add(
-                "evaluator_assignments",
-                id=row_id,
-                evaluator_id=evaluator["id"],
-                image_pair_id=body.image_pair_id,
-                assignment_kind=body.assignment_kind,
-                protocol_version=self.protocol,
-                status="assigned",
-                assigned_by_user_id=actor,
-                assigned_at=_now(),
-                submitted_at=None,
-            )
+            try:
+                repo.add(
+                    "evaluator_assignments",
+                    id=row_id,
+                    evaluator_id=evaluator["id"],
+                    image_pair_id=body.image_pair_id,
+                    assignment_kind=body.assignment_kind,
+                    protocol_version=self.protocol,
+                    status="assigned",
+                    assigned_by_user_id=actor,
+                    assigned_at=_now(),
+                    submitted_at=None,
+                )
+            except IntegrityError as exc:
+                raise EvaluationError("assignment_conflict") from exc
             return {"id": row_id}
 
     def blinded(self, user_id, pair_id):
@@ -157,17 +166,16 @@ class EvaluationService:
                 else []
             )
             assignment = next(
-                (
-                    row
-                    for row in assignments
-                    if row["assignment_kind"] == "rating" and row["status"] != "withdrawn"
-                ),
+                (row for row in assignments if row["status"] != "withdrawn"),
                 None,
             )
             if not assignment:
                 raise EvaluationError("forbidden", 403)
             pair = repo.one("image_pairs", id=pair_id)
-            kernels = repo.all("reference_kernels", image_pair_id=pair_id)
+            kernels = sorted(
+                repo.all("reference_kernels", image_pair_id=pair_id),
+                key=lambda row: row["canonical_kernel_index"],
+            )
             return {
                 "assignment_id": assignment["id"],
                 "evaluator_code": evaluator["evaluator_code"],
@@ -196,7 +204,9 @@ class EvaluationService:
     def asset_hash(self, user_id, assignment_id, kind):
         with self.factory() as session:
             repo = EvaluationRepository(session)
-            assignment, _ = self._assignment(repo, user_id, assignment_id, "rating")
+            current = repo.one("evaluator_assignments", id=assignment_id)
+            kind_of_assignment = current["assignment_kind"] if current else "rating"
+            assignment, _ = self._assignment(repo, user_id, assignment_id, kind_of_assignment)
             pair = repo.one("image_pairs", id=assignment["image_pair_id"])
             digest = pair[f"{kind}_sha256"]
             if not digest:
@@ -206,8 +216,11 @@ class EvaluationService:
     def submission(self, user_id, body):
         with self.factory.begin() as session:
             repo = EvaluationRepository(session)
+            repo.assignment_for_update(body.assignment_id)
             assignment, evaluator = self._assignment(repo, user_id, body.assignment_id, "rating")
             self._gate()
+            if assignment["protocol_version"] != self.protocol:
+                raise EvaluationError("protocol_version_conflict")
             kernel = repo.one("reference_kernels", id=body.reference_kernel_id)
             if not kernel or kernel["image_pair_id"] != assignment["image_pair_id"]:
                 raise EvaluationError("forbidden", 403)
@@ -306,6 +319,8 @@ class EvaluationService:
                 repo, user_id, body.assignment_id, "adjudication"
             )
             self._gate()
+            if assignment["protocol_version"] != self.protocol:
+                raise EvaluationError("protocol_version_conflict")
             inputs = self._eligible(repo, assignment, evaluator, body.reference_kernel_id)
             if len(body.submission_ids) != len(inputs) or set(body.submission_ids) != {
                 row["id"] for row in inputs
@@ -351,7 +366,7 @@ class EvaluationService:
                 if row["protocol_version"] == protocol and row["assignment_kind"] == "rating"
             ]
             evaluators = {row["id"]: row for row in repo.all("evaluators")}
-            result = []
+            grouped = {}
             for pair_id in {row["image_pair_id"] for row in assignments}:
                 raters = sorted(
                     (row for row in assignments if row["image_pair_id"] == pair_id),
@@ -359,6 +374,11 @@ class EvaluationService:
                 )
                 for i, left in enumerate(raters):
                     for right in raters[i + 1 :]:
+                        codes = (
+                            evaluators[left["evaluator_id"]]["evaluator_code"],
+                            evaluators[right["evaluator_id"]]["evaluator_code"],
+                        )
+                        bucket = grouped.setdefault(codes, {"valid": [], "abstentions": 0})
                         first = []
                         for assignment in (left, right):
                             by_kernel = {}
@@ -368,32 +388,28 @@ class EvaluationService:
                             ):
                                 by_kernel.setdefault(row["reference_kernel_id"], row)
                             first.append(by_kernel)
-                        common = sorted(set(first[0]) & set(first[1]), key=str)
-                        valid = [
-                            (first[0][key], first[1][key])
-                            for key in common
-                            if first[0][key]["judgment"] != "cannot_judge"
-                            and first[1][key]["judgment"] != "cannot_judge"
-                        ]
-                        result.append(
-                            {
-                                "protocol_version": protocol,
-                                "rater_codes": (
-                                    evaluators[left["evaluator_id"]]["evaluator_code"],
-                                    evaluators[right["evaluator_id"]]["evaluator_code"],
-                                ),
-                                "n": len(valid),
-                                "abstentions": len(common) - len(valid),
-                                "kappa": kappa(
-                                    [a["judgment"] == "chalky" for a, _ in valid],
-                                    [b["judgment"] == "chalky" for _, b in valid],
-                                )
-                                if valid
-                                else None,
-                                "submission_ids": [row["id"] for pair in valid for row in pair],
-                            }
-                        )
-            return result
+                        for key in sorted(set(first[0]) & set(first[1]), key=str):
+                            pair = (first[0][key], first[1][key])
+                            if any(row["judgment"] == "cannot_judge" for row in pair):
+                                bucket["abstentions"] += 1
+                            else:
+                                bucket["valid"].append(pair)
+            return [
+                {
+                    "protocol_version": protocol,
+                    "rater_codes": codes,
+                    "n": len(bucket["valid"]),
+                    "abstentions": bucket["abstentions"],
+                    "kappa": kappa(
+                        [a["judgment"] == "chalky" for a, _ in bucket["valid"]],
+                        [b["judgment"] == "chalky" for _, b in bucket["valid"]],
+                    )
+                    if bucket["valid"]
+                    else None,
+                    "submission_ids": [row["id"] for pair in bucket["valid"] for row in pair],
+                }
+                for codes, bucket in sorted(grouped.items())
+            ]
 
     def import_matches(self, body):
         self._gate()
@@ -411,6 +427,8 @@ class EvaluationService:
             reference = {
                 row["id"] for row in repo.all("reference_kernels", image_pair_id=pair["id"])
             }
+            if not reference:
+                raise EvaluationError("no_reference_kernels")
             seen_predicted, seen_reference = set(), set()
             for match in body.matches:
                 pred, ref, status, iou = (

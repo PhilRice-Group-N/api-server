@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from uuid import UUID, uuid4
 
 # ruff: noqa: E501
@@ -127,6 +128,43 @@ def test_blinded_task_and_ownership(evaluation_context):
             ).scalar_one()
             == 0
         )
+
+
+def test_reference_mask_discards_client_metadata(evaluation_context):
+    client, _, engine, _, pair = evaluation_context
+    response = client.post(
+        "/v1/evaluation/reference-kernels",
+        headers=_auth("admin"),
+        json={
+            "image_pair_id": str(pair),
+            "canonical_kernel_index": 1,
+            "bbox_x_min": 0,
+            "bbox_y_min": 0,
+            "bbox_x_max": 1,
+            "bbox_y_max": 1,
+            "grain_mask_rle": {**MASK, "client_note": "discard me"},
+            "annotation_version": "v1",
+        },
+    )
+    assert response.status_code == 201, response.text
+    with engine.connect() as conn:
+        table = "reference_kernels" if engine.dialect.name == "sqlite" else "gv.reference_kernels"
+        stored = conn.exec_driver_sql(f"SELECT grain_mask_rle FROM {table}").scalar_one()
+    assert set(json.loads(stored)) == {"size", "counts"}
+
+
+def test_adjudicator_can_read_pair_outlines_and_original(evaluation_context):
+    client, app, engine, users, pair = evaluation_context
+    _reference(client, pair)
+    adjudicator = _extra_user(engine, users["admin"])
+    _assignment(client, pair, adjudicator, kind="adjudication", code="A1")
+    service = EvaluationService(app.state.session_factory, "synthetic-test-v0")
+    task = service.blinded(adjudicator, pair)
+    assert len(task["reference_kernels"]) == 1
+    assert service.asset_hash(adjudicator, task["assignment_id"], "rgb")
+    with pytest.raises(EvaluationError) as exc:
+        service.blinded(adjudicator, uuid4())
+    assert exc.value.status == 403
 
 
 def test_submission_gate_and_cross_assignment(evaluation_context):
@@ -276,3 +314,46 @@ def test_agreement_is_stable_and_adjudications_version(evaluation_context):
     with pytest.raises(EvaluationError) as exc:
         service.adjudication_task(users["evaluator"], first_assignment, kernel)
     assert exc.value.status == 403
+
+
+def test_agreement_combines_images_for_each_rater_pair(evaluation_context):
+    client, app, engine, users, first_pair = evaluation_context
+    first_kernel = UUID(_reference(client, first_pair))
+    second_user = _extra_user(engine, users["admin"])
+    service = EvaluationService(app.state.session_factory, "synthetic-test-v0")
+    with engine.connect() as conn:
+        from app.models.capture import CaptureSession
+
+        sample_id = conn.execute(select(CaptureSession.sample_id)).scalar_one()
+    capture = seed_session(engine, sample_id, user_id=users["admin"])
+    second_pair = seed_pair(engine, capture, user_id=users["admin"])
+    second_kernel = UUID(_reference(client, second_pair))
+    for pair, kernel in ((first_pair, first_kernel), (second_pair, second_kernel)):
+        for user, code, judgment in (
+            (users["evaluator"], "E1", "chalky"),
+            (second_user, "E2", "not_chalky"),
+        ):
+            assignment = service.assignment(
+                AssignmentCreate(
+                    user_id=user,
+                    evaluator_code=code,
+                    image_pair_id=pair,
+                    assignment_kind="rating",
+                ),
+                users["admin"],
+            )["id"]
+            service.submission(
+                user,
+                SubmissionCreate(
+                    assignment_id=assignment,
+                    reference_kernel_id=kernel,
+                    judgment=judgment,
+                    chalk_mask_status="not_required",
+                    annotation_version="v1",
+                ),
+            )
+    result = service.agreement("synthetic-test-v0")
+    assert len(result) == 1
+    assert result[0]["rater_codes"] == ("E1", "E2")
+    assert result[0]["n"] == 2
+    assert len(result[0]["submission_ids"]) == 4
