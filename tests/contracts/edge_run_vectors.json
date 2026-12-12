@@ -1,0 +1,27 @@
+{
+  "event_type": "analysis_run_upload",
+  "payload": {
+    "run_id": "10000000-0000-4000-8000-000000000011",
+    "image_pair_id": "10000000-0000-4000-8000-000000000004",
+    "model_artifact_id": "10000000-0000-4000-8000-000000000012",
+    "model_artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "model_artifact_identity_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "runtime": "synthetic-runtime",
+    "ai_core_version": "gv-kernel-v1.0",
+    "config_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "rgb_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "nir_sha256": null,
+    "calibration_profile_id": null,
+    "quantification_paradigm": "paradigm_1_end_to_end",
+    "manifest": {
+      "schema_version": "gv-kernel-v1.0"
+    },
+    "kernels": [],
+    "predicted_instances": [],
+    "summary": {
+      "fraction": 0.5
+    }
+  },
+  "canonical_json": "{\"event_type\":\"analysis_run_upload\",\"payload\":{\"ai_core_version\":\"gv-kernel-v1.0\",\"calibration_profile_id\":null,\"config_sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"image_pair_id\":\"10000000-0000-4000-8000-000000000004\",\"kernels\":[],\"manifest\":{\"schema_version\":\"gv-kernel-v1.0\"},\"model_artifact_id\":\"10000000-0000-4000-8000-000000000012\",\"model_artifact_identity_sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"model_artifact_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"nir_sha256\":null,\"predicted_instances\":[],\"quantification_paradigm\":\"paradigm_1_end_to_end\",\"rgb_sha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"run_id\":\"10000000-0000-4000-8000-000000000011\",\"runtime\":\"synthetic-runtime\",\"summary\":{\"fraction\":0.5}}}",
+  "payload_sha256": "64367d4464bf84dfbdebea7db945a83a18377df9d84a4eba30430b08ce965b5b"
+}

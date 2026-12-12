@@ -383,3 +383,40 @@ def test_concurrent_new_dataset_version_retry(
     finally:
         event.remove(Session, "before_flush", sync_new_dataset)
         engine.dispose()
+
+
+def test_retry_is_bounded_and_unexplained_errors_stay_raw(migrated_db_url, tmp_path, monkeypatch):
+    import app.services.report_ingest as ingest_module
+
+    engine = create_db_engine(migrated_db_url)
+    users = seed_users(engine)
+    seed_asset(engine, HASH)
+    factory = create_session_factory(engine)
+    reports = {}
+    for name, changes in (
+        ("first", {}),
+        ("other", {"experiment_label": "other"}),
+        ("fresh", {"dataset_version_tag": "never-created"}),
+    ):
+        path, digest = save_report(tmp_path, payload(**changes))
+        seed_asset(engine, digest)
+        reports[name] = (path, digest)
+    first_id = ingest_report(*reports["first"], users["admin"], factory, VerifiedBlobs())
+    attempts = []
+
+    def always_lose(*args):
+        attempts.append(1)
+        raise IntegrityError("INSERT", {}, Exception("synthetic unique violation"))
+
+    monkeypatch.setattr(ingest_module, "_insert_report", always_lose)
+    # A winner holding the same bytes is a replay, never an error.
+    assert ingest_report(*reports["first"], users["admin"], factory, VerifiedBlobs()) == first_id
+    attempts.clear()
+    with pytest.raises(IntegrityError):  # dataset exists: exactly one retry, then the raw error
+        ingest_report(*reports["other"], users["admin"], factory, VerifiedBlobs())
+    assert len(attempts) == 2
+    attempts.clear()
+    with pytest.raises(IntegrityError):  # no dataset: not a race we can explain, no retry
+        ingest_report(*reports["fresh"], users["admin"], factory, VerifiedBlobs())
+    assert len(attempts) == 1
+    engine.dispose()

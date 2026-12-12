@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 from typing import Annotated, Literal
 from uuid import UUID
@@ -52,6 +53,7 @@ def _service(request: Request) -> EdgeSyncService:
         qc,
         max_upload_bytes=settings.max_upload_bytes,
         max_image_pixels=settings.max_image_pixels,
+        edge_run_qualifications=settings.edge_run_qualifications,
     )
 
 
@@ -150,6 +152,39 @@ async def edge_asset(
     }
 
 
+async def _strict_run_json(request: Request) -> None:
+    """Reject ambiguous run JSON; async only to read the body, so the route itself stays sync."""
+    ambiguous = False
+
+    def unique_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        nonlocal ambiguous
+        value = dict(pairs)
+        ambiguous = ambiguous or len(value) != len(pairs)
+        return value
+
+    def constant(value: str) -> float:
+        nonlocal ambiguous
+        ambiguous = True
+        return float(value)
+
+    try:
+        document = json.loads(
+            await request.body(), object_pairs_hook=unique_pairs, parse_constant=constant
+        )
+    except ValueError:
+        return  # request validation reports malformed JSON
+    if (
+        ambiguous
+        and isinstance(document, dict)
+        and document.get("event_type") == "analysis_run_upload"
+    ):
+        raise GrainVisionError(
+            "Run payload contains ambiguous or non-finite JSON.",
+            error_code="invalid_run_json",
+            status_code=422,
+        )
+
+
 @router.post(
     "/v1/edge/sync",
     response_model=SyncReceipt,
@@ -162,6 +197,7 @@ def edge_sync(
     request: Request,
     response: Response,
     principal: Annotated[object, Depends(device_principal)],
+    _strict: Annotated[None, Depends(_strict_run_json)],
 ) -> SyncReceipt:
     try:
         receipt, replay = _service(request).submit(principal, body)

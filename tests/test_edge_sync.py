@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import func, select
 
-from app.config import Settings
+from app.config import EdgeRunQualification, Settings
 from app.domain.sync_contract import canonical_event, event_digest
 from app.main import create_app
 from app.models.capture import CaptureSession, ImagePair
@@ -80,6 +80,62 @@ def _event(sample, device, rgb, nir=None):
         payload_sha256=event_digest("capture_pair_upload", payload),
         payload=payload,
     )
+
+
+def test_run_import_requires_server_qualification_and_core_validator(context):
+    client, app, engine, _, _, device, _, headers, _ = context
+    artifact_id = uuid4()
+    payload = dict(
+        run_id=str(uuid4()),
+        image_pair_id=str(uuid4()),
+        model_artifact_id=str(artifact_id),
+        model_artifact_sha256="a" * 64,
+        model_artifact_identity_sha256="b" * 64,
+        runtime="synthetic-runtime",
+        ai_core_version="gv-kernel-v1.0",
+        config_sha256="c" * 64,
+        rgb_sha256="d" * 64,
+        nir_sha256=None,
+        calibration_profile_id=None,
+        quantification_paradigm="paradigm_1_end_to_end",
+        manifest={},
+        kernels=[],
+        predicted_instances=[],
+        summary={},
+    )
+    event = dict(
+        event_type="analysis_run_upload",
+        idempotency_key="run-1",
+        payload_sha256=event_digest("analysis_run_upload", payload),
+        payload=payload,
+    )
+    denied = client.post("/v1/edge/sync", headers=headers, json=event)
+    assert denied.status_code == 403, denied.text
+    assert denied.json()["error"] == "edge_runtime_unqualified"
+    duplicate = json.dumps(event).replace(
+        '"runtime": "synthetic-runtime"',
+        '"runtime": "synthetic-runtime", "runtime": "synthetic-runtime"',
+    )
+    ambiguous = client.post(
+        "/v1/edge/sync",
+        headers={**headers, "Content-Type": "application/json"},
+        content=duplicate,
+    )
+    assert ambiguous.status_code == 422
+    assert ambiguous.json()["error"] == "invalid_run_json"
+    app.state.settings.edge_run_qualifications.append(
+        EdgeRunQualification(
+            device_id=device,
+            runtime="synthetic-runtime",
+            ai_core_version="gv-kernel-v1.0",
+            model_artifact_id=artifact_id,
+            model_artifact_identity_sha256="b" * 64,
+        )
+    )
+    unavailable = client.post("/v1/edge/sync", headers=headers, json=event)
+    assert unavailable.status_code == 403, unavailable.text  # pair is not this device's
+    with engine.connect() as conn:
+        assert conn.execute(select(func.count()).select_from(SyncInbox)).scalar_one() == 0
 
 
 def test_commit_replay_conflict_and_immutability(context):
@@ -216,6 +272,21 @@ def test_canonical_vector():
     )
     assert event_digest(vector["event_type"], vector["payload"]) == vector["payload_sha256"]
     assert vector["receipt"]["payload_sha256"] == vector["payload_sha256"]
+
+
+def test_edge_run_canonical_vector_and_nonfinite_rejection():
+    from pathlib import Path
+
+    vector = json.loads((Path(__file__).parent / "contracts" / "edge_run_vectors.json").read_text())
+    assert (
+        canonical_event(vector["event_type"], vector["payload"]).decode()
+        == vector["canonical_json"]
+    )
+    assert event_digest(vector["event_type"], vector["payload"]) == vector["payload_sha256"]
+    nonfinite = json.loads(json.dumps(vector["payload"]))
+    nonfinite["summary"]["fraction"] = float("nan")
+    with pytest.raises(ValueError):
+        canonical_event(vector["event_type"], nonfinite)
 
 
 def test_concurrent_same_key_and_crash_retry(context, monkeypatch):

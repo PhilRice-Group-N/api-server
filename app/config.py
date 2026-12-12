@@ -5,9 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import (
     AliasChoices,
+    BaseModel,
     Field,
     SecretStr,
     ValidationError,
@@ -23,6 +25,14 @@ _UNSAFE_PROD_CREDENTIAL_MARKERS = (
     "<project-ref>",
     "gv_dev_local_only",
 )
+
+
+class EdgeRunQualification(BaseModel):
+    device_id: UUID
+    runtime: str
+    ai_core_version: str
+    model_artifact_id: UUID
+    model_artifact_identity_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class Settings(BaseSettings):
@@ -84,6 +94,7 @@ class Settings(BaseSettings):
     auth_jwks_refresh_interval_seconds: int = Field(default=60, ge=1)
     auth_clock_skew_seconds: int = Field(default=30, ge=0, le=60)
     device_secret_pepper: SecretStr | None = None
+    edge_run_qualifications: list[EdgeRunQualification] = Field(default_factory=list)
 
     @field_validator(
         "database_migration_url",

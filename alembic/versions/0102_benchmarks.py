@@ -9,7 +9,7 @@ from alembic.util import load_python_file
 from alembic import op
 
 revision = "0102_benchmarks"
-down_revision = "0101_evaluation"
+down_revision = "0103_edge_import"
 branch_labels = None
 depends_on = None
 

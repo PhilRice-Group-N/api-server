@@ -44,38 +44,46 @@ def ingest_report(
         return _insert_report(payload, expected_sha256, user_id, session_factory, now)
     except IntegrityError:
         # The losing writer must discard its transaction before observing the winner.
-        with session_factory() as session:
-            existing = session.scalar(
-                select(EvaluationReport).where(EvaluationReport.report_sha256 == expected_sha256)
-            )
-            if existing is not None:
-                return existing.id
-            dataset = session.scalar(
-                select(DatasetVersion).where(
-                    DatasetVersion.version_tag == payload.dataset_version_tag
-                )
-            )
-            if dataset is not None:
-                if (
-                    dataset.manifest_sha256 != payload.manifest_sha256
-                    or dataset.split_strategy != payload.split_strategy
-                    or dataset.rights_confirmation_ref != payload.rights_confirmation_ref
-                ):
-                    raise ReportConflict(
-                        "Dataset version conflicts with its frozen metadata"
-                    ) from None
-                if report_by_identity(
-                    session,
-                    dataset.id,
-                    payload.gate,
-                    payload.experiment_label,
-                    payload.report_version,
-                ):
-                    raise ReportConflict(
-                        "Report identity and version already have different content"
-                    ) from None
-        # Lost only the shared dataset_version race: retry once; all conflict checks run again.
+        resolved, dataset_exists = _resolve_lost_race(payload, expected_sha256, session_factory)
+        if resolved is not None:
+            return resolved
+        if not dataset_exists:
+            raise  # not a unique race this service can explain: surface the original error
+    # Dataset version now exists: likely lost its creation race. Retry once; a repeat failure that
+    # is not a replay or conflict is re-raised unchanged.
+    try:
         return _insert_report(payload, expected_sha256, user_id, session_factory, now)
+    except IntegrityError:
+        resolved, _ = _resolve_lost_race(payload, expected_sha256, session_factory)
+        if resolved is not None:
+            return resolved
+        raise
+
+
+def _resolve_lost_race(payload, expected_sha256, session_factory):
+    """Return (replayed report id, dataset exists); raise ReportConflict for conflicting content."""
+    with session_factory() as session:
+        existing = session.scalar(
+            select(EvaluationReport).where(EvaluationReport.report_sha256 == expected_sha256)
+        )
+        if existing is not None:
+            return existing.id, True
+        dataset = session.scalar(
+            select(DatasetVersion).where(DatasetVersion.version_tag == payload.dataset_version_tag)
+        )
+        if dataset is None:
+            return None, False
+        if (
+            dataset.manifest_sha256 != payload.manifest_sha256
+            or dataset.split_strategy != payload.split_strategy
+            or dataset.rights_confirmation_ref != payload.rights_confirmation_ref
+        ):
+            raise ReportConflict("Dataset version conflicts with its frozen metadata")
+        if report_by_identity(
+            session, dataset.id, payload.gate, payload.experiment_label, payload.report_version
+        ):
+            raise ReportConflict("Report identity and version already have different content")
+        return None, True
 
 
 def _insert_report(payload, expected_sha256, user_id, session_factory, now):

@@ -420,5 +420,6 @@ def test_failure_code_allow_list():
             created_at=datetime.now(UTC),
             finished_at=datetime.now(UTC),
             last_error=code,
+            inference_location="host_api",
         )
         assert ResultsService._status(job, None).failure_code == code
