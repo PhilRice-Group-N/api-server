@@ -1,0 +1,55 @@
+"""SQLAlchemy access to evaluation tables."""
+
+from __future__ import annotations
+
+from sqlalchemy import MetaData, Table, insert, select, update
+from sqlalchemy.orm import Session
+
+
+class EvaluationRepository:
+    def __init__(self, session: Session) -> None:
+        self.session = session
+        bind = session.get_bind()
+        schema = "gv" if bind.dialect.name == "postgresql" else None
+        metadata = MetaData(schema=schema)
+        self.tables = {
+            name: Table(name, metadata, autoload_with=bind)
+            for name in (
+                "users",
+                "image_pairs",
+                "capture_sessions",
+                "samples",
+                "analysis_runs",
+                "run_seals",
+                "predicted_instances",
+                "evaluators",
+                "evaluator_assignments",
+                "reference_kernels",
+                "evaluator_submissions",
+                "adjudications",
+                "adjudication_inputs",
+                "instance_reference_matches",
+            )
+        }
+
+    def one(self, name: str, **filters):
+        table = self.tables[name]
+        query = select(table)
+        for key, value in filters.items():
+            query = query.where(table.c[key] == value)
+        row = self.session.execute(query).mappings().first()
+        return dict(row) if row else None
+
+    def all(self, name: str, **filters):
+        table = self.tables[name]
+        query = select(table)
+        for key, value in filters.items():
+            query = query.where(table.c[key] == value)
+        return [dict(row) for row in self.session.execute(query).mappings()]
+
+    def add(self, name: str, **values):
+        self.session.execute(insert(self.tables[name]).values(**values))
+
+    def set(self, name: str, row_id, **values):
+        table = self.tables[name]
+        self.session.execute(update(table).where(table.c.id == row_id).values(**values))

@@ -31,6 +31,7 @@ from app.routers.v1.auth import router as auth_router
 from app.routers.v1.cultivars import router as cultivars_router
 from app.routers.v1.devices import router as devices_router
 from app.routers.v1.edge import router as edge_router
+from app.routers.v1.evaluation import evaluator_router, staff_router
 from app.routers.v1.health import router as health_router
 from app.routers.v1.pairs import router as pairs_router
 from app.routers.v1.pending_accounts import router as pending_accounts_router
@@ -136,6 +137,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(runs_router)
     app.include_router(assets_router)
     app.include_router(edge_router)
+    app.include_router(staff_router)
+    app.include_router(evaluator_router)
 
     original_openapi = app.openapi
 
