@@ -3,7 +3,18 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CHAR, Float, ForeignKey, Index, Integer, Text, UniqueConstraint, Uuid, cast, func
+from sqlalchemy import (
+    CHAR,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    cast,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.utc import UtcDateTime
