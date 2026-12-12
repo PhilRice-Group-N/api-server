@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import MetaData, Table, insert, select, update
+from sqlalchemy import CHAR, MetaData, Table, Uuid, insert, select, update
 from sqlalchemy.orm import Session
 
 
@@ -31,6 +31,11 @@ class EvaluationRepository:
                 "instance_reference_matches",
             )
         }
+        if schema is None:
+            for table in self.tables.values():
+                for column in table.columns:
+                    if isinstance(column.type, CHAR) and column.type.length == 32:
+                        column.type = Uuid()
 
     def one(self, name: str, **filters):
         table = self.tables[name]

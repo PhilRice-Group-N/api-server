@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from app.core_adapter.grainvision_results import validate_mask
+from app.core_adapter.grainvision_results import kappa, validate_mask
+
+__all__ = ["kappa", "mask_digest"]
 
 
 def mask_digest(rle: dict, width: int, height: int) -> str:
