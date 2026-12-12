@@ -11,7 +11,7 @@ git clone https://github.com/PhilRice-Group-N/api-server.git && cd api-server
 gh auth login                       # needs read access to PhilRice-Group-N/ai-model
 sh scripts/fetch_core_wheel.sh      # pinned grainvision_core wheel -> vendor/, hash-checked
 cp docker.env.example .env.docker  # fill in; git-ignored, never committed
-mkdir -p models                     # approved ONNX files go here, named by their sha256
+# approved ONNX files go in models/ (tracked empty dir), named by their sha256
 docker compose --profile api up -d --build
 ```
 
@@ -48,6 +48,9 @@ Capture QC defaults to the genuine `grainvision_core` engine. Do not set
 `GV_CAPTURE_QC_ENGINE=fixture` for demonstrations.
 
 ## Configuration (`.env.docker`)
+
+`.env.docker` overrides `compose.defaults.env`. Database URL, blob and artifact
+paths are fixed in `compose.yaml` and cannot be overridden there.
 
 | Variable | Purpose |
 |---|---|

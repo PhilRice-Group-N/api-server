@@ -37,4 +37,5 @@ var/
 .DS_Store
 
 # External model artifacts (never committed)
-models/
+models/*
+!models/.gitkeep

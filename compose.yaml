@@ -57,17 +57,18 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-    # Optional, git-ignored runtime overrides (auth, pepper, CORS). See docker.env.example.
+    # Later files win: committed defaults, then optional git-ignored overrides
+    # (auth, pepper, CORS, QC). See docker.env.example. Keys under `environment`
+    # are fixed by this deployment and intentionally not overridable.
     env_file:
+      - path: compose.defaults.env
       - path: .env.docker
         required: false
     environment:
       GV_ENV: dev
       GV_DATABASE_URL: postgresql+psycopg://gv_api:gv_api_local_only_not_for_prod@postgres:5432/grainvision_dev
-      GV_CORS_ALLOWED_ORIGINS: ${GV_CORS_ALLOWED_ORIGINS:-["http://localhost:5173"]}
       GV_BLOB_ROOT: /app/var/blobs
       GV_ARTIFACT_ROOT: /app/var/artifacts
-      GV_CAPTURE_QC_ENGINE: ${GV_CAPTURE_QC_ENGINE:-grainvision_core}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
