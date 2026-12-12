@@ -69,28 +69,45 @@ class ResultsService:
         self.factory = factory
 
     @staticmethod
-    def _authorize(repo: ResultsRepository, job, principal: Principal) -> None:
-        if principal.role in _STAFF or job.requested_by_user_id == principal.user_id:
-            return
-        if principal.role == "operator" and repo.operator_pair_access(
-            job.image_pair_id, principal.user_id
+    def _authorize(repo: ResultsRepository, job, run, principal: Principal) -> None:
+        if principal.role in _STAFF or (
+            job is not None and job.requested_by_user_id == principal.user_id
         ):
+            return
+        pair_id = job.image_pair_id if job is not None else run.image_pair_id
+        if principal.role == "operator" and repo.operator_pair_access(pair_id, principal.user_id):
             return
         else:
             raise ResultReadError("forbidden", 403)
 
     def _job(self, repo: ResultsRepository, run_id: UUID, principal: Principal):
         job = repo.job(run_id)
-        if job is None:
+        run = repo.run(run_id)
+        if job is None and run is None:
             raise ResultReadError("not_found", 404)
-        self._authorize(repo, job, principal)
-        return job
+        self._authorize(repo, job, run, principal)
+        return job, run
 
     @staticmethod
     def _status(job, run) -> RunStatus:
+        if job is None:
+            return RunStatus(
+                run_id=run.id,
+                job_id=None,
+                origin=run.origin,
+                inference_location=run.inference_location,
+                image_pair_id=run.image_pair_id,
+                status="succeeded",
+                created_at=run.created_at,
+                finished_at=run.created_at,
+                sealed=True,
+                failure_code=None,
+            )
         return RunStatus(
             run_id=job.run_id,
             job_id=job.id,
+            origin=run.origin if run is not None else "server_worker",
+            inference_location=job.inference_location,
             image_pair_id=job.image_pair_id,
             status=job.status,
             created_at=job.created_at,
@@ -106,8 +123,8 @@ class ResultsService:
     def status(self, run_id: UUID, principal: Principal) -> RunStatus:
         with self.factory() as session:
             repo = ResultsRepository(session)
-            job = self._job(repo, run_id, principal)
-            return self._status(job, repo.run(run_id))
+            job, run = self._job(repo, run_id, principal)
+            return self._status(job, run)
 
     def edge_run(
         self,
@@ -121,13 +138,28 @@ class ResultsService:
         with self.factory() as session:
             repo = ResultsRepository(session)
             job = repo.job(run_id)
+            run = repo.run(run_id)
+            if run is not None and run.origin == "edge_import":
+                if repo.imported_device(run_id) != principal.device_id:
+                    raise ResultReadError("not_found", 404)
+                seal = repo.seal(run_id)
+                if seal is None:
+                    raise ResultReadError("not_found", 404)
+                return EdgeRunResponse(
+                    **self._status(None, run).model_dump(),
+                    result=EdgeRunResult(
+                        manifest=seal.manifest_json,
+                        config_sha256=run.config_sha256,
+                        artifact_sha256=run.artifact_sha256,
+                        kernels=self._kernels_page(repo, run_id, after, limit, projection),
+                    ),
+                )
             if (
                 job is None
                 or job.requested_by_device_id != principal.device_id
                 or job.inference_location != "hybrid_host_api"
             ):
                 raise ResultReadError("not_found", 404)
-            run = repo.run(run_id)
             result = None
             if run is not None and (seal := repo.seal(run_id)) is not None:
                 result = EdgeRunResult(
@@ -138,7 +170,6 @@ class ResultsService:
                 )
             return EdgeRunResponse(
                 **self._status(job, run).model_dump(),
-                inference_location=job.inference_location,
                 result=result,
             )
 
@@ -164,7 +195,7 @@ class ResultsService:
             items = [self._status(job, run) for job, run in rows[:limit]]
             next_after = None
             if len(rows) > limit and items:
-                last = rows[limit - 1][0]
+                last = items[-1]
                 next_after = f"{last.created_at.isoformat()}|{last.run_id}"
             return RunsPage(items=items, next_after=next_after)
 

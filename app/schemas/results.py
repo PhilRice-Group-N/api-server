@@ -28,7 +28,9 @@ class RunEnqueueResponse(BaseModel):
 
 class RunStatus(BaseModel):
     run_id: UUID
-    job_id: UUID
+    job_id: UUID | None
+    origin: Literal["server_worker", "edge_import"] = "server_worker"
+    inference_location: str | None = None
     image_pair_id: UUID
     status: str
     created_at: datetime

@@ -112,6 +112,17 @@ def test_run_import_requires_server_qualification_and_core_validator(context):
     denied = client.post("/v1/edge/sync", headers=headers, json=event)
     assert denied.status_code == 403, denied.text
     assert denied.json()["error"] == "edge_runtime_unqualified"
+    duplicate = json.dumps(event).replace(
+        '"runtime": "synthetic-runtime"',
+        '"runtime": "synthetic-runtime", "runtime": "synthetic-runtime"',
+    )
+    ambiguous = client.post(
+        "/v1/edge/sync",
+        headers={**headers, "Content-Type": "application/json"},
+        content=duplicate,
+    )
+    assert ambiguous.status_code == 422
+    assert ambiguous.json()["error"] == "invalid_run_json"
     app.state.settings.edge_run_qualifications.append(
         EdgeRunQualification(
             device_id=device,
@@ -261,6 +272,21 @@ def test_canonical_vector():
     )
     assert event_digest(vector["event_type"], vector["payload"]) == vector["payload_sha256"]
     assert vector["receipt"]["payload_sha256"] == vector["payload_sha256"]
+
+
+def test_edge_run_canonical_vector_and_nonfinite_rejection():
+    from pathlib import Path
+
+    vector = json.loads((Path(__file__).parent / "contracts" / "edge_run_vectors.json").read_text())
+    assert (
+        canonical_event(vector["event_type"], vector["payload"]).decode()
+        == vector["canonical_json"]
+    )
+    assert event_digest(vector["event_type"], vector["payload"]) == vector["payload_sha256"]
+    nonfinite = json.loads(json.dumps(vector["payload"]))
+    nonfinite["summary"]["fraction"] = float("nan")
+    with pytest.raises(ValueError):
+        canonical_event(vector["event_type"], nonfinite)
 
 
 def test_concurrent_same_key_and_crash_retry(context, monkeypatch):

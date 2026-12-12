@@ -76,6 +76,47 @@ def test_routes_history_pagination_manifest_and_authz(queue_env):
         app.dependency_overrides[get_principal] = lambda: owner
 
 
+def test_imported_run_readback_and_export(queue_env):
+    app, claimed, _ = _setup(queue_env)
+    engine = queue_env[0]
+    imported_id = uuid4()
+    with engine.begin() as conn:
+        server = (
+            conn.execute(select(AnalysisRun.__table__).where(AnalysisRun.id == claimed.run_id))
+            .mappings()
+            .one()
+        )
+        seal = (
+            conn.execute(select(RunSeal.__table__).where(RunSeal.run_id == claimed.run_id))
+            .mappings()
+            .one()
+        )
+        run_values = dict(server)
+        run_values.update(
+            id=imported_id,
+            job_id=None,
+            origin="edge_import",
+            inference_location="local_edge_pi5",
+        )
+        conn.execute(AnalysisRun.__table__.insert().values(**run_values))
+        seal_values = dict(seal)
+        seal_values["run_id"] = imported_id
+        conn.execute(RunSeal.__table__.insert().values(**seal_values))
+    app.dependency_overrides[get_principal] = lambda: Principal(uuid4(), "researcher", "Staff")
+    with TestClient(app) as client:
+        status = client.get(f"/v1/runs/{imported_id}")
+        assert status.status_code == 200, status.text
+        assert status.json()["job_id"] is None
+        assert status.json()["origin"] == "edge_import"
+        assert status.json()["inference_location"] == "local_edge_pi5"
+        history = client.get("/v1/runs")
+        assert str(imported_id) in {item["run_id"] for item in history.json()["items"]}
+        exported = client.get(f"/v1/runs/{imported_id}/export.json")
+        assert exported.status_code == 200 and exported.content == seal["json_bytes"]
+        app.dependency_overrides[get_principal] = lambda: Principal(uuid4(), "evaluator", "Other")
+        assert client.get(f"/v1/runs/{imported_id}").status_code == 403
+
+
 def test_sweep_read_only_and_exports_are_sealed_bytes(queue_env):
     app, claimed, _owner = _setup(queue_env)
     run = str(claimed.run_id)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 from typing import Annotated, Literal
 from uuid import UUID
@@ -158,12 +159,37 @@ async def edge_asset(
     dependencies=_device_headers,
     openapi_extra=_device_security,
 )
-def edge_sync(
+async def edge_sync(
     body: EdgeSyncRequest,
     request: Request,
     response: Response,
     principal: Annotated[object, Depends(device_principal)],
 ) -> SyncReceipt:
+    if body.event_type == "analysis_run_upload":
+
+        def unique_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
+            value: dict[str, object] = {}
+            for key, item in pairs:
+                if key in value:
+                    raise ValueError("duplicate JSON key")
+                value[key] = item
+            return value
+
+        def reject_constant(value: str) -> None:
+            raise ValueError(f"non-finite JSON number: {value}")
+
+        try:
+            json.loads(
+                await request.body(),
+                object_pairs_hook=unique_pairs,
+                parse_constant=reject_constant,
+            )
+        except ValueError:
+            raise GrainVisionError(
+                "Run payload contains ambiguous or non-finite JSON.",
+                error_code="invalid_run_json",
+                status_code=422,
+            ) from None
     try:
         receipt, replay = _service(request).submit(principal, body)
     except (SyncError, AssetError) as exc:
