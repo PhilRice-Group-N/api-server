@@ -45,6 +45,14 @@ class EvaluationRepository:
         row = self.session.execute(query).mappings().first()
         return dict(row) if row else None
 
+    def pair_for_update(self, pair_id):
+        table = self.tables["image_pairs"]
+        query = select(table).where(table.c.id == pair_id)
+        if self.session.get_bind().dialect.name == "postgresql":
+            query = query.with_for_update()
+        row = self.session.execute(query).mappings().first()
+        return dict(row) if row else None
+
     def assignment_for_update(self, assignment_id):
         table = self.tables["evaluator_assignments"]
         query = select(table).where(table.c.id == assignment_id)

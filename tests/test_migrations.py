@@ -72,6 +72,8 @@ def test_evaluation_head_upgrade_and_downgrade(db_url: str) -> None:
         with engine.connect() as conn:
             assert MigrationContext.configure(conn).get_current_revision() == "0005_device_sync"
     finally:
+        if engine.dialect.name == "postgresql":
+            command.downgrade(cfg, "base")
         engine.dispose()
 
 

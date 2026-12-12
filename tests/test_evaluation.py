@@ -183,6 +183,40 @@ def test_assignment_can_be_withdrawn_once(evaluation_context):
     assert status == "withdrawn"
 
 
+def test_reference_kernel_rejected_after_final_rating_submission(evaluation_context):
+    client, _, _, users, pair = evaluation_context
+    kernel = _reference(client, pair)
+    assignment = _assignment(client, pair, users["evaluator"])
+    response = client.post(
+        "/v1/evaluator/submissions",
+        headers=_auth("evaluator"),
+        json={
+            "assignment_id": assignment,
+            "reference_kernel_id": kernel,
+            "judgment": "not_chalky",
+            "chalk_mask_status": "not_required",
+            "annotation_version": "v1",
+        },
+    )
+    assert response.status_code == 201, response.text
+    response = client.post(
+        "/v1/evaluation/reference-kernels",
+        headers=_auth("admin"),
+        json={
+            "image_pair_id": str(pair),
+            "canonical_kernel_index": 2,
+            "bbox_x_min": 0,
+            "bbox_y_min": 0,
+            "bbox_x_max": 1,
+            "bbox_y_max": 1,
+            "grain_mask_rle": MASK,
+            "annotation_version": "v1",
+        },
+    )
+    assert response.status_code == 409, response.text
+    assert response.json()["error"] == "rating_submitted_conflict"
+
+
 def test_submission_gate_and_cross_assignment(evaluation_context):
     client, app, _, users, pair = evaluation_context
     kernel = _reference(client, pair)

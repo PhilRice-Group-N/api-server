@@ -59,7 +59,7 @@ class EvaluationService:
         self._gate()
         with self.factory.begin() as session:
             repo = EvaluationRepository(session)
-            pair = repo.one("image_pairs", id=body.image_pair_id)
+            pair = repo.pair_for_update(body.image_pair_id)
             if (
                 not pair
                 or body.bbox_x_min < 0
@@ -75,6 +75,11 @@ class EvaluationService:
                 for match in repo.all("instance_reference_matches")
             ):
                 raise EvaluationError("match_import_conflict")
+            if any(
+                row["assignment_kind"] == "rating" and row["status"] == "submitted"
+                for row in repo.all("evaluator_assignments", image_pair_id=pair["id"])
+            ):
+                raise EvaluationError("rating_submitted_conflict")
             value, digest = _rle(body.grain_mask_rle, pair)
             row_id = uuid4()
             try:
@@ -221,6 +226,7 @@ class EvaluationService:
             self._gate()
             if assignment["protocol_version"] != self.protocol:
                 raise EvaluationError("protocol_version_conflict")
+            repo.pair_for_update(assignment["image_pair_id"])
             kernel = repo.one("reference_kernels", id=body.reference_kernel_id)
             if not kernel or kernel["image_pair_id"] != assignment["image_pair_id"]:
                 raise EvaluationError("forbidden", 403)
