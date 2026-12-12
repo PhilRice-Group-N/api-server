@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CHAR, Float, ForeignKey, Integer, Text, UniqueConstraint, Uuid
+from sqlalchemy import CHAR, Float, ForeignKey, Index, Integer, Text, UniqueConstraint, Uuid, cast, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.utc import UtcDateTime
@@ -79,3 +79,21 @@ class EvaluationMetric(IdentityBase):
     ci_high: Mapped[float | None] = mapped_column(Float)
     n_samples: Mapped[int | None] = mapped_column(Integer)
     n_kernels: Mapped[int | None] = mapped_column(Integer)
+
+
+Index(
+    "uq_metric_identity",
+    EvaluationMetric.report_id,
+    func.coalesce(cast(EvaluationMetric.model_artifact_id, Text), ""),
+    EvaluationMetric.model_family,
+    EvaluationMetric.model_arm,
+    func.coalesce(EvaluationMetric.quantification_paradigm, ""),
+    func.coalesce(EvaluationMetric.seed, -2147483648),
+    EvaluationMetric.split,
+    EvaluationMetric.stratum,
+    EvaluationMetric.evaluation_unit,
+    EvaluationMetric.population,
+    EvaluationMetric.n_denominator,
+    EvaluationMetric.metric_name,
+    unique=True,
+)
