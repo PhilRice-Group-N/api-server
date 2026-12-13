@@ -35,8 +35,20 @@ def get_analytics_summary(
     request: Request,
     principal: Annotated[Principal, Depends(_can_read)],
     bucket: Annotated[TimeBucket, Query()] = "day",
-    created_from: Annotated[AwareDatetime | None, Query(alias="from")] = None,
-    created_to: Annotated[AwareDatetime | None, Query(alias="to")] = None,
+    created_from: Annotated[
+        AwareDatetime | None,
+        Query(
+            alias="from",
+            description="Inclusive lower bound on run creation time (aware ISO-8601).",
+        ),
+    ] = None,
+    created_to: Annotated[
+        AwareDatetime | None,
+        Query(
+            alias="to",
+            description="Exclusive upper bound on run creation time (aware ISO-8601).",
+        ),
+    ] = None,
     cultivar_id: UUID | None = None,
     device_id: UUID | None = None,
     model_arm: Annotated[

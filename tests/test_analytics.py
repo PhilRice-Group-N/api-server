@@ -15,6 +15,7 @@ from app.main import create_app
 from app.models.analysis import ModelArtifact
 from app.models.capture import CaptureSession, Cultivar, ImagePair
 from app.models.identity import User
+from app.models.results import AnalysisRun
 from app.security.dependencies import get_principal
 from app.services.analytics import _bucket_start
 from app.services.result_publisher import PublishPayload, build_publish
@@ -378,3 +379,23 @@ def test_breakdowns_and_histogram_are_invariant_to_limit_and_batching(queue_env,
     # Tiny run batches must not change any result either.
     monkeypatch.setattr("app.services.analytics._RUN_BATCH", 1)
     assert fetch(100) == large
+
+
+def test_analytics_date_bounds_from_inclusive_to_exclusive(queue_env):
+    engine, _, requester, _, _ = queue_env
+    _publish_run(queue_env, "bound-run", [10, 20])
+    with engine.connect() as conn:
+        at = conn.execute(select(AnalysisRun.created_at)).scalar_one()
+    second = timedelta(seconds=1)
+
+    app = _app_for(engine, Principal(requester.user_id, "researcher", "Staff"))
+    with TestClient(app) as client:
+
+        def run_count(**params):
+            resp = client.get("/v1/analytics/summary", params=params)
+            assert resp.status_code == 200, resp.text
+            return resp.json()["run_count"]
+
+        # A run exactly at `from` is included; exactly at `to` is excluded.
+        assert run_count(**{"from": at.isoformat(), "to": (at + second).isoformat()}) == 1
+        assert run_count(**{"from": (at - second).isoformat(), "to": at.isoformat()}) == 0

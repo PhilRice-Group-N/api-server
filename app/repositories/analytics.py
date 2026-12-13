@@ -74,7 +74,7 @@ class AnalyticsRepository:
         if created_from is not None:
             query = query.where(AnalysisRun.created_at >= created_from)
         if created_to is not None:
-            query = query.where(AnalysisRun.created_at <= created_to)
+            query = query.where(AnalysisRun.created_at < created_to)
         if cultivar_id is not None:
             query = query.where(Sample.cultivar_id == cultivar_id)
         if device_id is not None:
