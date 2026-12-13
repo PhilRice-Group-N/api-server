@@ -190,6 +190,405 @@
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
+      "AnalyticsBucketItem": {
+        "additionalProperties": false,
+        "properties": {
+          "bucket_start": {
+            "format": "date-time",
+            "title": "Bucket Start",
+            "type": "string"
+          },
+          "chalky_kernel_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chalky Kernel Count"
+          },
+          "count_chalky_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count Chalky Pct"
+          },
+          "cultivar_common_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cultivar Common Name"
+          },
+          "cultivar_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cultivar Id"
+          },
+          "cultivar_nsic_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cultivar Nsic Code"
+          },
+          "detected_count": {
+            "title": "Detected Count",
+            "type": "integer"
+          },
+          "device_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Display Name"
+          },
+          "device_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Id"
+          },
+          "eligible_valid_kernel_count": {
+            "title": "Eligible Valid Kernel Count",
+            "type": "integer"
+          },
+          "excluded_kernel_count": {
+            "title": "Excluded Kernel Count",
+            "type": "integer"
+          },
+          "invalid_kernel_count": {
+            "title": "Invalid Kernel Count",
+            "type": "integer"
+          },
+          "mean_r_chalk": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean R Chalk"
+          },
+          "model_arm": {
+            "title": "Model Arm",
+            "type": "string"
+          },
+          "run_count": {
+            "title": "Run Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_count",
+          "detected_count",
+          "eligible_valid_kernel_count",
+          "excluded_kernel_count",
+          "invalid_kernel_count",
+          "chalky_kernel_count",
+          "count_chalky_pct",
+          "mean_r_chalk",
+          "bucket_start",
+          "cultivar_id",
+          "cultivar_nsic_code",
+          "cultivar_common_name",
+          "device_id",
+          "device_display_name",
+          "model_arm"
+        ],
+        "title": "AnalyticsBucketItem",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "AnalyticsGroupItem": {
+        "additionalProperties": false,
+        "properties": {
+          "chalky_kernel_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chalky Kernel Count"
+          },
+          "count_chalky_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count Chalky Pct"
+          },
+          "detected_count": {
+            "title": "Detected Count",
+            "type": "integer"
+          },
+          "eligible_valid_kernel_count": {
+            "title": "Eligible Valid Kernel Count",
+            "type": "integer"
+          },
+          "excluded_kernel_count": {
+            "title": "Excluded Kernel Count",
+            "type": "integer"
+          },
+          "group_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Key"
+          },
+          "group_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Label"
+          },
+          "invalid_kernel_count": {
+            "title": "Invalid Kernel Count",
+            "type": "integer"
+          },
+          "mean_r_chalk": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean R Chalk"
+          },
+          "run_count": {
+            "title": "Run Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_count",
+          "detected_count",
+          "eligible_valid_kernel_count",
+          "excluded_kernel_count",
+          "invalid_kernel_count",
+          "chalky_kernel_count",
+          "count_chalky_pct",
+          "mean_r_chalk",
+          "group_key",
+          "group_label"
+        ],
+        "title": "AnalyticsGroupItem",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "AnalyticsSummaryResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "bucket": {
+            "enum": [
+              "hour",
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "Bucket",
+            "type": "string"
+          },
+          "by_cultivar": {
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsGroupItem"
+            },
+            "title": "By Cultivar",
+            "type": "array"
+          },
+          "by_device": {
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsGroupItem"
+            },
+            "title": "By Device",
+            "type": "array"
+          },
+          "by_model_arm": {
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsGroupItem"
+            },
+            "title": "By Model Arm",
+            "type": "array"
+          },
+          "chalky_kernel_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chalky Kernel Count"
+          },
+          "count_chalky_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count Chalky Pct"
+          },
+          "date_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          },
+          "detected_count": {
+            "title": "Detected Count",
+            "type": "integer"
+          },
+          "eligible_valid_kernel_count": {
+            "title": "Eligible Valid Kernel Count",
+            "type": "integer"
+          },
+          "excluded_kernel_count": {
+            "title": "Excluded Kernel Count",
+            "type": "integer"
+          },
+          "invalid_kernel_count": {
+            "title": "Invalid Kernel Count",
+            "type": "integer"
+          },
+          "mean_r_chalk": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean R Chalk"
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          },
+          "r_chalk_histogram": {
+            "items": {
+              "$ref": "#/components/schemas/RChalkHistogramBin"
+            },
+            "title": "R Chalk Histogram",
+            "type": "array"
+          },
+          "run_count": {
+            "title": "Run Count",
+            "type": "integer"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsBucketItem"
+            },
+            "title": "Series",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run_count",
+          "detected_count",
+          "eligible_valid_kernel_count",
+          "excluded_kernel_count",
+          "invalid_kernel_count",
+          "chalky_kernel_count",
+          "count_chalky_pct",
+          "mean_r_chalk",
+          "bucket",
+          "date_from",
+          "date_to",
+          "series",
+          "next_after",
+          "by_cultivar",
+          "by_device",
+          "by_model_arm",
+          "r_chalk_histogram"
+        ],
+        "title": "AnalyticsSummaryResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "AssignmentCreate": {
         "additionalProperties": false,
         "properties": {
@@ -2843,6 +3242,31 @@
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
+      "RChalkHistogramBin": {
+        "additionalProperties": false,
+        "properties": {
+          "bin_end": {
+            "title": "Bin End",
+            "type": "number"
+          },
+          "bin_start": {
+            "title": "Bin Start",
+            "type": "number"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bin_start",
+          "bin_end",
+          "count"
+        ],
+        "title": "RChalkHistogramBin",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "ReferenceKernelCreate": {
         "additionalProperties": false,
         "properties": {
@@ -4483,6 +4907,198 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/analytics/summary": {
+      "get": {
+        "description": "Return time-bucketed chalkiness analytics, group breakdowns, and r_chalk histogram.",
+        "operationId": "get_analytics_summary_v1_analytics_summary_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "bucket",
+            "required": false,
+            "schema": {
+              "default": "day",
+              "enum": [
+                "hour",
+                "day",
+                "week",
+                "month"
+              ],
+              "title": "Bucket",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cultivar_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cultivar Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "device_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Device Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model_arm",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "A_rgb",
+                    "B_nir",
+                    "C_dual_branch",
+                    "D_4ch_early_fusion"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model Arm"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sample_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sample Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsSummaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Analytics Summary",
+        "tags": [
+          "analytics"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
     "/v1/assets/{sha256}": {
       "get": {
         "description": "Stream a verified content-addressed image asset to authorized staff.",

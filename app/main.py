@@ -26,6 +26,7 @@ from app.db.session import create_session_factory
 from app.errors import register_error_handlers
 from app.integrations.fake_auth_admin import FakeAuthAdmin
 from app.integrations.supabase_auth_admin import SupabaseAuthAdmin
+from app.routers.v1.analytics import router as analytics_router
 from app.routers.v1.assets import router as assets_router
 from app.routers.v1.auth import router as auth_router
 from app.routers.v1.benchmarks import router as benchmarks_router
@@ -136,6 +137,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(sessions_router)
     app.include_router(pairs_router)
     app.include_router(runs_router)
+    app.include_router(analytics_router)
     app.include_router(assets_router)
     app.include_router(benchmarks_router)
     app.include_router(edge_router)
