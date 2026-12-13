@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response, Security
+from fastapi import APIRouter, Depends, Query, Request, Response, Security
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPBearer
@@ -18,10 +18,16 @@ from python_multipart.exceptions import FormParserError
 from python_multipart.multipart import parse_options_header
 
 from app.domain.identity_contract import Principal
-from app.errors import GrainVisionError, ServiceUnavailableError
-from app.schemas.capture import ImagePairResponse, PairMetadataIn, image_pair_response
+from app.errors import ErrorEnvelope, GrainVisionError, ServiceUnavailableError
+from app.schemas.capture import (
+    ImagePairPageResponse,
+    ImagePairResponse,
+    PairMetadataIn,
+    image_pair_response,
+)
 from app.security.dependencies import require_roles
 from app.services.assets import AssetService
+from app.services.capture_registry import encode_cursor
 from app.services.image_probe import ImageProbeError, SpooledUpload
 from app.services.pair_ingest import PairIngestError, PairIngestService
 
@@ -324,6 +330,42 @@ async def ingest_pair(
     if replayed:
         response.status_code = 200
     return image_pair_response(record)
+
+
+@router.get(
+    "/sessions/{session_id}/pairs",
+    response_model=ImagePairPageResponse,
+    responses={
+        401: {"model": ErrorEnvelope, "description": "Missing or invalid bearer token."},
+        403: {"model": ErrorEnvelope, "description": "Role or session ownership not permitted."},
+        404: {"model": ErrorEnvelope, "description": "Session was not found."},
+        422: {"model": ErrorEnvelope, "description": "Invalid UUID, cursor or limit."},
+        503: {"model": ErrorEnvelope, "description": "Storage unavailable."},
+    },
+)
+def list_session_pairs(
+    session_id: UUID,
+    request: Request,
+    service: Annotated[PairIngestService, Depends(_service)],
+    principal: Annotated[Principal, Depends(_can_use)],
+    after: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+) -> ImagePairPageResponse:
+    """List committed image pairs belonging to a capture session."""
+    try:
+        page = service.list_for_session(
+            principal,
+            session_id,
+            after=after,
+            limit=limit,
+            request_id=getattr(request.state, "request_id", None),
+        )
+    except PairIngestError as exc:
+        _raise_http(exc)
+    return ImagePairPageResponse(
+        items=[image_pair_response(item) for item in page.items],
+        next_after=encode_cursor(*page.next_after) if page.next_after else None,
+    )
 
 
 @router.get("/image-pairs/{pair_id}", response_model=ImagePairResponse)

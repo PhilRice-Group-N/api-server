@@ -114,6 +114,11 @@ class SessionResponse(CaptureDto):
     created_at: AwareDatetime
 
 
+class SessionPageResponse(CaptureDto):
+    items: list[SessionResponse]
+    next_after: str | None
+
+
 def cultivar_response(record: CultivarRecord) -> CultivarResponse:
     values = asdict(record)
     values["cultivar_id"] = values.pop("id")
@@ -186,6 +191,11 @@ class ImagePairResponse(CaptureDto):
     qc_report: dict[str, object] | None
     ingested_via: IngestedVia
     created_at: AwareDatetime
+
+
+class ImagePairPageResponse(CaptureDto):
+    items: list[ImagePairResponse]
+    next_after: str | None
 
 
 def image_pair_response(record: ImagePairRecord) -> ImagePairResponse:

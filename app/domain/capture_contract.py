@@ -130,8 +130,28 @@ class PageQuery:
 
 
 @dataclass(frozen=True, slots=True)
+class SessionPageQuery:
+    limit: int
+    after: tuple[datetime, UUID] | None = None
+    sample_id: UUID | None = None
+    operator_user_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PairPageQuery:
+    session_id: UUID
+    limit: int
+    after: tuple[datetime, UUID] | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Page:
-    items: tuple[CultivarRecord, ...] | tuple[SampleRecord, ...]
+    items: (
+        tuple[CultivarRecord, ...]
+        | tuple[SampleRecord, ...]
+        | tuple[CaptureSessionRecord, ...]
+        | tuple[ImagePairRecord, ...]
+    )
     next_after: tuple[datetime, UUID] | None
 
 
@@ -185,12 +205,14 @@ class AssetRepository(Protocol):
 
 class CaptureSessionRepository(Protocol):
     def get(self, session_id: UUID) -> CaptureSessionRecord | None: ...
+    def page(self, query: SessionPageQuery) -> Page: ...
     def add(self, record: CaptureSessionRecord) -> None: ...
 
 
 class ImagePairRepository(Protocol):
     def get(self, pair_id: UUID) -> ImagePairRecord | None: ...
     def by_session_frame(self, session_id: UUID, frame_index: int) -> ImagePairRecord | None: ...
+    def page_for_session(self, query: PairPageQuery) -> Page: ...
     def add(self, record: ImagePairRecord) -> None: ...
 
 

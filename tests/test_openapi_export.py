@@ -488,3 +488,13 @@ def test_authentication_and_role_gate_run_before_test_only_501() -> None:
         assert forbidden.status_code == 403
         assert gate_reached is False
     app.dependency_overrides.clear()
+
+
+def test_session_navigation_operations_declare_error_envelopes() -> None:
+    document = build_document()
+    for path in ("/v1/sessions", "/v1/sessions/{session_id}/pairs"):
+        responses = document["paths"][path]["get"]["responses"]
+        for status in ("401", "403", "404", "422", "503"):
+            assert responses[status]["content"]["application/json"]["schema"] == {
+                "$ref": "#/components/schemas/ErrorEnvelope"
+            }, (path, status)
