@@ -5,8 +5,9 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta, timezone
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.config import Settings
 from app.domain.identity_contract import Principal
@@ -304,12 +305,23 @@ def _edge_run(engine, pair_id, artifact_id, created_at, run_id=None):
     return run_id
 
 
+@pytest.fixture
+def purge_edge_runs(queue_env):
+    """Remove jobless edge rows so the PostgreSQL fixture can downgrade (disposable DB only)."""
+    yield
+    engine = queue_env[0]
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as conn:
+            conn.execute(text("SET LOCAL session_replication_role = replica"))
+            conn.execute(text("DELETE FROM gv.analysis_runs WHERE origin = 'edge_import'"))
+
+
 def _ids(resp):
     assert resp.status_code == 200, resp.text
     return {item["run_id"] for item in resp.json()["items"]}
 
 
-def test_date_bounds_from_inclusive_to_exclusive_for_both_origins(queue_env):
+def test_date_bounds_from_inclusive_to_exclusive_for_both_origins(queue_env, purge_edge_runs):
     engine, _, requester, pair_id, artifact_id = queue_env
     jobs = [enqueue(queue_env, f"bound-{i}") for i in range(2)]
     with engine.connect() as conn:
@@ -348,7 +360,7 @@ def test_date_bounds_from_inclusive_to_exclusive_for_both_origins(queue_env):
         assert _ids(client.get("/v1/runs", params={"from": _FROM.isoformat(), "to": plus8})) == got
 
 
-def test_edge_import_filters_status_and_same_timestamp_cursor_tie(queue_env):
+def test_edge_import_filters_status_and_same_timestamp_cursor_tie(queue_env, purge_edge_runs):
     engine, _, requester, pair_id, artifact_id = queue_env
     with engine.connect() as conn:
         session_id = conn.execute(
