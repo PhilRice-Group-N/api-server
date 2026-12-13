@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Security
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPBearer
+from pydantic import AwareDatetime
 
 from app.domain.identity_contract import DevicePrincipal, Principal
 from app.errors import ErrorEnvelope, GrainVisionError, ServiceUnavailableError
@@ -120,12 +121,43 @@ def list_runs(
     request: Request,
     principal: Annotated[Principal, Depends(_can_read)],
     image_pair_id: UUID | None = None,
+    sample_id: UUID | None = None,
+    session_id: UUID | None = None,
+    cultivar_id: UUID | None = None,
+    device_id: UUID | None = None,
+    created_from: Annotated[
+        AwareDatetime | None,
+        Query(
+            alias="from",
+            description="Inclusive lower bound on run creation time (aware ISO-8601).",
+        ),
+    ] = None,
+    created_to: Annotated[
+        AwareDatetime | None,
+        Query(
+            alias="to",
+            description="Exclusive upper bound on run creation time (aware ISO-8601).",
+        ),
+    ] = None,
+    status: Annotated[
+        Literal["queued", "running", "succeeded", "failed", "cancelled"] | None, Query()
+    ] = None,
     after: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> RunsPage:
     return _call(
         lambda: _service(request).history(
-            principal, image_pair_id=image_pair_id, after=after, limit=limit
+            principal,
+            image_pair_id=image_pair_id,
+            sample_id=sample_id,
+            session_id=session_id,
+            cultivar_id=cultivar_id,
+            device_id=device_id,
+            created_from=created_from,
+            created_to=created_to,
+            status=status,
+            after=after,
+            limit=limit,
         )
     )
 
