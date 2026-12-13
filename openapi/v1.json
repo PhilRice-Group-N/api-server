@@ -2108,6 +2108,73 @@
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
+      "EvaluatorAssignment": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment_id": {
+            "format": "uuid",
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "rating",
+              "adjudication"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "pair_id": {
+            "format": "uuid",
+            "title": "Pair Id",
+            "type": "string"
+          },
+          "status": {
+            "const": "assigned",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "pair_id",
+          "kind",
+          "status"
+        ],
+        "title": "EvaluatorAssignment",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "EvaluatorAssignmentsPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluatorAssignment"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          }
+        },
+        "required": [
+          "items",
+          "next_after"
+        ],
+        "title": "EvaluatorAssignmentsPage",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "ExportJSONResponseDraft": {
         "additionalProperties": false,
         "properties": {
@@ -5508,6 +5575,97 @@
           }
         ],
         "summary": "Get Evaluator Asset",
+        "tags": [
+          "evaluator"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true,
+        "x-required-roles": [
+          "evaluator"
+        ]
+      }
+    },
+    "/v1/evaluator/assignments": {
+      "get": {
+        "operationId": "list_assignments_v1_evaluator_assignments_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluatorAssignmentsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Evaluator role required."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Request validation failed."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Assignments",
         "tags": [
           "evaluator"
         ],

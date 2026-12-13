@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from uuid import UUID, uuid4
 
 # ruff: noqa: E501
@@ -407,3 +408,215 @@ def test_agreement_combines_images_for_each_rater_pair(evaluation_context):
     assert result[0]["rater_codes"] == ("E1", "E2")
     assert result[0]["n"] == 2
     assert len(result[0]["submission_ids"]) == 4
+
+
+def _extra_pair(engine: Engine, admin_id: UUID) -> UUID:
+    with engine.connect() as conn:
+        from app.models.capture import CaptureSession
+
+        sample_id = conn.execute(select(CaptureSession.sample_id).limit(1)).scalar_one()
+    capture = seed_session(engine, sample_id, user_id=admin_id)
+    return seed_pair(engine, capture, user_id=admin_id)
+
+
+def _withdraw_assignment(engine: Engine, assignment_id: str) -> None:
+    table = (
+        "evaluator_assignments" if engine.dialect.name == "sqlite" else "gv.evaluator_assignments"
+    )
+    with engine.begin() as conn:
+        conn.execute(
+            text(f"UPDATE {table} SET status = 'withdrawn' WHERE id = :id"),
+            {
+                "id": assignment_id.replace("-", "")
+                if engine.dialect.name == "sqlite"
+                else assignment_id
+            },
+        )
+
+
+def test_list_assignments_isolation_status_and_blinding(evaluation_context):
+    client, app, engine, users, pair1 = evaluation_context
+    # Evaluator with no assignments yet receives an empty page.
+    empty = client.get("/v1/evaluator/assignments", headers=_auth("evaluator"))
+    assert empty.status_code == 200, empty.text
+    assert empty.json() == {"items": [], "next_after": None}
+
+    # Unauthenticated and non-evaluator roles are denied with the error envelope.
+    unauth = client.get("/v1/evaluator/assignments")
+    assert unauth.status_code == 401
+    assert set(unauth.json()) == {"error", "message", "request_id", "details"}
+    for role, expected_error in (
+        ("admin", "forbidden"),
+        ("researcher", "forbidden"),
+        ("operator", "forbidden"),
+        ("inactive", "account_inactive"),
+    ):
+        denied = client.get("/v1/evaluator/assignments", headers=_auth(role))
+        assert denied.status_code == 403, (role, denied.status_code, denied.text)
+        body = denied.json()
+        assert set(body) == {"error", "message", "request_id", "details"}
+        assert body["error"] == expected_error
+
+    pair2 = _extra_pair(engine, users["admin"])
+    pair3 = _extra_pair(engine, users["admin"])
+    kernel2 = _reference(client, pair2)
+
+    open_assignment = _assignment(client, pair1, users["evaluator"], kind="rating", code="E1")
+    submitted_assignment = _assignment(client, pair2, users["evaluator"], kind="rating", code="E1")
+    withdrawn_assignment = _assignment(client, pair3, users["evaluator"], kind="rating", code="E1")
+    _withdraw_assignment(engine, withdrawn_assignment)
+
+    # Transition pair2's assignment to submitted.
+    sub = client.post(
+        "/v1/evaluator/submissions",
+        headers=_auth("evaluator"),
+        json={
+            "assignment_id": submitted_assignment,
+            "reference_kernel_id": kernel2,
+            "judgment": "not_chalky",
+            "chalk_mask_status": "not_required",
+            "annotation_version": "v1",
+        },
+    )
+    assert sub.status_code == 201, sub.text
+
+    # Add another primary evaluator and an adjudicator on the same pairs.
+    other_evaluator = _extra_user(engine, users["admin"])
+    adjudicator = _extra_user(engine, users["admin"])
+    _assignment(client, pair1, other_evaluator, kind="rating", code="E2")
+    adjudication_id = _assignment(client, pair1, adjudicator, kind="adjudication", code="A1")
+    with engine.connect() as conn:
+        adj_auth_id = conn.execute(
+            select(User.auth_user_id).where(User.id == adjudicator)
+        ).scalar_one()
+    app.state.token_verifier.subjects["adjudicator"] = adj_auth_id
+
+    # Caller sees only their own open (status == "assigned") assignments, excluding both
+    # submitted and withdrawn rows, even when write protocol is unset.
+    app.state.settings.evaluation_protocol_version = None
+    response = client.get("/v1/evaluator/assignments", headers=_auth("evaluator"))
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload == {
+        "items": [
+            {
+                "assignment_id": open_assignment,
+                "pair_id": str(pair1),
+                "kind": "rating",
+                "status": "assigned",
+            }
+        ],
+        "next_after": None,
+    }
+    assert submitted_assignment not in {item["assignment_id"] for item in payload["items"]}
+    for item in payload["items"]:
+        assert set(item) == {"assignment_id", "pair_id", "kind", "status"}
+        blinded = client.get(
+            f"/v1/evaluator/tasks/{item['pair_id']}/blinded", headers=_auth("evaluator")
+        )
+        assert blinded.status_code == 200, blinded.text
+
+    # OpenAPI documents the actual runtime ErrorEnvelope for 401/403/422.
+    operation = app.openapi()["paths"]["/v1/evaluator/assignments"]["get"]
+    for status_code in ("401", "403", "422"):
+        assert (
+            operation["responses"][status_code]["content"]["application/json"]["schema"]["$ref"]
+            == "#/components/schemas/ErrorEnvelope"
+        )
+
+    # Adjudicator sees only their own adjudication assignment.
+    adj_response = client.get("/v1/evaluator/assignments", headers=_auth("adjudicator"))
+    assert adj_response.status_code == 200, adj_response.text
+    assert adj_response.json() == {
+        "items": [
+            {
+                "assignment_id": adjudication_id,
+                "pair_id": str(pair1),
+                "kind": "adjudication",
+                "status": "assigned",
+            }
+        ],
+        "next_after": None,
+    }
+
+
+def test_list_assignments_cursor_pagination_and_validation(evaluation_context, monkeypatch):
+    client, _, engine, users, pair1 = evaluation_context
+    pair2 = _extra_pair(engine, users["admin"])
+    pair3 = _extra_pair(engine, users["admin"])
+    pair4 = _extra_pair(engine, users["admin"])
+
+    # Cover identical timestamps (tie-break by UUID), zero microseconds, and fractional microseconds.
+    # The first assignment creates the evaluator row first, consuming one _now() call.
+    stamps = iter(
+        [
+            NOW,
+            NOW,
+            NOW,
+            NOW + timedelta(microseconds=123456),
+            NOW + timedelta(seconds=1),
+        ]
+    )
+    monkeypatch.setattr("app.services.evaluation._now", lambda: next(stamps))
+
+    first = _assignment(client, pair1, users["evaluator"], kind="rating", code="E1")
+    second = _assignment(client, pair2, users["evaluator"], kind="rating", code="E1")
+    third = _assignment(client, pair3, users["evaluator"], kind="rating", code="E1")
+    withdrawn = _assignment(client, pair4, users["evaluator"], kind="rating", code="E1")
+    _withdraw_assignment(engine, withdrawn)
+
+    expected_order = [*sorted([first, second]), third]
+
+    collected: list[str] = []
+    cursor: str | None = None
+    pages = 0
+    while True:
+        params = {"limit": 1}
+        if cursor is not None:
+            params["after"] = cursor
+        response = client.get(
+            "/v1/evaluator/assignments", headers=_auth("evaluator"), params=params
+        )
+        assert response.status_code == 200, response.text
+        page = response.json()
+        assert len(page["items"]) == 1
+        collected.append(page["items"][0]["assignment_id"])
+        pages += 1
+        cursor = page["next_after"]
+        if cursor is None:
+            break
+        assert pages <= 5
+
+    assert pages == 3
+    assert collected == expected_order
+
+    # Exact page-size match and upper bound (limit=1000) must not emit a trailing cursor.
+    for size in (3, 1000):
+        exact = client.get(
+            "/v1/evaluator/assignments", headers=_auth("evaluator"), params={"limit": size}
+        )
+        assert exact.status_code == 200, exact.text
+        assert [item["assignment_id"] for item in exact.json()["items"]] == expected_order
+        assert exact.json()["next_after"] is None
+
+    # Invalid cursors and limits fail with the standard 422 error envelope.
+    for bad_cursor in ("not-a-cursor", ""):
+        bad = client.get(
+            "/v1/evaluator/assignments",
+            headers=_auth("evaluator"),
+            params={"after": bad_cursor},
+        )
+        assert bad.status_code == 422, (bad_cursor, bad.status_code, bad.text)
+        body = bad.json()
+        assert body["error"] == "validation_error"
+        assert body["details"]["errors"][0]["loc"] == ["query", "after"]
+        assert "not-a-cursor" not in bad.text
+
+    for bad_limit in (0, 1001):
+        bad = client.get(
+            "/v1/evaluator/assignments",
+            headers=_auth("evaluator"),
+            params={"limit": bad_limit},
+        )
+        assert bad.status_code == 422
+        assert bad.json()["error"] == "validation_error"

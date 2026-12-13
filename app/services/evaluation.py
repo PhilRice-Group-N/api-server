@@ -10,16 +10,32 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core_adapter.evaluation import kappa, mask_digest
 from app.repositories.evaluation import EvaluationRepository
+from app.services.account_lifecycle import decode_cursor, encode_cursor
 
 
 class EvaluationError(Exception):
-    def __init__(self, code: str, status: int = 409) -> None:
+    def __init__(
+        self,
+        code: str,
+        status: int = 409,
+        *,
+        message: str | None = None,
+        details: dict[str, object] | None = None,
+    ) -> None:
         self.code = code
         self.status = status
+        self.message = message
+        self.details = details or {}
 
 
 def _now():
     return datetime.now(UTC)
+
+
+def _as_utc(value: datetime | str) -> datetime:
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value)
+    return value.astimezone(UTC)
 
 
 def _rle(value: dict | None, pair: dict) -> tuple[str | None, str | None]:
@@ -158,6 +174,53 @@ class EvaluationService:
             except IntegrityError as exc:
                 raise EvaluationError("assignment_conflict") from exc
             return {"id": row_id}
+
+    def list_assignments(
+        self, user_id: UUID, *, after: str | None = None, limit: int = 100
+    ) -> dict:
+        cursor: tuple[datetime, UUID] | None = None
+        if after is not None:
+            try:
+                cursor = decode_cursor(after)
+            except ValueError:
+                raise EvaluationError(
+                    "validation_error",
+                    422,
+                    message="Request validation failed.",
+                    details={
+                        "errors": [
+                            {
+                                "type": "value_error",
+                                "loc": ["query", "after"],
+                                "msg": "Invalid pagination cursor.",
+                            }
+                        ]
+                    },
+                ) from None
+        with self.factory() as session:
+            repo = EvaluationRepository(session)
+            evaluator = repo.one("evaluators", user_id=user_id)
+            if not evaluator:
+                return {"items": [], "next_after": None}
+            rows = repo.assignments_page(evaluator["id"], after=cursor, limit=limit)
+            page = rows[:limit]
+            next_after = (
+                encode_cursor(_as_utc(page[-1]["assigned_at"]), page[-1]["id"])
+                if len(rows) > limit and page
+                else None
+            )
+            return {
+                "items": [
+                    {
+                        "assignment_id": row["id"],
+                        "pair_id": row["image_pair_id"],
+                        "kind": row["assignment_kind"],
+                        "status": row["status"],
+                    }
+                    for row in page
+                ],
+                "next_after": next_after,
+            }
 
     def blinded(self, user_id, pair_id):
         with self.factory() as session:

@@ -79,6 +79,18 @@ class BlindedTask(StrictModel):
     reference_kernels: list[BlindedKernel]
 
 
+class EvaluatorAssignment(StrictModel):
+    assignment_id: UUID
+    pair_id: UUID
+    kind: Literal["rating", "adjudication"]
+    status: Literal["assigned"]
+
+
+class EvaluatorAssignmentsPage(StrictModel):
+    items: list[EvaluatorAssignment]
+    next_after: str | None
+
+
 class AdjudicationInput(StrictModel):
     submission_id: UUID
     judgment: str
