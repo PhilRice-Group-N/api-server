@@ -99,7 +99,17 @@ In this mode the API and worker run locally against the hosted database. It has 
 - **Storage:** blobs live on the `gv-api-hosted-blobs` volume, shared by the API and worker and separate from local mode. Models come from `${GV_MODEL_DIR:-./models}` (read-only).
 - **Secrets:** they live outside the repository. Copy `hosted.env.example` into your private secret store and fill it in. The default path is the git-ignored `.env.hosted`.
 
-With separate written authorization, issue a device credential using `python -m scripts.provision_device issue --hosted --authorization-ref <ref> --device-id <uuid> --actor-user-id <uuid> --output /path/to/private/token` in the configured hosted container.
+With separate written authorization, issue a device credential from a one-off container and write its token to a private host directory:
+
+```bash
+install -d -m 700 /path/to/private/device-tokens  # must be writable by container user (uid 999)
+docker compose -f compose.hosted.yaml run --rm --no-deps \
+  -v /path/to/private/device-tokens:/out \
+  api python -m scripts.provision_device issue --hosted --authorization-ref <ref> \
+  --device-id <uuid> --actor-user-id <uuid> --output /out/<device-name>.token
+```
+
+Move the token file to the device over a secure channel, then delete it from the host.
 
 ### Switching modes
 
