@@ -20,6 +20,7 @@ from app.domain.capture_contract import (
     SampleCreateInput,
     SampleRecord,
     SessionCreateInput,
+    SessionPageQuery,
     UniquenessConflict,
     UserCreator,
 )
@@ -302,6 +303,29 @@ class CaptureSessionService:
         if record is None:
             raise _error("not_found", 404, "Session was not found.")
         return record
+
+    def list(
+        self,
+        principal: Principal,
+        *,
+        sample_id: UUID | None = None,
+        after: str | None = None,
+        limit: int = 100,
+    ) -> Page:
+        if not 1 <= limit <= 1000:
+            raise _error("validation_error", 422, "Request validation failed.")
+        operator_user_id = principal.user_id if principal.role == "operator" else None
+        query = SessionPageQuery(
+            limit=limit,
+            after=_parse_after(after),
+            sample_id=sample_id,
+            operator_user_id=operator_user_id,
+        )
+        try:
+            with self.factory.read() as scope:
+                return scope.sessions.page(query)
+        except StorageUnavailable:
+            raise _database_error() from None
 
     def _replay(
         self, record: CaptureSessionRecord, creator: Creator, request: SessionCreateInput

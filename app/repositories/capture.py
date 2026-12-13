@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import asdict
 from uuid import UUID
 
-from sqlalchemy import select, tuple_
+from sqlalchemy import or_, select, tuple_
 from sqlalchemy.engine import Connection, RowMapping
 from sqlalchemy.exc import IntegrityError
 
@@ -19,7 +19,9 @@ from app.domain.capture_contract import (
     ImagePairRecord,
     Page,
     PageQuery,
+    PairPageQuery,
     SampleRecord,
+    SessionPageQuery,
     UniquenessConflict,
 )
 from app.models.capture import Asset, CaptureSession, Cultivar, Device, ImagePair, Sample
@@ -230,6 +232,31 @@ class SqlCaptureSessionRepository:
         )
         return _record(CaptureSessionRecord, row)
 
+    def page(self, query: SessionPageQuery) -> Page:
+        statement = _session_select()
+        if query.sample_id is not None:
+            statement = statement.where(_SESSIONS.c.sample_id == query.sample_id)
+        if query.operator_user_id is not None:
+            statement = statement.where(
+                or_(
+                    _SESSIONS.c.created_by_user_id == query.operator_user_id,
+                    _SESSIONS.c.operator_user_id == query.operator_user_id,
+                )
+            )
+        if query.after is not None:
+            statement = statement.where(
+                tuple_(_SESSIONS.c.created_at, _SESSIONS.c.id) > query.after
+            )
+        statement = statement.order_by(_SESSIONS.c.created_at, _SESSIONS.c.id).limit(
+            query.limit + 1
+        )
+        rows = self._read_connection().execute(statement).mappings().all()
+        items = tuple(CaptureSessionRecord(**row) for row in rows[: query.limit])
+        next_after = (
+            (items[-1].created_at, items[-1].id) if len(rows) > query.limit and items else None
+        )
+        return Page(items, next_after)
+
     def add(self, record: CaptureSessionRecord) -> None:
         _add(self._write_connection(), _SESSIONS, record)
 
@@ -263,6 +290,18 @@ class SqlImagePairRepository:
             .one_or_none()
         )
         return _record(ImagePairRecord, row)
+
+    def page_for_session(self, query: PairPageQuery) -> Page:
+        statement = select(_PAIRS).where(_PAIRS.c.session_id == query.session_id)
+        if query.after is not None:
+            statement = statement.where(tuple_(_PAIRS.c.created_at, _PAIRS.c.id) > query.after)
+        statement = statement.order_by(_PAIRS.c.created_at, _PAIRS.c.id).limit(query.limit + 1)
+        rows = self._read_connection().execute(statement).mappings().all()
+        items = tuple(ImagePairRecord(**row) for row in rows[: query.limit])
+        next_after = (
+            (items[-1].created_at, items[-1].id) if len(rows) > query.limit and items else None
+        )
+        return Page(items, next_after)
 
     def add(self, record: ImagePairRecord) -> None:
         _add(self._write_connection(), _PAIRS, record)

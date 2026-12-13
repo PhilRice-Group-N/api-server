@@ -15,11 +15,14 @@ from app.domain.capture_contract import (
     CaptureSessionRecord,
     CaptureUnitOfWorkFactoryPort,
     ImagePairRecord,
+    Page,
     PairingMethod,
+    PairPageQuery,
     UniquenessConflict,
     UserCreator,
 )
 from app.domain.identity_contract import AuditEventRecord, Principal, StorageUnavailable
+from app.services.account_lifecycle import decode_cursor
 from app.services.assets import SOURCE_MANIFEST_MEDIA_TYPE, AssetError, AssetService
 from app.services.image_probe import (
     ImageProbeError,
@@ -146,6 +149,49 @@ class PairIngestService:
             _best_effort_denial(self._identity_factory, UserCreator(principal.user_id), request_id)
             raise _forbidden_error()
         return pair
+
+    def list_for_session(
+        self,
+        principal: Principal,
+        session_id: UUID,
+        *,
+        after: str | None = None,
+        limit: int = 100,
+        request_id: str | None = None,
+    ) -> Page:
+        if not 1 <= limit <= 1000:
+            raise _error("validation_error", 422, "Request validation failed.")
+        cursor = None
+        if after is not None:
+            try:
+                cursor = decode_cursor(after)
+            except ValueError:
+                raise _error(
+                    "validation_error",
+                    422,
+                    "Request validation failed.",
+                    errors=[
+                        {
+                            "type": "value_error",
+                            "loc": ["query", "after"],
+                            "msg": "Invalid pagination cursor.",
+                        }
+                    ],
+                ) from None
+        try:
+            with self._factory.read() as scope:
+                session = scope.sessions.get(session_id)
+                if session is not None and _can_access_session(principal, session):
+                    return scope.pairs.page_for_session(
+                        PairPageQuery(session_id=session_id, limit=limit, after=cursor)
+                    )
+        except StorageUnavailable:
+            raise _database_error() from None
+
+        if session is None:
+            raise _not_found_error("Session was not found.")
+        _best_effort_denial(self._identity_factory, UserCreator(principal.user_id), request_id)
+        raise _forbidden_error()
 
     def _resolve_existing(
         self,

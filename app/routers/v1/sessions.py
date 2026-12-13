@@ -5,16 +5,21 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response, Security
+from fastapi import APIRouter, Depends, Query, Request, Response, Security
 from fastapi.security import HTTPBearer
 
 from app.domain.capture_contract import DeviceCreator, UserCreator
 from app.domain.identity_contract import DevicePrincipal, Principal
 from app.errors import GrainVisionError, ServiceUnavailableError
-from app.schemas.capture import CreateSessionRequest, SessionResponse, session_response
+from app.schemas.capture import (
+    CreateSessionRequest,
+    SessionPageResponse,
+    SessionResponse,
+    session_response,
+)
 from app.security.dependencies import require_roles
 from app.security.device_auth import session_creator
-from app.services.capture_registry import CaptureError, CaptureSessionService
+from app.services.capture_registry import CaptureError, CaptureSessionService, encode_cursor
 
 bearer_scheme = HTTPBearer(auto_error=False)
 router = APIRouter(prefix="/v1/sessions", tags=["sessions"], dependencies=[Security(bearer_scheme)])
@@ -57,6 +62,25 @@ def create_session(
     if replayed:
         response.status_code = 200
     return session_response(record)
+
+
+@router.get("", response_model=SessionPageResponse)
+def list_sessions(
+    service: Annotated[CaptureSessionService, Depends(_service)],
+    principal: Annotated[Principal, Depends(_can_use)],
+    sample_id: UUID | None = None,
+    after: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+) -> SessionPageResponse:
+    """List capture sessions, optionally filtered by sample_id."""
+    try:
+        page = service.list(principal, sample_id=sample_id, after=after, limit=limit)
+    except CaptureError as exc:
+        _raise_http(exc)
+    return SessionPageResponse(
+        items=[session_response(item) for item in page.items],
+        next_after=encode_cursor(*page.next_after) if page.next_after else None,
+    )
 
 
 @router.get("/{session_id}", response_model=SessionResponse)
