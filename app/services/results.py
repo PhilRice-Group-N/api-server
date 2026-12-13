@@ -8,7 +8,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.core_adapter.grainvision_results import sweep, validate_record
+from app.core_adapter.grainvision_results import sample_summary, sweep, validate_record
 from app.domain.identity_contract import DevicePrincipal, Principal
 from app.repositories.results import ResultsRepository
 from app.schemas.results import (
@@ -18,6 +18,8 @@ from app.schemas.results import (
     RunManifest,
     RunsPage,
     RunStatus,
+    RunSummary,
+    SampleSummaryResponse,
 )
 
 _STAFF = frozenset({"admin", "researcher"})
@@ -283,3 +285,92 @@ class ResultsService:
             self._sealed(repo, run_id, principal)
             records = [validate_record(row.record_json) for row in repo.all_kernels(run_id)]
             return sweep(str(run_id), records).model_dump(mode="json")
+
+    @staticmethod
+    def _parse_cursor(after: str | None) -> tuple[datetime, UUID] | None:
+        if not after:
+            return None
+        try:
+            stamp, run = after.split("|", 1)
+            return (datetime.fromisoformat(stamp), UUID(run))
+        except (ValueError, TypeError) as exc:
+            raise ResultReadError("validation_error", 422) from exc
+
+    @staticmethod
+    def _build_run_summary(
+        repo: ResultsRepository, run, sample_id: UUID, session_id: UUID, model_arm: str
+    ) -> RunSummary:
+        records = [validate_record(row.record_json) for row in repo.all_kernels(run.id)]
+        computed = sample_summary(records)
+        return RunSummary(
+            run_id=run.id,
+            sample_id=sample_id,
+            session_id=session_id,
+            image_pair_id=run.image_pair_id,
+            model_arm=model_arm,
+            quantification_paradigm=run.quantification_paradigm,
+            created_at=run.created_at,
+            **computed.model_dump(mode="python"),
+        )
+
+    def run_summary(self, run_id: UUID, principal: Principal) -> RunSummary:
+        with self.factory() as session:
+            repo = ResultsRepository(session)
+            self._sealed(repo, run_id, principal)
+            context = repo.run_summary_context(run_id)
+            if context is None:
+                raise ResultReadError("not_found", 404)
+            return self._build_run_summary(repo, *context)
+
+    def sample_summary(
+        self,
+        sample_id: UUID,
+        principal: Principal,
+        *,
+        model_arm: str | None = None,
+        run_id: UUID | None = None,
+        after: str | None = None,
+        limit: int = 50,
+    ) -> SampleSummaryResponse:
+        cursor = self._parse_cursor(after)
+        with self.factory() as session:
+            repo = ResultsRepository(session)
+            if not repo.sample_exists(sample_id):
+                raise ResultReadError("not_found", 404)
+            if run_id is not None:
+                self._sealed(repo, run_id, principal)
+                context = repo.run_summary_context(run_id)
+                if context is None or context[1] != sample_id:
+                    raise ResultReadError("not_found", 404)
+            operator_id = principal.user_id if principal.role == "operator" else None
+            rows = repo.sealed_sample_runs(
+                sample_id,
+                after=cursor,
+                limit=limit + 1,
+                operator_id=operator_id,
+                model_arm=model_arm,
+                run_id=run_id,
+            )
+            items = [self._build_run_summary(repo, *row) for row in rows[:limit]]
+            if cursor is None:
+                latest = items[0] if items else None
+            else:
+                latest_rows = repo.sealed_sample_runs(
+                    sample_id,
+                    after=None,
+                    limit=1,
+                    operator_id=operator_id,
+                    model_arm=model_arm,
+                    run_id=run_id,
+                )
+                latest = self._build_run_summary(repo, *latest_rows[0]) if latest_rows else None
+            next_after = None
+            if len(rows) > limit and items:
+                last = items[-1]
+                next_after = f"{last.created_at.isoformat()}|{last.run_id}"
+            return SampleSummaryResponse(
+                sample_id=sample_id,
+                latest_run_summary=latest,
+                items=items,
+                next_after=next_after,
+            )

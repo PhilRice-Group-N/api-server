@@ -72,3 +72,36 @@ class RunManifest(BaseModel):
 
 class ExportFormat(BaseModel):
     format: Literal["json", "csv"]
+
+
+class RunSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: UUID
+    sample_id: UUID
+    session_id: UUID
+    image_pair_id: UUID
+    model_arm: str
+    quantification_paradigm: str
+    created_at: datetime
+    detected_count: int
+    eligible_kernel_count: int
+    eligible_valid_kernel_count: int
+    excluded_kernel_count: int
+    invalid_kernel_count: int
+    unmatched_kernel_count: int
+    chalky_kernel_count: int | None
+    count_chalky_pct: float | None
+    mean_r_chalk: float | None
+    area_weighted_chalky_pct: float | None
+    comparable_scale_verified: bool
+    official_gravimetric_chalky_pct: float | None
+
+
+class SampleSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sample_id: UUID
+    latest_run_summary: RunSummary | None
+    items: list[RunSummary]
+    next_after: str | None

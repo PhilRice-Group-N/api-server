@@ -7,8 +7,8 @@ from uuid import UUID
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
-from app.models.analysis import JobQueue
-from app.models.capture import CaptureSession, ImagePair
+from app.models.analysis import JobQueue, ModelArtifact
+from app.models.capture import CaptureSession, ImagePair, Sample
 from app.models.devices import SyncInbox
 from app.models.results import AnalysisRun, KernelMeasurement, RunSeal
 
@@ -139,6 +139,63 @@ class ResultsRepository:
 
     def pair(self, pair_id: UUID) -> ImagePair | None:
         return self.session.get(ImagePair, pair_id)
+
+    def sample_exists(self, sample_id: UUID) -> bool:
+        return self.session.get(Sample, sample_id) is not None
+
+    def run_summary_context(self, run_id: UUID) -> tuple[AnalysisRun, UUID, UUID, str] | None:
+        row = self.session.execute(
+            select(AnalysisRun, CaptureSession.sample_id, CaptureSession.id, ModelArtifact.arm_code)
+            .join(RunSeal, RunSeal.run_id == AnalysisRun.id)
+            .join(ImagePair, ImagePair.id == AnalysisRun.image_pair_id)
+            .join(CaptureSession, CaptureSession.id == ImagePair.session_id)
+            .join(ModelArtifact, ModelArtifact.id == AnalysisRun.model_artifact_id)
+            .where(AnalysisRun.id == run_id)
+        ).one_or_none()
+        return None if row is None else (row[0], row[1], row[2], row[3])
+
+    def sealed_sample_runs(
+        self,
+        sample_id: UUID,
+        *,
+        after: tuple[object, UUID] | None,
+        limit: int,
+        operator_id: UUID | None = None,
+        model_arm: str | None = None,
+        run_id: UUID | None = None,
+    ) -> list[tuple[AnalysisRun, UUID, UUID, str]]:
+        query = (
+            select(AnalysisRun, CaptureSession.sample_id, CaptureSession.id, ModelArtifact.arm_code)
+            .join(RunSeal, RunSeal.run_id == AnalysisRun.id)
+            .join(ImagePair, ImagePair.id == AnalysisRun.image_pair_id)
+            .join(CaptureSession, CaptureSession.id == ImagePair.session_id)
+            .join(ModelArtifact, ModelArtifact.id == AnalysisRun.model_artifact_id)
+            .outerjoin(JobQueue, JobQueue.id == AnalysisRun.job_id)
+            .where(CaptureSession.sample_id == sample_id)
+        )
+        if model_arm is not None:
+            query = query.where(ModelArtifact.arm_code == model_arm)
+        if run_id is not None:
+            query = query.where(AnalysisRun.id == run_id)
+        if operator_id is not None:
+            query = query.where(
+                or_(
+                    JobQueue.requested_by_user_id == operator_id,
+                    CaptureSession.created_by_user_id == operator_id,
+                    CaptureSession.operator_user_id == operator_id,
+                )
+            )
+        if after is not None:
+            query = query.where(
+                or_(
+                    AnalysisRun.created_at < after[0],
+                    and_(AnalysisRun.created_at == after[0], AnalysisRun.id < after[1]),
+                )
+            )
+        rows = self.session.execute(
+            query.order_by(AnalysisRun.created_at.desc(), AnalysisRun.id.desc()).limit(limit)
+        ).all()
+        return [(row[0], row[1], row[2], row[3]) for row in rows]
 
     def operator_pair_access(self, pair_id: UUID, user_id: UUID) -> bool:
         return (
