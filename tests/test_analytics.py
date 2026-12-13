@@ -326,3 +326,55 @@ def test_analytics_enforces_operator_scope_and_roles(queue_env):
 
         app.dependency_overrides.pop(get_principal)
         assert client.get("/v1/analytics/summary").status_code == 401
+
+
+def _publish_run(env, key, chalky_pxs, *, validity="valid"):
+    queue = env[1]
+    enqueue(env, key)
+    claimed = queue.claim_next(f"w-{key}")
+    assert claimed is not None
+    base = _payload(claimed, env).kernels[0]
+    kernels = [
+        _kernel_with_r(base, claimed.run_id, i + 1, grain_px=100, chalky_px=px, validity=validity)
+        for i, px in enumerate(chalky_pxs)
+    ]
+    assert queue.complete(
+        claimed, build_publish(PublishPayload(claimed.run_id, {"f": key}, kernels))
+    )
+
+
+def test_breakdowns_and_histogram_are_invariant_to_limit_and_batching(queue_env, monkeypatch):
+    engine, _, requester, _, _ = queue_env
+    # 21 ratios 0.00..1.00 in steps of 0.05 split over three runs hit every histogram bin,
+    # including every internal boundary; a fourth sealed run has no valid kernels.
+    for i in range(3):
+        _publish_run(queue_env, f"inv-{i}", [5 * k for k in range(21) if k % 3 == i])
+    _publish_run(queue_env, "inv-zero-valid", [0, 0], validity="excluded_class")
+
+    app = _app_for(engine, Principal(requester.user_id, "researcher", "Staff"))
+
+    def fetch(limit):
+        with TestClient(app) as client:
+            resp = client.get("/v1/analytics/summary", params={"bucket": "day", "limit": limit})
+            assert resp.status_code == 200, resp.text
+            return resp.json()
+
+    small, large = fetch(1), fetch(100)
+    for key in ("by_cultivar", "by_device", "by_model_arm", "r_chalk_histogram"):
+        assert small[key] == large[key], key
+    for key in (
+        "run_count",
+        "detected_count",
+        "eligible_valid_kernel_count",
+        "chalky_kernel_count",
+    ):
+        assert small[key] == large[key], key
+    assert large["run_count"] == 4
+    assert large["eligible_valid_kernel_count"] == 21
+    counts = [b["count"] for b in large["r_chalk_histogram"]]
+    assert counts == [1] * 19 + [2]
+    assert large["excluded_kernel_count"] == 2
+
+    # Tiny run batches must not change any result either.
+    monkeypatch.setattr("app.services.analytics._RUN_BATCH", 1)
+    assert fetch(100) == large
