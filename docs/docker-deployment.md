@@ -103,7 +103,10 @@ In this mode the API and worker run locally against the hosted database. It has 
 
 ```bash
 # Local PostgreSQL mode (independent developer testing)
-docker compose -p gv-api-hosted down                  # stops hosted api+worker; needs no env vars
+# Stop hosted api + worker. Placeholders only satisfy parsing; works in a fresh shell.
+# Keeps the gv-api-hosted-blobs volume (no -v).
+GV_SUPABASE_CA_FILE=/dev/null GV_HOSTED_ENV_FILE=/dev/null \
+  docker compose -f compose.hosted.yaml --profile worker down
 docker compose --profile api up -d --build
 
 # Hosted Supabase mode (centralized integration demo)
