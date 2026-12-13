@@ -78,8 +78,10 @@ def test_run_and_sample_summary_match_core_compute_sample_summary(queue_env):
         assert run_body["image_pair_id"] == str(pair_id)
         assert run_body["model_arm"] == "A_rgb"
         assert run_body["quantification_paradigm"] == "paradigm_1_end_to_end"
+        assert "unmatched_kernel_count" not in run_body
         for key, value in expected.items():
-            assert run_body[key] == value
+            if key != "unmatched_kernel_count":
+                assert run_body[key] == value
         assert "estimated_pns_grade" not in run_body
         assert "region" not in run_body
 
@@ -262,3 +264,67 @@ def test_sample_summary_cursor_paging_and_filters(queue_env):
             client.get(f"/v1/samples/{sample_id}/summary", params={"after": "bad"}).status_code
             == 422
         )
+
+
+def _payload_with(env, claimed, kernels):
+    return build_publish(replace(_payload(claimed, env), kernels=tuple(kernels)))
+
+
+def _sealed_run(env, key, mutate):
+    enqueued = enqueue(env, key)
+    claimed = env[1].claim_next(f"worker-{key}")
+    assert claimed is not None and claimed.run_id == enqueued.run_id
+    assert env[1].complete(claimed, _payload_with(env, claimed, mutate(claimed, env)))
+    return claimed
+
+
+def _sample_of(engine, pair_id):
+    with engine.connect() as conn:
+        return conn.execute(
+            select(CaptureSession.sample_id)
+            .join(ImagePair, ImagePair.session_id == CaptureSession.id)
+            .where(ImagePair.id == pair_id)
+        ).scalar_one()
+
+
+def test_summary_boundary_zero_valid_and_empty_runs(queue_env):
+    engine, _, requester, pair_id, _ = queue_env
+    sample_id = _sample_of(engine, pair_id)
+
+    def boundary_only(claimed, env):
+        return [_variants(claimed, env)[0]]
+
+    def zero_valid(claimed, env):
+        return _variants(claimed, env)[2:]
+
+    boundary = _sealed_run(queue_env, "edge-boundary", boundary_only)
+    no_valid = _sealed_run(queue_env, "edge-no-valid", zero_valid)
+    empty = _sealed_run(queue_env, "edge-empty", lambda *_: [])
+
+    app = _app_for(engine, Principal(requester.user_id, "researcher", "Staff"))
+    with TestClient(app) as client:
+        body = client.get(f"/v1/runs/{boundary.run_id}/summary").json()
+        assert body["chalky_kernel_count"] == 1 and body["count_chalky_pct"] == 100.0
+        assert body["mean_r_chalk"] == 0.5
+
+        body = client.get(f"/v1/runs/{no_valid.run_id}/summary").json()
+        assert body["eligible_valid_kernel_count"] == 0
+        assert body["excluded_kernel_count"] == 1 and body["invalid_kernel_count"] == 1
+        for key in ("chalky_kernel_count", "count_chalky_pct", "mean_r_chalk"):
+            assert body[key] is None
+        assert body["area_weighted_chalky_pct"] is None
+
+        body = client.get(f"/v1/runs/{empty.run_id}/summary").json()
+        assert body["detected_count"] == 0 and body["count_chalky_pct"] is None
+        assert "unmatched_kernel_count" not in body
+
+        both = client.get(
+            f"/v1/samples/{sample_id}/summary",
+            params={"model_arm": "A_rgb", "run_id": str(empty.run_id)},
+        ).json()
+        assert [i["run_id"] for i in both["items"]] == [str(empty.run_id)]
+        none = client.get(
+            f"/v1/samples/{sample_id}/summary",
+            params={"model_arm": "B_nir", "run_id": str(empty.run_id)},
+        ).json()
+        assert none["items"] == [] and none["latest_run_summary"] is None

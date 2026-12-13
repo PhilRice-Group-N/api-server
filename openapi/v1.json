@@ -3335,6 +3335,7 @@
       },
       "RunSummary": {
         "additionalProperties": false,
+        "description": "Core-computed chalkiness summary of ONE sealed run (not a whole-sample aggregate).\n\nPercentages are on a 0-100 scale; ``mean_r_chalk`` is a 0-1 ratio. Chalky measures use\neligible valid kernels as the denominator and are null when there are none. The number of\nunmatched kernels is not recorded by the backend and is intentionally not reported.",
         "properties": {
           "area_weighted_chalky_pct": {
             "anyOf": [
@@ -3345,6 +3346,7 @@
                 "type": "null"
               }
             ],
+            "description": "100 * chalky pixels / grain pixels of valid kernels (0-100); nullable.",
             "title": "Area Weighted Chalky Pct"
           },
           "chalky_kernel_count": {
@@ -3356,6 +3358,7 @@
                 "type": "null"
               }
             ],
+            "description": "Valid kernels with r_chalk >= 0.50; null when no valid kernels.",
             "title": "Chalky Kernel Count"
           },
           "comparable_scale_verified": {
@@ -3371,6 +3374,7 @@
                 "type": "null"
               }
             ],
+            "description": "100 * chalky_kernel_count / eligible_valid_kernel_count (0-100); nullable.",
             "title": "Count Chalky Pct"
           },
           "created_at": {
@@ -3379,6 +3383,7 @@
             "type": "string"
           },
           "detected_count": {
+            "description": "Kernel records in the run.",
             "title": "Detected Count",
             "type": "integer"
           },
@@ -3387,6 +3392,7 @@
             "type": "integer"
           },
           "eligible_valid_kernel_count": {
+            "description": "Denominator of the chalky measures.",
             "title": "Eligible Valid Kernel Count",
             "type": "integer"
           },
@@ -3412,6 +3418,7 @@
                 "type": "null"
               }
             ],
+            "description": "Mean per-kernel chalk ratio of valid kernels (0-1); nullable.",
             "title": "Mean R Chalk"
           },
           "model_arm": {
@@ -3447,10 +3454,6 @@
             "format": "uuid",
             "title": "Session Id",
             "type": "string"
-          },
-          "unmatched_kernel_count": {
-            "title": "Unmatched Kernel Count",
-            "type": "integer"
           }
         },
         "required": [
@@ -3466,7 +3469,6 @@
           "eligible_valid_kernel_count",
           "excluded_kernel_count",
           "invalid_kernel_count",
-          "unmatched_kernel_count",
           "chalky_kernel_count",
           "count_chalky_pct",
           "mean_r_chalk",
@@ -3652,6 +3654,7 @@
         "additionalProperties": false,
         "properties": {
           "items": {
+            "description": "Per-run summaries, newest first (not pooled).",
             "items": {
               "$ref": "#/components/schemas/RunSummary"
             },
@@ -3666,7 +3669,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Newest accessible sealed run matching the filters across the whole sample, independent of `after`; normally also items[0] on the first page."
           },
           "next_after": {
             "anyOf": [
@@ -6653,6 +6657,7 @@
     },
     "/v1/runs/{run_id}/summary": {
       "get": {
+        "description": "Core-computed chalkiness summary of one sealed run.",
         "operationId": "get_run_summary_v1_runs__run_id__summary_get",
         "parameters": [
           {
@@ -6677,6 +6682,36 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Missing or invalid bearer token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Role or run access not permitted."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Run not found or not sealed."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6686,6 +6721,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Result service unavailable."
           }
         },
         "security": [
@@ -6932,7 +6977,7 @@
     },
     "/v1/samples/{sample_id}/summary": {
       "get": {
-        "description": "Return core-computed chalkiness summaries for accessible sealed runs of a sample.",
+        "description": "List core-computed chalkiness summaries of accessible sealed runs of a sample.\n\nOne summary per run; this is not a pooled whole-sample result (open decision OD-06).",
         "operationId": "get_sample_summary_v1_samples__sample_id__summary_get",
         "parameters": [
           {
@@ -7024,6 +7069,36 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Missing or invalid bearer token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Role or run access not permitted."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Sample unknown, or run_id not in sample."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7033,6 +7108,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Result service unavailable."
           }
         },
         "security": [

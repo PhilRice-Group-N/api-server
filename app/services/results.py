@@ -310,7 +310,7 @@ class ResultsService:
             model_arm=model_arm,
             quantification_paradigm=run.quantification_paradigm,
             created_at=run.created_at,
-            **computed.model_dump(mode="python"),
+            **computed.model_dump(mode="python", exclude={"unmatched_kernel_count"}),
         )
 
     def run_summary(self, run_id: UUID, principal: Principal) -> RunSummary:

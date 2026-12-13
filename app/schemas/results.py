@@ -75,6 +75,13 @@ class ExportFormat(BaseModel):
 
 
 class RunSummary(BaseModel):
+    """Core-computed chalkiness summary of ONE sealed run (not a whole-sample aggregate).
+
+    Percentages are on a 0-100 scale; ``mean_r_chalk`` is a 0-1 ratio. Chalky measures use
+    eligible valid kernels as the denominator and are null when there are none. The number of
+    unmatched kernels is not recorded by the backend and is intentionally not reported.
+    """
+
     model_config = ConfigDict(extra="forbid")
 
     run_id: UUID
@@ -84,16 +91,23 @@ class RunSummary(BaseModel):
     model_arm: str
     quantification_paradigm: str
     created_at: datetime
-    detected_count: int
+    detected_count: int = Field(description="Kernel records in the run.")
     eligible_kernel_count: int
-    eligible_valid_kernel_count: int
+    eligible_valid_kernel_count: int = Field(description="Denominator of the chalky measures.")
     excluded_kernel_count: int
     invalid_kernel_count: int
-    unmatched_kernel_count: int
-    chalky_kernel_count: int | None
-    count_chalky_pct: float | None
-    mean_r_chalk: float | None
-    area_weighted_chalky_pct: float | None
+    chalky_kernel_count: int | None = Field(
+        description="Valid kernels with r_chalk >= 0.50; null when no valid kernels."
+    )
+    count_chalky_pct: float | None = Field(
+        description="100 * chalky_kernel_count / eligible_valid_kernel_count (0-100); nullable."
+    )
+    mean_r_chalk: float | None = Field(
+        description="Mean per-kernel chalk ratio of valid kernels (0-1); nullable."
+    )
+    area_weighted_chalky_pct: float | None = Field(
+        description="100 * chalky pixels / grain pixels of valid kernels (0-100); nullable."
+    )
     comparable_scale_verified: bool
     official_gravimetric_chalky_pct: float | None
 
@@ -102,6 +116,11 @@ class SampleSummaryResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     sample_id: UUID
-    latest_run_summary: RunSummary | None
-    items: list[RunSummary]
+    latest_run_summary: RunSummary | None = Field(
+        description=(
+            "Newest accessible sealed run matching the filters across the whole sample, "
+            "independent of `after`; normally also items[0] on the first page."
+        )
+    )
+    items: list[RunSummary] = Field(description="Per-run summaries, newest first (not pooled).")
     next_after: str | None

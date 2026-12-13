@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPBearer
 
 from app.domain.identity_contract import DevicePrincipal, Principal
-from app.errors import GrainVisionError, ServiceUnavailableError
+from app.errors import ErrorEnvelope, GrainVisionError, ServiceUnavailableError
 from app.schemas.results import (
     KernelsPage,
     RunEnqueueRequest,
@@ -167,10 +167,20 @@ def get_sweep(
     return _call(lambda: _service(request).sweep(run_id, principal))
 
 
-@router.get("/{run_id}/summary", response_model=RunSummary)
+@router.get(
+    "/{run_id}/summary",
+    response_model=RunSummary,
+    responses={
+        401: {"model": ErrorEnvelope, "description": "Missing or invalid bearer token."},
+        403: {"model": ErrorEnvelope, "description": "Role or run access not permitted."},
+        404: {"model": ErrorEnvelope, "description": "Run not found or not sealed."},
+        503: {"model": ErrorEnvelope, "description": "Result service unavailable."},
+    },
+)
 def get_run_summary(
     run_id: UUID, request: Request, principal: Annotated[Principal, Depends(_can_read)]
 ) -> RunSummary:
+    """Core-computed chalkiness summary of one sealed run."""
     return _call(lambda: _service(request).run_summary(run_id, principal))
 
 

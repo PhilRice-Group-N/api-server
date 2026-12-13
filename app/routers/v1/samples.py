@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response, Security
 from fastapi.security import HTTPBearer
 
 from app.domain.identity_contract import Principal
-from app.errors import GrainVisionError, ServiceUnavailableError
+from app.errors import ErrorEnvelope, GrainVisionError, ServiceUnavailableError
 from app.schemas.capture import (
     CreateSampleRequest,
     SamplePageResponse,
@@ -92,7 +92,16 @@ def get_sample(
         _raise_http(exc)
 
 
-@router.get("/{sample_id}/summary", response_model=SampleSummaryResponse)
+@router.get(
+    "/{sample_id}/summary",
+    response_model=SampleSummaryResponse,
+    responses={
+        401: {"model": ErrorEnvelope, "description": "Missing or invalid bearer token."},
+        403: {"model": ErrorEnvelope, "description": "Role or run access not permitted."},
+        404: {"model": ErrorEnvelope, "description": "Sample unknown, or run_id not in sample."},
+        503: {"model": ErrorEnvelope, "description": "Result service unavailable."},
+    },
+)
 def get_sample_summary(
     sample_id: UUID,
     request: Request,
@@ -104,7 +113,10 @@ def get_sample_summary(
     after: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> SampleSummaryResponse:
-    """Return core-computed chalkiness summaries for accessible sealed runs of a sample."""
+    """List core-computed chalkiness summaries of accessible sealed runs of a sample.
+
+    One summary per run; this is not a pooled whole-sample result (open decision OD-06).
+    """
     factory = getattr(request.app.state, "session_factory", None)
     if factory is None:
         raise ServiceUnavailableError("Result service is not configured.")
