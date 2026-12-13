@@ -40,9 +40,11 @@ def main() -> None:
             raise ValueError("pepper unavailable")
         url = settings.database_url.get_secret_value()
         if args.hosted:
-            _, hosted_port, options = validate_local_target(
+            hosted_url, hosted_port, options = validate_local_target(
                 url, hosted=True, authorization_ref=args.authorization_ref
             )
+            if not hosted_url.host.endswith(".pooler.supabase.com") or hosted_port != 5432:
+                raise ValueError("hosted target must use the session pooler")
             psycopg_logger = logging.getLogger("psycopg")
             previous_disabled = psycopg_logger.disabled
             psycopg_logger.disabled = True

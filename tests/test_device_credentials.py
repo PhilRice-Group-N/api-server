@@ -209,6 +209,62 @@ def test_hosted_cli_refuses_before_connecting(command, extra, monkeypatch, capsy
         assert secret not in output.err
 
 
+@pytest.mark.parametrize(
+    ("host", "port", "command"),
+    [
+        ("db.example.invalid", 5432, "issue"),
+        ("synthetic.pooler.supabase.com", 6543, "revoke"),
+    ],
+)
+def test_hosted_cli_refuses_non_session_pooler_before_connecting(
+    host, port, command, tmp_path, monkeypatch, capsys
+):
+    cert = tmp_path / "root.pem"
+    cert.write_text("Synthetic certificate; no connection is made.")
+    url = (
+        f"postgresql+psycopg://operator:synthetic-password@{host}:{port}/gv"
+        f"?sslmode=verify-full&sslrootcert={cert}"
+    )
+    monkeypatch.setattr(
+        provision_device,
+        "Settings",
+        lambda: SimpleNamespace(
+            device_secret_pepper=SimpleNamespace(get_secret_value=lambda: "synthetic-pepper"),
+            database_url=SimpleNamespace(get_secret_value=lambda: url),
+        ),
+    )
+    calls = []
+
+    def fail_engine(*_args, **_kwargs):
+        calls.append(True)
+        raise AssertionError("database connection attempted")
+
+    monkeypatch.setattr(provision_device, "create_db_engine", fail_engine)
+    args = [
+        "provision_device",
+        command,
+        "--device-id",
+        str(uuid4()),
+        "--actor-user-id",
+        str(uuid4()),
+        "--hosted",
+        "--authorization-ref",
+        "OPS-8",
+    ]
+    if command == "issue":
+        args += ["--output", str(tmp_path / "token")]
+    else:
+        args += ["--credential-id", str(uuid4())]
+    monkeypatch.setattr(sys, "argv", args)
+    with pytest.raises(SystemExit, match="1"):
+        provision_device.main()
+    assert calls == []
+    output = capsys.readouterr()
+    assert output.out == ""
+    for secret in (url, "synthetic-password", "synthetic-pepper", host):
+        assert secret not in output.err
+
+
 @pytest.mark.parametrize("live_port", [5432, 6543])
 def test_hosted_cli_checks_port_and_private_output(
     live_port, tmp_path, monkeypatch, capsys, caplog
@@ -216,7 +272,7 @@ def test_hosted_cli_checks_port_and_private_output(
     destination = tmp_path / "device-token"
     identifier = uuid4()
     token = "synthetic-device-token"
-    url = "postgresql+psycopg://operator:synthetic-password@pooler.invalid:5432/gv"
+    url = "postgresql+psycopg://operator:synthetic-password@synthetic.pooler.supabase.com:5432/gv"
     monkeypatch.setattr(
         provision_device,
         "Settings",
@@ -228,7 +284,11 @@ def test_hosted_cli_checks_port_and_private_output(
     monkeypatch.setattr(
         provision_device,
         "validate_local_target",
-        lambda *_args, **_kwargs: (None, 5432, {"sslmode": "verify-full"}),
+        lambda *_args, **_kwargs: (
+            provision_device.parse_database_url(url),
+            5432,
+            {"sslmode": "verify-full"},
+        ),
     )
     logger = logging.getLogger("psycopg")
     was_disabled = logger.disabled
