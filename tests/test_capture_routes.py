@@ -111,7 +111,8 @@ def test_every_capture_route_role_matrix(route_context, role: str) -> None:
             },
             {"admin", "researcher", "operator"},
         ),
-        ("GET", f"/v1/sessions/{session_id}", None, {"admin", "researcher", "operator"}),
+        # The fixture session is admin-created: operators may only read their own sessions.
+        ("GET", f"/v1/sessions/{session_id}", None, {"admin", "researcher"}),
     )
     for method, path, body, allowed in routes:
         response = client.request(method, path, headers=_headers(role), json=body)
