@@ -3400,6 +3400,153 @@
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
+      "RunSummary": {
+        "additionalProperties": false,
+        "description": "Core-computed chalkiness summary of ONE sealed run (not a whole-sample aggregate).\n\nPercentages are on a 0-100 scale; ``mean_r_chalk`` is a 0-1 ratio. Chalky measures use\neligible valid kernels as the denominator and are null when there are none. The number of\nunmatched kernels is not recorded by the backend and is intentionally not reported.",
+        "properties": {
+          "area_weighted_chalky_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "100 * chalky pixels / grain pixels of valid kernels (0-100); nullable.",
+            "title": "Area Weighted Chalky Pct"
+          },
+          "chalky_kernel_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Valid kernels with r_chalk >= 0.50; null when no valid kernels.",
+            "title": "Chalky Kernel Count"
+          },
+          "comparable_scale_verified": {
+            "title": "Comparable Scale Verified",
+            "type": "boolean"
+          },
+          "count_chalky_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "100 * chalky_kernel_count / eligible_valid_kernel_count (0-100); nullable.",
+            "title": "Count Chalky Pct"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "detected_count": {
+            "description": "Kernel records in the run.",
+            "title": "Detected Count",
+            "type": "integer"
+          },
+          "eligible_kernel_count": {
+            "title": "Eligible Kernel Count",
+            "type": "integer"
+          },
+          "eligible_valid_kernel_count": {
+            "description": "Denominator of the chalky measures.",
+            "title": "Eligible Valid Kernel Count",
+            "type": "integer"
+          },
+          "excluded_kernel_count": {
+            "title": "Excluded Kernel Count",
+            "type": "integer"
+          },
+          "image_pair_id": {
+            "format": "uuid",
+            "title": "Image Pair Id",
+            "type": "string"
+          },
+          "invalid_kernel_count": {
+            "title": "Invalid Kernel Count",
+            "type": "integer"
+          },
+          "mean_r_chalk": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean per-kernel chalk ratio of valid kernels (0-1); nullable.",
+            "title": "Mean R Chalk"
+          },
+          "model_arm": {
+            "title": "Model Arm",
+            "type": "string"
+          },
+          "official_gravimetric_chalky_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Official Gravimetric Chalky Pct"
+          },
+          "quantification_paradigm": {
+            "title": "Quantification Paradigm",
+            "type": "string"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "sample_id": {
+            "format": "uuid",
+            "title": "Sample Id",
+            "type": "string"
+          },
+          "session_id": {
+            "format": "uuid",
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "sample_id",
+          "session_id",
+          "image_pair_id",
+          "model_arm",
+          "quantification_paradigm",
+          "created_at",
+          "detected_count",
+          "eligible_kernel_count",
+          "eligible_valid_kernel_count",
+          "excluded_kernel_count",
+          "invalid_kernel_count",
+          "chalky_kernel_count",
+          "count_chalky_pct",
+          "mean_r_chalk",
+          "area_weighted_chalky_pct",
+          "comparable_scale_verified",
+          "official_gravimetric_chalky_pct"
+        ],
+        "title": "RunSummary",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "RunsPage": {
         "properties": {
           "items": {
@@ -3567,6 +3714,55 @@
           "archived_at"
         ],
         "title": "SampleResponse",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
+      "SampleSummaryResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "Per-run summaries, newest first (not pooled).",
+            "items": {
+              "$ref": "#/components/schemas/RunSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "latest_run_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Newest accessible sealed run matching the filters across the whole sample, independent of `after`; normally also items[0] on the first page."
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          },
+          "sample_id": {
+            "format": "uuid",
+            "title": "Sample Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sample_id",
+          "latest_run_summary",
+          "items",
+          "next_after"
+        ],
+        "title": "SampleSummaryResponse",
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
@@ -6617,6 +6813,97 @@
         "x-executable": true
       }
     },
+    "/v1/runs/{run_id}/summary": {
+      "get": {
+        "description": "Core-computed chalkiness summary of one sealed run.",
+        "operationId": "get_run_summary_v1_runs__run_id__summary_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Missing or invalid bearer token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Role or run access not permitted."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Run not found or not sealed."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Result service unavailable."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Run Summary",
+        "tags": [
+          "runs"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
     "/v1/runs/{run_id}/sweep": {
       "get": {
         "operationId": "get_sweep_v1_runs__run_id__sweep_get",
@@ -6839,6 +7126,164 @@
           }
         ],
         "summary": "Get Sample",
+        "tags": [
+          "samples"
+        ],
+        "x-contract-status": "implemented-provisional",
+        "x-executable": true
+      }
+    },
+    "/v1/samples/{sample_id}/summary": {
+      "get": {
+        "description": "List core-computed chalkiness summaries of accessible sealed runs of a sample.\n\nOne summary per run; this is not a pooled whole-sample result (open decision OD-06).",
+        "operationId": "get_sample_summary_v1_samples__sample_id__summary_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sample_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Sample Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model_arm",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "A_rgb",
+                    "B_nir",
+                    "C_dual_branch",
+                    "D_4ch_early_fusion"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model Arm"
+            }
+          },
+          {
+            "in": "query",
+            "name": "run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SampleSummaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Missing or invalid bearer token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Role or run access not permitted."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Sample unknown, or run_id not in sample."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Result service unavailable."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Sample Summary",
         "tags": [
           "samples"
         ],

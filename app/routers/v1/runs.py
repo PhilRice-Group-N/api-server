@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPBearer
 
 from app.domain.identity_contract import DevicePrincipal, Principal
-from app.errors import GrainVisionError, ServiceUnavailableError
+from app.errors import ErrorEnvelope, GrainVisionError, ServiceUnavailableError
 from app.schemas.results import (
     KernelsPage,
     RunEnqueueRequest,
@@ -19,6 +19,7 @@ from app.schemas.results import (
     RunManifest,
     RunsPage,
     RunStatus,
+    RunSummary,
 )
 from app.security.dependencies import require_roles
 from app.services.assets import AssetError, AssetService
@@ -100,10 +101,15 @@ def _call(operation):
     try:
         return operation()
     except ResultReadError as exc:
-        raise GrainVisionError(
+        message = (
             "Run result is unavailable."
             if exc.status_code == 404
-            else "This action is not permitted.",
+            else "Request validation failed."
+            if exc.status_code == 422
+            else "This action is not permitted."
+        )
+        raise GrainVisionError(
+            message,
             error_code=exc.code,
             status_code=exc.status_code,
         ) from None
@@ -159,6 +165,23 @@ def get_sweep(
     run_id: UUID, request: Request, principal: Annotated[Principal, Depends(_can_read)]
 ) -> dict:
     return _call(lambda: _service(request).sweep(run_id, principal))
+
+
+@router.get(
+    "/{run_id}/summary",
+    response_model=RunSummary,
+    responses={
+        401: {"model": ErrorEnvelope, "description": "Missing or invalid bearer token."},
+        403: {"model": ErrorEnvelope, "description": "Role or run access not permitted."},
+        404: {"model": ErrorEnvelope, "description": "Run not found or not sealed."},
+        503: {"model": ErrorEnvelope, "description": "Result service unavailable."},
+    },
+)
+def get_run_summary(
+    run_id: UUID, request: Request, principal: Annotated[Principal, Depends(_can_read)]
+) -> RunSummary:
+    """Core-computed chalkiness summary of one sealed run."""
+    return _call(lambda: _service(request).run_summary(run_id, principal))
 
 
 @router.get("/{run_id}/export.{format}", response_class=StreamingResponse)

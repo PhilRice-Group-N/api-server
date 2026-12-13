@@ -1123,6 +1123,7 @@ def test_ac8_route_inventory_declares_roles_and_openapi_bearer_security() -> Non
         ("GET", "/v1/samples"): frozenset({"admin", "researcher", "operator"}),
         ("POST", "/v1/samples"): frozenset({"admin", "researcher", "operator"}),
         ("GET", "/v1/samples/{sample_id}"): frozenset({"admin", "researcher", "operator"}),
+        ("GET", "/v1/samples/{sample_id}/summary"): frozenset({"admin", "researcher", "operator"}),
         ("POST", "/v1/sessions"): frozenset({"admin", "researcher", "operator"}),
         ("GET", "/v1/sessions/{session_id}"): frozenset({"admin", "researcher", "operator"}),
         ("POST", "/v1/sessions/{session_id}/pairs"): frozenset({"admin", "researcher", "operator"}),
@@ -1147,6 +1148,7 @@ def test_ac8_route_inventory_declares_roles_and_openapi_bearer_security() -> Non
         ("GET", "/v1/runs/{run_id}/kernels"): frozenset({"admin", "researcher", "operator"}),
         ("GET", "/v1/runs/{run_id}/manifest"): frozenset({"admin", "researcher", "operator"}),
         ("GET", "/v1/runs/{run_id}/sweep"): frozenset({"admin", "researcher", "operator"}),
+        ("GET", "/v1/runs/{run_id}/summary"): frozenset({"admin", "researcher", "operator"}),
         ("GET", "/v1/runs/{run_id}/export.{format}"): frozenset(
             {"admin", "researcher", "operator"}
         ),
@@ -1182,6 +1184,8 @@ def test_ac8_route_inventory_declares_roles_and_openapi_bearer_security() -> Non
         ("/v1/runs/{run_id}/kernels", "get"),
         ("/v1/runs/{run_id}/manifest", "get"),
         ("/v1/runs/{run_id}/sweep", "get"),
+        ("/v1/runs/{run_id}/summary", "get"),
+        ("/v1/samples/{sample_id}/summary", "get"),
         ("/v1/runs/{run_id}/export.{format}", "get"),
         ("/v1/runs/{run_id}/assets/{sha256}", "get"),
         ("/v1/evaluator/assignments", "get"),

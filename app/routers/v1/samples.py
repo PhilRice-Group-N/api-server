@@ -2,22 +2,24 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response, Security
 from fastapi.security import HTTPBearer
 
 from app.domain.identity_contract import Principal
-from app.errors import GrainVisionError, ServiceUnavailableError
+from app.errors import ErrorEnvelope, GrainVisionError, ServiceUnavailableError
 from app.schemas.capture import (
     CreateSampleRequest,
     SamplePageResponse,
     SampleResponse,
     sample_response,
 )
+from app.schemas.results import SampleSummaryResponse
 from app.security.dependencies import require_roles
 from app.services.capture_registry import CaptureError, SampleService, encode_cursor
+from app.services.results import ResultReadError, ResultsService
 
 bearer_scheme = HTTPBearer(auto_error=False)
 router = APIRouter(prefix="/v1/samples", tags=["samples"], dependencies=[Security(bearer_scheme)])
@@ -88,3 +90,55 @@ def get_sample(
         return sample_response(service.get(sample_id))
     except CaptureError as exc:
         _raise_http(exc)
+
+
+@router.get(
+    "/{sample_id}/summary",
+    response_model=SampleSummaryResponse,
+    responses={
+        401: {"model": ErrorEnvelope, "description": "Missing or invalid bearer token."},
+        403: {"model": ErrorEnvelope, "description": "Role or run access not permitted."},
+        404: {"model": ErrorEnvelope, "description": "Sample unknown, or run_id not in sample."},
+        503: {"model": ErrorEnvelope, "description": "Result service unavailable."},
+    },
+)
+def get_sample_summary(
+    sample_id: UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(_can_use)],
+    model_arm: Annotated[
+        Literal["A_rgb", "B_nir", "C_dual_branch", "D_4ch_early_fusion"] | None, Query()
+    ] = None,
+    run_id: UUID | None = None,
+    after: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> SampleSummaryResponse:
+    """List core-computed chalkiness summaries of accessible sealed runs of a sample.
+
+    One summary per run; this is not a pooled whole-sample result (open decision OD-06).
+    """
+    factory = getattr(request.app.state, "session_factory", None)
+    if factory is None:
+        raise ServiceUnavailableError("Result service is not configured.")
+    try:
+        return ResultsService(factory).sample_summary(
+            sample_id,
+            principal,
+            model_arm=model_arm,
+            run_id=run_id,
+            after=after,
+            limit=limit,
+        )
+    except ResultReadError as exc:
+        message = (
+            "Sample or run summary is unavailable."
+            if exc.status_code == 404
+            else "Request validation failed."
+            if exc.status_code == 422
+            else "This action is not permitted."
+        )
+        raise GrainVisionError(
+            message,
+            error_code=exc.code,
+            status_code=exc.status_code,
+        ) from None
