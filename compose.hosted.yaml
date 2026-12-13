@@ -1,0 +1,48 @@
+# Hosted Supabase PostgreSQL mode (centralized integration demo). Standalone:
+#   docker compose -f compose.hosted.yaml up -d                     # api only
+#   docker compose -f compose.hosted.yaml --profile worker up -d    # + worker (needs authorization)
+# No postgres and no migrate service: ordinary startup NEVER migrates the hosted
+# database (hosted migrations need written owner authorization; see docs).
+# Runtime uses only the restricted gv_api login over TLS verify-full; migration
+# credentials are never passed to these containers. All secrets live in the
+# git-ignored .env.hosted (template: hosted.env.example).
+
+name: gv-api-hosted
+
+services:
+  api: &backend
+    image: gv-api-server:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gv-api-hosted-server
+    restart: unless-stopped
+    env_file:
+      - path: compose.defaults.env
+      - path: ${GV_HOSTED_ENV_FILE:-.env.hosted}
+    environment:
+      GV_ENV: dev
+      GV_BLOB_ROOT: /app/var/blobs
+      GV_ARTIFACT_ROOT: /app/var/artifacts
+    ports:
+      - "127.0.0.1:${GV_API_PORT:-8000}:8000"
+    volumes:
+      # Hosted-mode blobs, separate from local mode; shared by API and worker.
+      - gv-api-hosted-blobs:/app/var/blobs
+      - ${GV_MODEL_DIR:-./models}:/app/var/artifacts:ro
+      # Supabase root CA for sslmode=verify-full (path used in GV_DATABASE_URL).
+      - ${GV_SUPABASE_CA_FILE:?set GV_SUPABASE_CA_FILE to the Supabase root CA}:/run/gv/supabase-ca.crt:ro
+
+  worker:
+    <<: *backend
+    container_name: gv-api-hosted-worker
+    # Opt-in: the worker claims and processes hosted jobs; start it only when authorized.
+    profiles: ["worker"]
+    command: ["python", "-m", "app.worker"]
+    stop_signal: SIGINT
+    stop_grace_period: 30s
+    ports: []
+
+volumes:
+  gv-api-hosted-blobs:
+    name: gv-api-hosted-blobs

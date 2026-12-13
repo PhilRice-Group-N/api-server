@@ -88,9 +88,41 @@ artifact the worker idles and genuine inference is not executed.
 - web-dashboard: point its API base URL at `http://127.0.0.1:8000`, add its origin to `GV_CORS_ALLOWED_ORIGINS`.
 - edge-client: provision a device with `python -m scripts.provision_device --help` (in the `api` container) and keep its secret out of Git. Port 8000 is loopback-only; to reach it from another machine use an authenticated TLS reverse proxy or SSH tunnel (`ssh -L 8000:127.0.0.1:8000 host`), never plain LAN exposure.
 
-## Hosted Supabase database mode (not part of this deployment)
+## Hosted Supabase database mode (`compose.hosted.yaml`)
 
-Last verified hosted revision (Issue #8): `0001_identity`. Later migrations are
-**not** assumed applied. Running against the hosted DB, hosted migrations and
-Supabase settings changes require separate written owner authorization. Supabase
-Storage is out of scope; blobs stay on the local volume.
+The hosted development database is at `0102_benchmarks`. Release `c00a368` was migrated on 2026-12-13 under Authorization D (Issue #66).
+
+In this mode the API and worker run locally against the hosted database. It has no `postgres` and no `migrate` service, so **startup never migrates the hosted database**. Hosted migrations still need separate written owner authorization.
+
+- **Database:** runtime login `gv_api` only, over the session pooler (port 5432) with `sslmode=verify-full` and the Supabase root CA, mounted at `/run/gv/supabase-ca.crt`. The migration login never goes into these containers.
+- **Auth:** the existing Supabase Auth configuration of the same project. No Auth, Storage, key, grant or RLS changes.
+- **Storage:** blobs live on the `gv-api-hosted-blobs` volume, shared by the API and worker and separate from local mode. Models come from `${GV_MODEL_DIR:-./models}` (read-only).
+- **Secrets:** they live outside the repository. Copy `hosted.env.example` into your private secret store and fill it in. The default path is the git-ignored `.env.hosted`.
+
+### Switching modes
+
+```bash
+# Local PostgreSQL mode (independent developer testing)
+# Stop hosted api + worker. Placeholders only satisfy parsing; works in a fresh shell.
+# Keeps the gv-api-hosted-blobs volume (no -v).
+GV_SUPABASE_CA_FILE=/dev/null GV_HOSTED_ENV_FILE=/dev/null \
+  docker compose -f compose.hosted.yaml --profile worker down
+docker compose --profile api up -d --build
+
+# Hosted Supabase mode (centralized integration demo)
+docker compose --profile api stop api worker   # frees port 8000; local postgres may keep running
+export GV_HOSTED_ENV_FILE=/path/to/private/hosted-runtime.env
+export GV_SUPABASE_CA_FILE=/path/to/supabase-ca.crt   # mode 644: the container runs as uid 999
+docker compose -f compose.hosted.yaml up -d            # api only; the worker is opt-in:
+# docker compose -f compose.hosted.yaml --profile worker up -d   # only when hosted jobs are authorized
+curl -s http://127.0.0.1:8000/v1/health               # expect alembic_up_to_date: true
+```
+
+Set `GV_API_PORT` to run hosted mode next to a local stack, for example `GV_API_PORT=8001`.
+
+**Read-only smoke test.** Run the default (api only, no worker profile), then check:
+- `/v1/health`: 200, `0102_benchmarks`, up to date.
+- `/v1/auth/me` with no token, or with a malformed token: 401.
+- Hosted `gv.users` and `gv.audit_events` counts are unchanged.
+
+Writing samples, registering devices or models, and submitting hosted jobs each need separate written authorization. Supabase Storage is out of scope; blobs stay on the local volume.
