@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 from pathlib import Path
 from uuid import UUID
@@ -21,24 +22,44 @@ def main() -> None:
     for command in (issue, revoke):
         command.add_argument("--device-id", type=UUID, required=True)
         command.add_argument("--actor-user-id", type=UUID, required=True)
+        command.add_argument("--hosted", action="store_true")
+        command.add_argument("--authorization-ref")
     issue.add_argument("--expires-in-days", type=int, default=90)
     issue.add_argument("--revoke-others", action="store_true")
     issue.add_argument("--output", type=Path)
     revoke.add_argument("--credential-id", type=UUID, required=True)
     args = parser.parse_args()
     engine = None
+    psycopg_logger = None
+    previous_disabled = False
     try:
+        if args.hosted and args.command == "issue" and not args.output:
+            raise ValueError("hosted issuance requires an output file")
         settings = Settings()
         if not settings.device_secret_pepper:
             raise ValueError("pepper unavailable")
         url = settings.database_url.get_secret_value()
-        parsed = parse_database_url(url)
-        if parsed.drivername == "sqlite":
-            if parsed.query:
-                raise ValueError("nonlocal database")
+        if args.hosted:
+            hosted_url, hosted_port, options = validate_local_target(
+                url, hosted=True, authorization_ref=args.authorization_ref
+            )
+            if not hosted_url.host.endswith(".pooler.supabase.com") or hosted_port != 5432:
+                raise ValueError("hosted target must use the session pooler")
+            psycopg_logger = logging.getLogger("psycopg")
+            previous_disabled = psycopg_logger.disabled
+            psycopg_logger.disabled = True
+            engine = create_db_engine(url, connect_args=options)
+            with engine.connect() as connection:
+                if connection.connection.driver_connection.info.port != hosted_port:
+                    raise ValueError("live database target mismatch")
         else:
-            validate_local_target(url)
-        engine = create_db_engine(url)
+            parsed = parse_database_url(url)
+            if parsed.drivername == "sqlite":
+                if parsed.query:
+                    raise ValueError("nonlocal database")
+            else:
+                validate_local_target(url)
+            engine = create_db_engine(url)
         service = DeviceCredentialService(engine, settings.device_secret_pepper.get_secret_value())
         if args.command == "issue":
             if not 1 <= args.expires_in_days <= 365:
@@ -74,9 +95,15 @@ def main() -> None:
             print(args.credential_id)
     except (DeviceError, ValueError, ProvisioningError, OSError):
         parser.exit(1, "Device credential command refused. Check local settings and arguments.\n")
+    except Exception:
+        if not args.hosted:
+            raise
+        parser.exit(1, "Device credential command refused. Check local settings and arguments.\n")
     finally:
         if engine is not None:
             engine.dispose()
+        if psycopg_logger is not None:
+            psycopg_logger.disabled = previous_disabled
 
 
 if __name__ == "__main__":
