@@ -124,7 +124,11 @@ def test_register_bundle_stages_files_and_creates_rows(owner_engine, tmp_path) -
     manifest_path, digests = _make_fake_bundle(bundle_dir)
 
     registered = register_model.register_bundle(
-        owner_engine, artifact_root, manifest_path, actor_user_id=users["admin"]
+        owner_engine,
+        artifact_root,
+        manifest_path,
+        actor_user_id=users["admin"],
+        blob_root=tmp_path / "blobs",
     )
     assert list(registered.keys()) == [
         "A_rgb",
@@ -197,7 +201,11 @@ def test_register_bundle_stages_files_and_creates_rows(owner_engine, tmp_path) -
 
     # Re-running the same bundle is idempotent and returns identical IDs.
     repeated = register_model.register_bundle(
-        owner_engine, artifact_root, manifest_path, actor_user_id=users["admin"]
+        owner_engine,
+        artifact_root,
+        manifest_path,
+        actor_user_id=users["admin"],
+        blob_root=tmp_path / "blobs",
     )
     assert repeated == registered
 
@@ -229,7 +237,11 @@ def test_register_bundle_stages_files_and_creates_rows(owner_engine, tmp_path) -
     )
     with pytest.raises(register_model.ModelRegistrationError, match="conflicting"):
         register_model.register_bundle(
-            owner_engine, artifact_root, alt_manifest, actor_user_id=users["admin"]
+            owner_engine,
+            artifact_root,
+            alt_manifest,
+            actor_user_id=users["admin"],
+            blob_root=tmp_path / "blobs",
         )
 
 
@@ -239,7 +251,11 @@ def test_register_bundle_synthesizes_c_dual_branch_when_omitted(owner_engine, tm
     artifact_root = tmp_path / "artifacts"
 
     registered = register_model.register_bundle(
-        owner_engine, artifact_root, manifest_path, actor_user_id=users["admin"]
+        owner_engine,
+        artifact_root,
+        manifest_path,
+        actor_user_id=users["admin"],
+        blob_root=tmp_path / "blobs",
     )
     assert set(registered) == {"A_rgb", "B_nir", "C_dual_branch", "D_4ch_early_fusion"}
     with Session(owner_engine) as session:
@@ -258,7 +274,11 @@ def test_register_bundle_rejects_checksum_mismatch_without_side_effects(
 
     with pytest.raises(register_model.ModelRegistrationError, match="sha256 mismatch"):
         register_model.register_bundle(
-            owner_engine, artifact_root, manifest_path, actor_user_id=users["admin"]
+            owner_engine,
+            artifact_root,
+            manifest_path,
+            actor_user_id=users["admin"],
+            blob_root=tmp_path / "blobs",
         )
 
     assert not artifact_root.exists()
@@ -288,13 +308,21 @@ def test_register_bundle_rejects_path_traversal_and_missing_actor(owner_engine, 
     )
     with pytest.raises(register_model.ModelRegistrationError, match="bundle"):
         register_model.register_bundle(
-            owner_engine, tmp_path / "artifacts", manifest_path, actor_user_id=users["admin"]
+            owner_engine,
+            tmp_path / "artifacts",
+            manifest_path,
+            actor_user_id=users["admin"],
+            blob_root=tmp_path / "blobs",
         )
 
     valid_manifest, _ = _make_fake_bundle(tmp_path / "valid-bundle")
     with pytest.raises(register_model.ModelRegistrationError, match="actor user"):
         register_model.register_bundle(
-            owner_engine, tmp_path / "artifacts", valid_manifest, actor_user_id=uuid4()
+            owner_engine,
+            tmp_path / "artifacts",
+            valid_manifest,
+            actor_user_id=uuid4(),
+            blob_root=tmp_path / "blobs",
         )
 
 
@@ -315,6 +343,7 @@ def test_cli_prints_arm_ids_and_refuses_nonlocal_database(
         lambda: SimpleNamespace(
             database_url=SimpleNamespace(get_secret_value=lambda: remote_url),
             artifact_root=artifact_root,
+            blob_root=tmp_path / "blobs",
         ),
     )
 
@@ -348,6 +377,7 @@ def test_cli_prints_arm_ids_and_refuses_nonlocal_database(
         lambda: SimpleNamespace(
             database_url=SimpleNamespace(get_secret_value=lambda: "sqlite:///local.db"),
             artifact_root=artifact_root,
+            blob_root=tmp_path / "blobs",
         ),
     )
     # Keep fixture engine open when main() disposes it in finally.
@@ -369,3 +399,107 @@ def test_cli_prints_arm_ids_and_refuses_nonlocal_database(
     ]
     for value in parsed.values():
         UUID(value)
+
+
+def _register(engine, tmp_path, manifest_path, users, artifact_root=None):
+    return register_model.register_bundle(
+        engine,
+        artifact_root or tmp_path / "artifacts",
+        manifest_path,
+        actor_user_id=users["admin"],
+        blob_root=tmp_path / "blobs",
+    )
+
+
+def _counts(engine) -> tuple[int, int]:
+    with Session(engine) as session:
+        return (
+            len(session.execute(select(ModelArtifact)).scalars().all()),
+            len(session.execute(select(Asset)).scalars().all()),
+        )
+
+
+def test_late_arm_conflict_leaves_no_rows(owner_engine, tmp_path) -> None:
+    users = seed_users(owner_engine)
+    manifest_path, digests = _make_fake_bundle(tmp_path / "bundle")
+    # Pre-existing conflicting D row: same identity inputs, different class map.
+    first_dir = tmp_path / "first"
+    d_manifest, _ = _make_fake_bundle(first_dir)
+    raw = json.loads(d_manifest.read_text(encoding="utf-8"))
+    raw["arms"] = {"D_4ch_early_fusion": raw["arms"]["D_4ch_early_fusion"]}
+    raw["artifacts"] = {}
+    d_manifest.write_text(json.dumps(raw), encoding="utf-8")
+    _register(owner_engine, tmp_path, d_manifest, users)
+    before = _counts(owner_engine)
+
+    with pytest.raises(register_model.ModelRegistrationError, match="conflicting"):
+        _register(owner_engine, tmp_path, manifest_path, users)
+    assert _counts(owner_engine) == before
+    assert digests["A_rgb"]
+
+
+def test_late_write_failure_rolls_back_all_rows(owner_engine, tmp_path, monkeypatch) -> None:
+    users = seed_users(owner_engine)
+    manifest_path, _ = _make_fake_bundle(tmp_path / "bundle")
+    calls = {"n": 0}
+    original = register_model.uuid4
+
+    def flaky_uuid():
+        calls["n"] += 1
+        if calls["n"] == 4:
+            raise RuntimeError("injected failure")
+        return original()
+
+    monkeypatch.setattr(register_model, "uuid4", flaky_uuid)
+    with pytest.raises(RuntimeError, match="injected"):
+        _register(owner_engine, tmp_path, manifest_path, users)
+    assert _counts(owner_engine) == (0, 0)
+
+
+def test_explicit_c_must_reuse_a_and_b_files(owner_engine, tmp_path) -> None:
+    users = seed_users(owner_engine)
+    manifest_path, digests = _make_fake_bundle(tmp_path / "bundle")
+    raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    raw["arms"]["C_dual_branch"]["primary_onnx"] = raw["arms"]["D_4ch_early_fusion"]["primary_onnx"]
+    raw["arms"]["C_dual_branch"]["primary_sha256"] = digests["D_4ch_early_fusion"]
+    manifest_path.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(register_model.ModelRegistrationError, match="reuse"):
+        _register(owner_engine, tmp_path, manifest_path, users)
+    assert _counts(owner_engine) == (0, 0)
+
+
+def test_incompatible_core_version_is_rejected(owner_engine, tmp_path) -> None:
+    users = seed_users(owner_engine)
+    manifest_path, _ = _make_fake_bundle(
+        tmp_path / "bundle", manifest_overrides={"compatible_grainvision_core_version": "999.0.0"}
+    )
+    with pytest.raises(register_model.ModelRegistrationError, match="compatible"):
+        _register(owner_engine, tmp_path, manifest_path, users)
+    assert _counts(owner_engine) == (0, 0)
+
+
+def test_existing_artifact_symlink_is_rejected(owner_engine, tmp_path) -> None:
+    users = seed_users(owner_engine)
+    manifest_path, digests = _make_fake_bundle(tmp_path / "bundle")
+    artifact_root = tmp_path / "artifacts"
+    artifact_root.mkdir()
+    outside = tmp_path / "outside.onnx"
+    outside.write_bytes(b"synthetic-onnx-arm-A")
+    try:
+        (artifact_root / digests["A_rgb"]).symlink_to(outside)
+    except OSError:
+        pytest.skip("symlinks unavailable")
+    with pytest.raises(register_model.ModelRegistrationError, match="symlink"):
+        _register(owner_engine, tmp_path, manifest_path, users, artifact_root)
+    assert _counts(owner_engine) == (0, 0)
+
+
+def test_manifest_bytes_are_retrievable_after_source_removal(owner_engine, tmp_path) -> None:
+    users = seed_users(owner_engine)
+    manifest_path, digests = _make_fake_bundle(tmp_path / "bundle")
+    _register(owner_engine, tmp_path, manifest_path, users)
+    manifest_path.unlink()
+    with register_model.LocalFsBlobStore(tmp_path / "blobs").open_verified(
+        digests["manifest"]
+    ) as stream:
+        assert hashlib.sha256(stream.read()).hexdigest() == digests["manifest"]

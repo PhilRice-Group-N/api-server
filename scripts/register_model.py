@@ -7,11 +7,14 @@ import hashlib
 import json
 import os
 import re
+import stat
 import tempfile
 from dataclasses import dataclass
+from importlib.metadata import PackageNotFoundError, version
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import Engine, select
 from sqlalchemy.exc import IntegrityError
@@ -25,6 +28,7 @@ from app.models.analysis import ModelArtifact
 from app.models.capture import Asset
 from app.models.identity import User
 from app.services.artifact_registry import ArtifactError, ArtifactRegistry
+from app.storage.local_fs import LocalFsBlobStore
 from scripts.local_postgres import ProvisioningError, validate_local_target
 
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
@@ -135,21 +139,42 @@ def _parse_class_map(raw: dict[str, object]) -> dict[str, object]:
     raise ModelRegistrationError("manifest must include class_mapping or class_names")
 
 
+def _check_core_compatibility(declared: object) -> None:
+    if declared is None:
+        return
+    if not isinstance(declared, str) or not declared.strip():
+        raise ModelRegistrationError("compatible_grainvision_core_version must be a string")
+    try:
+        installed = version("grainvision-core")
+    except PackageNotFoundError as exc:
+        raise ModelRegistrationError("grainvision-core is not installed") from exc
+    if declared != installed:
+        raise ModelRegistrationError(
+            "bundle is not compatible with the installed grainvision-core version"
+        )
+
+
 def _parse_manifest(
     manifest_path: Path,
-) -> tuple[str, str, int, dict[str, object], _VerifiedFile, list[_ArmSpec]]:
+) -> tuple[str, str, int, dict[str, object], _VerifiedFile, bytes, list[_ArmSpec]]:
     if not manifest_path.is_file():
         raise ModelRegistrationError("model_manifest.json not found")
-    manifest_sha256, manifest_size = _hash_file(manifest_path)
+    try:
+        manifest_bytes = manifest_path.read_bytes()
+    except OSError as exc:
+        raise ModelRegistrationError("model_manifest.json could not be read") from exc
+    manifest_size = len(manifest_bytes)
     if manifest_size <= 0:
         raise ModelRegistrationError("model_manifest.json must not be empty")
+    manifest_sha256 = hashlib.sha256(manifest_bytes).hexdigest()
     try:
-        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raw = json.loads(manifest_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ModelRegistrationError("model_manifest.json is not valid UTF-8 JSON") from exc
     if not isinstance(raw, dict):
         raise ModelRegistrationError("model_manifest.json must be a JSON object")
 
+    _check_core_compatibility(raw.get("compatible_grainvision_core_version"))
     family = raw.get("model_family")
     version_tag = raw.get("model_version")
     input_size = raw.get("input_size")
@@ -205,11 +230,19 @@ def _parse_manifest(
             secondary=secondary,
         )
 
-    if (
-        "C_dual_branch" not in verified_by_arm
-        and "A_rgb" in verified_by_arm
-        and "B_nir" in verified_by_arm
-    ):
+    if "C_dual_branch" in verified_by_arm:
+        explicit_c = verified_by_arm["C_dual_branch"]
+        arm_a = verified_by_arm.get("A_rgb")
+        arm_b = verified_by_arm.get("B_nir")
+        if arm_a is None or arm_b is None:
+            raise ModelRegistrationError("C_dual_branch requires both A_rgb and B_nir arms")
+        if (
+            explicit_c.primary.sha256 != arm_a.primary.sha256
+            or explicit_c.secondary is None
+            or explicit_c.secondary.sha256 != arm_b.primary.sha256
+        ):
+            raise ModelRegistrationError("C_dual_branch must reuse the A_rgb and B_nir files")
+    elif "A_rgb" in verified_by_arm and "B_nir" in verified_by_arm:
         verified_by_arm["C_dual_branch"] = _ArmSpec(
             arm_code="C_dual_branch",
             input_channels=_ARM_CHANNELS["C_dual_branch"],
@@ -221,15 +254,23 @@ def _parse_manifest(
     manifest_file = _VerifiedFile(
         path=manifest_path.resolve(), sha256=manifest_sha256, byte_size=manifest_size
     )
-    return family, version_tag, input_size, class_map_json, manifest_file, ordered
+    return family, version_tag, input_size, class_map_json, manifest_file, manifest_bytes, ordered
 
 
 def _copy_artifact_file(source: _VerifiedFile, artifact_root: Path) -> Path:
     artifact_root.mkdir(parents=True, exist_ok=True)
+    if artifact_root.is_symlink():
+        raise ModelRegistrationError("artifact root must not be a symlink")
     destination = artifact_root / source.sha256
-    if destination.exists():
-        if not destination.is_file():
-            raise ModelRegistrationError("artifact destination exists and is not a regular file")
+    try:
+        dest_stat = destination.lstat()
+    except FileNotFoundError:
+        dest_stat = None
+    if dest_stat is not None:
+        if not stat.S_ISREG(dest_stat.st_mode):
+            raise ModelRegistrationError(
+                "artifact destination exists and is not a regular non-symlink file"
+            )
         existing_sha, _ = _hash_file(destination)
         if existing_sha != source.sha256:
             raise ModelRegistrationError("existing artifact file failed checksum verification")
@@ -283,21 +324,72 @@ def _ensure_asset_row(
     )
 
 
+def _conflicts(existing: ModelArtifact, expected: dict[str, object]) -> bool:
+    return any(getattr(existing, key) != value for key, value in expected.items())
+
+
 def register_bundle(
     engine: Engine,
     artifact_root: Path,
     manifest_path: Path,
     *,
     actor_user_id: UUID,
+    blob_root: Path,
 ) -> dict[str, UUID]:
-    """Verify a model bundle, stage ONNX files, and register asset and model_artifact rows."""
-    family, version_tag, input_size, class_map_json, manifest_file, arms = _parse_manifest(
-        manifest_path
+    """Verify a model bundle, stage files, and register all arms in one transaction."""
+    family, version_tag, input_size, class_map_json, manifest_file, manifest_bytes, arms = (
+        _parse_manifest(manifest_path)
     )
 
     with Session(engine) as session:
         if session.get(User, actor_user_id) is None:
             raise ModelRegistrationError("actor user not found")
+
+    # Preflight every arm before any mutation so a late conflict leaves nothing behind.
+    planned: list[tuple[_ArmSpec, str | None, str, UUID | None]] = []
+    with Session(engine) as session:
+        for arm in arms:
+            secondary_sha = arm.secondary.sha256 if arm.secondary is not None else None
+            candidate = SimpleNamespace(
+                family=family,
+                arm_code=arm.arm_code,
+                version_tag=version_tag,
+                sha256=arm.primary.sha256,
+                secondary_sha256=secondary_sha,
+                input_size=input_size,
+                class_map_json=class_map_json,
+            )
+            identity_sha = compute_artifact_identity_sha256(
+                model_manifest(
+                    candidate,
+                    artifact_root / arm.primary.sha256,
+                    artifact_root / secondary_sha if secondary_sha else None,
+                )
+            )
+            existing = session.execute(
+                select(ModelArtifact).where(ModelArtifact.artifact_identity_sha256 == identity_sha)
+            ).scalar_one_or_none()
+            existing_id: UUID | None = None
+            if existing is not None:
+                if _conflicts(
+                    existing,
+                    {
+                        "family": family,
+                        "arm_code": arm.arm_code,
+                        "version_tag": version_tag,
+                        "runtime_format": "onnx",
+                        "precision": "fp32",
+                        "sha256": arm.primary.sha256,
+                        "secondary_sha256": secondary_sha,
+                        "artifact_manifest_sha256": manifest_file.sha256,
+                        "input_channels": arm.input_channels,
+                        "input_size": input_size,
+                        "class_map_json": class_map_json,
+                    },
+                ):
+                    raise ModelRegistrationError("conflicting model_artifacts row already exists")
+                existing_id = existing.id
+            planned.append((arm, secondary_sha, identity_sha, existing_id))
 
     unique_onnx: dict[str, _VerifiedFile] = {}
     for arm in arms:
@@ -305,91 +397,60 @@ def register_bundle(
         if arm.secondary is not None:
             unique_onnx[arm.secondary.sha256] = arm.secondary
 
-    staged_paths = {
-        digest: _copy_artifact_file(file_info, artifact_root)
-        for digest, file_info in unique_onnx.items()
-    }
+    for file_info in unique_onnx.values():
+        _copy_artifact_file(file_info, artifact_root)
+    # Content-addressed provenance copy of the manifest bytes that were hashed and parsed.
+    blob_root.mkdir(parents=True, exist_ok=True)
+    LocalFsBlobStore(blob_root).put(BytesIO(manifest_bytes), expected_sha256=manifest_file.sha256)
 
-    with Session(engine) as session, session.begin():
-        _ensure_asset_row(
-            session,
-            sha256=manifest_file.sha256,
-            byte_size=manifest_file.byte_size,
-            first_registered_role="model_manifest",
-            media_type="application/json",
-        )
-        for digest, file_info in unique_onnx.items():
+    registered_ids: dict[str, UUID] = {}
+    try:
+        with Session(engine) as session, session.begin():
             _ensure_asset_row(
                 session,
-                sha256=digest,
-                byte_size=file_info.byte_size,
-                first_registered_role="model_artifact",
-                media_type="application/octet-stream",
+                sha256=manifest_file.sha256,
+                byte_size=manifest_file.byte_size,
+                first_registered_role="model_manifest",
+                media_type="application/json",
             )
+            for digest, file_info in unique_onnx.items():
+                _ensure_asset_row(
+                    session,
+                    sha256=digest,
+                    byte_size=file_info.byte_size,
+                    first_registered_role="model_artifact",
+                    media_type="application/octet-stream",
+                )
+            session.flush()
+            for arm, secondary_sha, identity_sha, existing_id in planned:
+                if existing_id is not None:
+                    registered_ids[arm.arm_code] = existing_id
+                    continue
+                row = ModelArtifact(
+                    id=uuid4(),
+                    registered_by_user_id=actor_user_id,
+                    created_at=utc_now(),
+                    family=family,
+                    arm_code=arm.arm_code,
+                    version_tag=version_tag,
+                    runtime_format="onnx",
+                    precision="fp32",
+                    sha256=arm.primary.sha256,
+                    secondary_sha256=secondary_sha,
+                    artifact_manifest_sha256=manifest_file.sha256,
+                    artifact_identity_sha256=identity_sha,
+                    input_channels=arm.input_channels,
+                    input_size=input_size,
+                    class_map_json=class_map_json,
+                )
+                session.add(row)
+                registered_ids[arm.arm_code] = row.id
+    except IntegrityError as exc:
+        raise ModelRegistrationError("conflicting model_artifacts row already exists") from exc
 
     registry = ArtifactRegistry(engine, artifact_root)
-    registered_ids: dict[str, UUID] = {}
-    for arm in arms:
-        secondary_sha = arm.secondary.sha256 if arm.secondary is not None else None
-        candidate = SimpleNamespace(
-            family=family,
-            arm_code=arm.arm_code,
-            version_tag=version_tag,
-            sha256=arm.primary.sha256,
-            secondary_sha256=secondary_sha,
-            input_size=input_size,
-            class_map_json=class_map_json,
-        )
-        identity_sha = compute_artifact_identity_sha256(
-            model_manifest(
-                candidate,
-                staged_paths[arm.primary.sha256],
-                staged_paths[secondary_sha] if secondary_sha else None,
-            )
-        )
-        with Session(engine) as session:
-            existing = session.execute(
-                select(ModelArtifact).where(ModelArtifact.artifact_identity_sha256 == identity_sha)
-            ).scalar_one_or_none()
-        if existing is not None:
-            if (
-                existing.family != family
-                or existing.arm_code != arm.arm_code
-                or existing.version_tag != version_tag
-                or existing.runtime_format != "onnx"
-                or existing.precision != "fp32"
-                or existing.sha256 != arm.primary.sha256
-                or existing.secondary_sha256 != secondary_sha
-                or existing.artifact_manifest_sha256 != manifest_file.sha256
-                or existing.input_channels != arm.input_channels
-                or existing.input_size != input_size
-                or existing.class_map_json != class_map_json
-            ):
-                raise ModelRegistrationError("conflicting model_artifacts row already exists")
-            registry.resolve(existing.id)
-            registered_ids[arm.arm_code] = existing.id
-            continue
-
-        try:
-            artifact_id = registry.register(
-                registered_by_user_id=actor_user_id,
-                family=family,
-                arm_code=arm.arm_code,
-                version_tag=version_tag,
-                runtime_format="onnx",
-                precision="fp32",
-                sha256=arm.primary.sha256,
-                secondary_sha256=secondary_sha,
-                artifact_manifest_sha256=manifest_file.sha256,
-                artifact_identity_sha256=identity_sha,
-                input_channels=arm.input_channels,
-                input_size=input_size,
-                class_map_json=class_map_json,
-            )
-        except IntegrityError as exc:
-            raise ModelRegistrationError("conflicting model_artifacts row already exists") from exc
-        registered_ids[arm.arm_code] = artifact_id
-
+    for artifact_id in registered_ids.values():
+        registry.resolve(artifact_id)
     return registered_ids
 
 
@@ -424,10 +485,13 @@ def main() -> None:
             settings.artifact_root,
             args.manifest,
             actor_user_id=args.actor_user_id,
+            blob_root=settings.blob_root,
         )
         for arm_code, artifact_id in registered.items():
             print(f"{arm_code}={artifact_id}")
-    except (ModelRegistrationError, ArtifactError, ValueError, ProvisioningError, OSError):
+    except ModelRegistrationError as exc:
+        parser.exit(1, f"Model registration refused: {exc}\n")
+    except (ArtifactError, ValueError, ProvisioningError, OSError):
         parser.exit(1, "Model registration refused. Check local settings, manifest, and files.\n")
     finally:
         if engine is not None:
