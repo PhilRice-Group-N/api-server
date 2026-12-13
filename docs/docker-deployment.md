@@ -103,20 +103,21 @@ In this mode the API and worker run locally against the hosted database. It has 
 
 ```bash
 # Local PostgreSQL mode (independent developer testing)
-docker compose -f compose.hosted.yaml down
+docker compose -p gv-api-hosted down                  # stops hosted api+worker; needs no env vars
 docker compose --profile api up -d --build
 
 # Hosted Supabase mode (centralized integration demo)
 docker compose --profile api stop api worker   # frees port 8000; local postgres may keep running
 export GV_HOSTED_ENV_FILE=/path/to/private/hosted-runtime.env
 export GV_SUPABASE_CA_FILE=/path/to/supabase-ca.crt   # mode 644: the container runs as uid 999
-docker compose -f compose.hosted.yaml up -d api       # add `worker` only when hosted jobs are authorized
+docker compose -f compose.hosted.yaml up -d            # api only; the worker is opt-in:
+# docker compose -f compose.hosted.yaml --profile worker up -d   # only when hosted jobs are authorized
 curl -s http://127.0.0.1:8000/v1/health               # expect alembic_up_to_date: true
 ```
 
 Set `GV_API_PORT` to run hosted mode next to a local stack, for example `GV_API_PORT=8001`.
 
-**Read-only smoke test.** Run only `api`, then check:
+**Read-only smoke test.** Run the default (api only, no worker profile), then check:
 - `/v1/health`: 200, `0102_benchmarks`, up to date.
 - `/v1/auth/me` with no token, or with a malformed token: 401.
 - Hosted `gv.users` and `gv.audit_events` counts are unchanged.

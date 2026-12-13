@@ -1,5 +1,6 @@
 # Hosted Supabase PostgreSQL mode (centralized integration demo). Standalone:
-#   docker compose -f compose.hosted.yaml up -d
+#   docker compose -f compose.hosted.yaml up -d                     # api only
+#   docker compose -f compose.hosted.yaml --profile worker up -d    # + worker (needs authorization)
 # No postgres and no migrate service: ordinary startup NEVER migrates the hosted
 # database (hosted migrations need written owner authorization; see docs).
 # Runtime uses only the restricted gv_api login over TLS verify-full; migration
@@ -35,6 +36,8 @@ services:
   worker:
     <<: *backend
     container_name: gv-api-hosted-worker
+    # Opt-in: the worker claims and processes hosted jobs; start it only when authorized.
+    profiles: ["worker"]
     command: ["python", "-m", "app.worker"]
     stop_signal: SIGINT
     stop_grace_period: 30s
