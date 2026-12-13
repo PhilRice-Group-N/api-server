@@ -788,6 +788,7 @@ def build_document() -> dict[str, Any]:
     document["info"]["x-contract-version"] = "v1-draft/0.3.0"
     _add_draft_contract(document)
     evaluation_roles = {
+        ("/v1/evaluator/assignments", "get"): ["evaluator"],
         ("/v1/evaluator/tasks/{pair_id}/blinded", "get"): ["evaluator"],
         ("/v1/evaluator/assets/{assignment_id}/{kind}", "get"): ["evaluator"],
         ("/v1/evaluator/submissions", "post"): ["evaluator"],

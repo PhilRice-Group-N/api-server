@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Security
+from fastapi import APIRouter, Depends, Query, Request, Security
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPBearer
 
@@ -18,6 +18,7 @@ from app.schemas.evaluation import (
     AgreementResponse,
     AssignmentCreate,
     BlindedTask,
+    EvaluatorAssignmentsPage,
     IdResponse,
     MatchImport,
     ReferenceKernelCreate,
@@ -51,12 +52,16 @@ def _call(operation):
     try:
         return operation()
     except EvaluationError as exc:
-        raise GrainVisionError(
+        default_message = (
             "Evaluation request is not permitted."
             if exc.status == 403
-            else "Evaluation request is invalid.",
+            else "Evaluation request is invalid."
+        )
+        raise GrainVisionError(
+            exc.message or default_message,
             error_code=exc.code,
             status_code=exc.status,
+            details=exc.details,
         ) from None
 
 
@@ -86,6 +91,18 @@ def import_matches(
     body: MatchImport, request: Request, _principal: Annotated[Principal, Depends(_staff)]
 ):
     return _call(lambda: _service(request).import_matches(body))
+
+
+@evaluator_router.get("/assignments", response_model=EvaluatorAssignmentsPage)
+def list_assignments(
+    request: Request,
+    principal: Annotated[Principal, Depends(_evaluator)],
+    after: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+):
+    return _call(
+        lambda: _service(request).list_assignments(principal.user_id, after=after, limit=limit)
+    )
 
 
 @evaluator_router.get("/tasks/{pair_id}/blinded", response_model=BlindedTask)

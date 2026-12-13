@@ -545,6 +545,7 @@ def test_role_gate_and_registered_route_inventory():
         ("GET", "/v1/evaluation/agreement"),
         ("POST", "/v1/evaluation/matches:import"),
         ("GET", "/v1/benchmarks"),
+        ("GET", "/v1/evaluator/assignments"),
         ("GET", "/v1/evaluator/tasks/{pair_id}/blinded"),
         ("GET", "/v1/evaluator/assets/{assignment_id}/{kind}"),
         ("POST", "/v1/evaluator/submissions"),

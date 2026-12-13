@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from sqlalchemy import CHAR, MetaData, Table, Uuid, insert, select, update
+from datetime import UTC, datetime
+from uuid import UUID
+
+from sqlalchemy import CHAR, MetaData, Table, Uuid, insert, select, tuple_, update
 from sqlalchemy.orm import Session
 
 
@@ -74,3 +77,32 @@ class EvaluationRepository:
     def set(self, name: str, row_id, **values):
         table = self.tables[name]
         self.session.execute(update(table).where(table.c.id == row_id).values(**values))
+
+    def assignments_page(
+        self,
+        evaluator_id: UUID,
+        *,
+        after: tuple[datetime, UUID] | None,
+        limit: int,
+    ) -> list[dict]:
+        table = self.tables["evaluator_assignments"]
+        query = select(
+            table.c.id,
+            table.c.image_pair_id,
+            table.c.assignment_kind,
+            table.c.status,
+            table.c.assigned_at,
+        ).where(
+            table.c.evaluator_id == evaluator_id,
+            table.c.status != "withdrawn",
+        )
+        if after is not None:
+            after_at, after_id = after
+            cursor_at = (
+                after_at.astimezone(UTC).isoformat(" ")
+                if self.session.get_bind().dialect.name == "sqlite"
+                else after_at
+            )
+            query = query.where(tuple_(table.c.assigned_at, table.c.id) > (cursor_at, after_id))
+        query = query.order_by(table.c.assigned_at, table.c.id).limit(limit + 1)
+        return [dict(row) for row in self.session.execute(query).mappings()]

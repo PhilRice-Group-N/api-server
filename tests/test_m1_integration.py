@@ -1158,6 +1158,7 @@ def test_ac8_route_inventory_declares_roles_and_openapi_bearer_security() -> Non
         ("GET", "/v1/evaluation/agreement"): frozenset({"admin", "researcher"}),
         ("GET", "/v1/benchmarks"): frozenset({"admin", "researcher"}),
         ("POST", "/v1/evaluation/matches:import"): frozenset({"admin", "researcher"}),
+        ("GET", "/v1/evaluator/assignments"): frozenset({"evaluator"}),
         ("GET", "/v1/evaluator/tasks/{pair_id}/blinded"): frozenset({"evaluator"}),
         ("GET", "/v1/evaluator/assets/{assignment_id}/{kind}"): frozenset({"evaluator"}),
         ("POST", "/v1/evaluator/submissions"): frozenset({"evaluator"}),
@@ -1183,5 +1184,6 @@ def test_ac8_route_inventory_declares_roles_and_openapi_bearer_security() -> Non
         ("/v1/runs/{run_id}/sweep", "get"),
         ("/v1/runs/{run_id}/export.{format}", "get"),
         ("/v1/runs/{run_id}/assets/{sha256}", "get"),
+        ("/v1/evaluator/assignments", "get"),
     ):
         assert schema["paths"][path][method]["security"] == [{"HTTPBearer": []}]
