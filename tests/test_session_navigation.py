@@ -212,3 +212,36 @@ def test_list_session_pairs_paging_and_authorization(route_context):  # noqa: F8
         == 403
     )
     assert client.get(f"/v1/sessions/{op_session}/pairs").status_code == 401
+
+
+def test_session_detail_enforces_operator_ownership(route_context, monkeypatch):  # noqa: F811
+    from app.services import capture_registry
+
+    client = route_context["client"]
+    engine: Engine = route_context["app"].state.db_engine
+    users = route_context["users"]
+    admin_session = route_context["session"]
+    own_session = seed_session(engine, route_context["sample"], user_id=users["operator"])
+
+    audited = []
+    monkeypatch.setattr(
+        capture_registry, "_best_effort_denial", lambda *args, **kwargs: audited.append(args)
+    )
+
+    denied = client.get(f"/v1/sessions/{admin_session}", headers=_headers("operator"))
+    assert denied.status_code == 403
+    _assert_envelope(denied, "forbidden")
+    assert len(audited) == 1
+
+    own = client.get(f"/v1/sessions/{own_session}", headers=_headers("operator"))
+    assert own.status_code == 200 and own.json()["session_id"] == str(own_session)
+
+    missing = client.get(f"/v1/sessions/{uuid4()}", headers=_headers("operator"))
+    assert missing.status_code == 404
+    _assert_envelope(missing, "not_found")
+    assert len(audited) == 1
+
+    for role in ("admin", "researcher"):
+        staff = client.get(f"/v1/sessions/{admin_session}", headers=_headers(role))
+        assert staff.status_code == 200
+    assert len(audited) == 1

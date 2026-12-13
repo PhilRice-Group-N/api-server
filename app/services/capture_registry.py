@@ -294,7 +294,9 @@ class CaptureSessionService:
         self.factory = factory
         self.identity_factory = identity_factory
 
-    def get(self, session_id: UUID) -> CaptureSessionRecord:
+    def get(
+        self, session_id: UUID, principal: Principal, *, request_id: str | None = None
+    ) -> CaptureSessionRecord:
         try:
             with self.factory.read() as scope:
                 record = scope.sessions.get(session_id)
@@ -302,6 +304,12 @@ class CaptureSessionService:
             raise _database_error() from None
         if record is None:
             raise _error("not_found", 404, "Session was not found.")
+        if principal.role == "operator" and principal.user_id not in {
+            record.created_by_user_id,
+            record.operator_user_id,
+        }:
+            _best_effort_denial(self.identity_factory, UserCreator(principal.user_id), request_id)
+            raise _error("forbidden", 403, "This action is not permitted.")
         return record
 
     def list(

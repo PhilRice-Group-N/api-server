@@ -18,7 +18,7 @@ from python_multipart.exceptions import FormParserError
 from python_multipart.multipart import parse_options_header
 
 from app.domain.identity_contract import Principal
-from app.errors import GrainVisionError, ServiceUnavailableError
+from app.errors import ErrorEnvelope, GrainVisionError, ServiceUnavailableError
 from app.schemas.capture import (
     ImagePairPageResponse,
     ImagePairResponse,
@@ -332,7 +332,17 @@ async def ingest_pair(
     return image_pair_response(record)
 
 
-@router.get("/sessions/{session_id}/pairs", response_model=ImagePairPageResponse)
+@router.get(
+    "/sessions/{session_id}/pairs",
+    response_model=ImagePairPageResponse,
+    responses={
+        401: {"model": ErrorEnvelope, "description": "Missing or invalid bearer token."},
+        403: {"model": ErrorEnvelope, "description": "Role or session ownership not permitted."},
+        404: {"model": ErrorEnvelope, "description": "Session was not found."},
+        422: {"model": ErrorEnvelope, "description": "Invalid UUID, cursor or limit."},
+        503: {"model": ErrorEnvelope, "description": "Storage unavailable."},
+    },
+)
 def list_session_pairs(
     session_id: UUID,
     request: Request,
