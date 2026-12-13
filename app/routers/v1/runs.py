@@ -125,8 +125,20 @@ def list_runs(
     session_id: UUID | None = None,
     cultivar_id: UUID | None = None,
     device_id: UUID | None = None,
-    created_from: Annotated[AwareDatetime | None, Query(alias="from")] = None,
-    created_to: Annotated[AwareDatetime | None, Query(alias="to")] = None,
+    created_from: Annotated[
+        AwareDatetime | None,
+        Query(
+            alias="from",
+            description="Inclusive lower bound on run creation time (aware ISO-8601).",
+        ),
+    ] = None,
+    created_to: Annotated[
+        AwareDatetime | None,
+        Query(
+            alias="to",
+            description="Exclusive upper bound on run creation time (aware ISO-8601).",
+        ),
+    ] = None,
     status: Annotated[
         Literal["queued", "running", "succeeded", "failed", "cancelled"] | None, Query()
     ] = None,

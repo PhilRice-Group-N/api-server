@@ -6459,6 +6459,7 @@
             }
           },
           {
+            "description": "Inclusive lower bound on run creation time (aware ISO-8601).",
             "in": "query",
             "name": "from",
             "required": false,
@@ -6472,10 +6473,12 @@
                   "type": "null"
                 }
               ],
+              "description": "Inclusive lower bound on run creation time (aware ISO-8601).",
               "title": "From"
             }
           },
           {
+            "description": "Exclusive upper bound on run creation time (aware ISO-8601).",
             "in": "query",
             "name": "to",
             "required": false,
@@ -6489,6 +6492,7 @@
                   "type": "null"
                 }
               ],
+              "description": "Exclusive upper bound on run creation time (aware ISO-8601).",
               "title": "To"
             }
           },

@@ -117,7 +117,7 @@ class ResultsRepository:
         if created_from is not None:
             query = query.where(JobQueue.created_at >= created_from)
         if created_to is not None:
-            query = query.where(JobQueue.created_at <= created_to)
+            query = query.where(JobQueue.created_at < created_to)
         if status is not None:
             query = query.where(JobQueue.status == status)
         if operator_id is not None:
@@ -178,7 +178,7 @@ class ResultsRepository:
         if created_from is not None:
             imported = imported.where(AnalysisRun.created_at >= created_from)
         if created_to is not None:
-            imported = imported.where(AnalysisRun.created_at <= created_to)
+            imported = imported.where(AnalysisRun.created_at < created_to)
         if operator_id is not None:
             imported = imported.where(
                 or_(
