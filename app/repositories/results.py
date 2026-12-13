@@ -2,15 +2,28 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.analysis import JobQueue, ModelArtifact
-from app.models.capture import CaptureSession, ImagePair, Sample
+from app.models.capture import CaptureSession, Cultivar, ImagePair, Sample
 from app.models.devices import SyncInbox
 from app.models.results import AnalysisRun, KernelMeasurement, RunSeal
+
+
+@dataclass(frozen=True, slots=True)
+class RunMetadata:
+    sample_id: UUID
+    session_id: UUID
+    cultivar_id: UUID | None
+    cultivar_nsic_code: str | None
+    cultivar_common_name: str | None
+    cultivar_grain_type: str | None
+    model_arm: str
 
 
 class ResultsRepository:
@@ -24,6 +37,26 @@ class ResultsRepository:
 
     def run(self, run_id: UUID) -> AnalysisRun | None:
         return self.session.get(AnalysisRun, run_id)
+
+    def run_metadata(self, image_pair_id: UUID, model_artifact_id: UUID) -> RunMetadata | None:
+        row = self.session.execute(
+            select(
+                CaptureSession.sample_id,
+                CaptureSession.id,
+                Cultivar.id,
+                Cultivar.nsic_code,
+                Cultivar.common_name,
+                Cultivar.grain_type,
+                ModelArtifact.arm_code,
+            )
+            .select_from(ImagePair)
+            .join(CaptureSession, CaptureSession.id == ImagePair.session_id)
+            .join(Sample, Sample.id == CaptureSession.sample_id)
+            .outerjoin(Cultivar, Cultivar.id == Sample.cultivar_id)
+            .join(ModelArtifact, ModelArtifact.id == model_artifact_id)
+            .where(ImagePair.id == image_pair_id)
+        ).one_or_none()
+        return None if row is None else RunMetadata(*row)
 
     def imported_device(self, run_id: UUID) -> UUID | None:
         return self.session.execute(
@@ -44,22 +77,55 @@ class ResultsRepository:
         image_pair_id: UUID | None,
         owner_id: UUID | None,
         operator_id: UUID | None = None,
-    ) -> list[tuple[JobQueue | None, AnalysisRun | None]]:
-        query = select(JobQueue, AnalysisRun).outerjoin(
-            AnalysisRun, AnalysisRun.job_id == JobQueue.id
+        sample_id: UUID | None = None,
+        session_id: UUID | None = None,
+        cultivar_id: UUID | None = None,
+        device_id: UUID | None = None,
+        created_from: datetime | None = None,
+        created_to: datetime | None = None,
+        status: str | None = None,
+    ) -> list[tuple[JobQueue | None, AnalysisRun | None, RunMetadata]]:
+        query = (
+            select(
+                JobQueue,
+                AnalysisRun,
+                CaptureSession.sample_id,
+                CaptureSession.id,
+                Cultivar.id,
+                Cultivar.nsic_code,
+                Cultivar.common_name,
+                Cultivar.grain_type,
+                ModelArtifact.arm_code,
+            )
+            .outerjoin(AnalysisRun, AnalysisRun.job_id == JobQueue.id)
+            .join(ImagePair, ImagePair.id == JobQueue.image_pair_id)
+            .join(CaptureSession, CaptureSession.id == ImagePair.session_id)
+            .join(Sample, Sample.id == CaptureSession.sample_id)
+            .outerjoin(Cultivar, Cultivar.id == Sample.cultivar_id)
+            .join(ModelArtifact, ModelArtifact.id == JobQueue.model_artifact_id)
         )
         if image_pair_id is not None:
             query = query.where(JobQueue.image_pair_id == image_pair_id)
+        if sample_id is not None:
+            query = query.where(CaptureSession.sample_id == sample_id)
+        if session_id is not None:
+            query = query.where(ImagePair.session_id == session_id)
+        if cultivar_id is not None:
+            query = query.where(Sample.cultivar_id == cultivar_id)
+        if device_id is not None:
+            query = query.where(CaptureSession.device_id == device_id)
+        if created_from is not None:
+            query = query.where(JobQueue.created_at >= created_from)
+        if created_to is not None:
+            query = query.where(JobQueue.created_at <= created_to)
+        if status is not None:
+            query = query.where(JobQueue.status == status)
         if operator_id is not None:
-            query = (
-                query.outerjoin(ImagePair, ImagePair.id == JobQueue.image_pair_id)
-                .outerjoin(CaptureSession, CaptureSession.id == ImagePair.session_id)
-                .where(
-                    or_(
-                        JobQueue.requested_by_user_id == operator_id,
-                        CaptureSession.created_by_user_id == operator_id,
-                        CaptureSession.operator_user_id == operator_id,
-                    )
+            query = query.where(
+                or_(
+                    JobQueue.requested_by_user_id == operator_id,
+                    CaptureSession.created_by_user_id == operator_id,
+                    CaptureSession.operator_user_id == operator_id,
                 )
             )
         elif owner_id is not None:
@@ -71,27 +137,55 @@ class ResultsRepository:
                     and_(JobQueue.created_at == after[0], JobQueue.run_id < after[1]),
                 )
             )
-        job_rows = list(
-            self.session.execute(
+        job_rows = [
+            (row[0], row[1], RunMetadata(*row[2:]))
+            for row in self.session.execute(
                 query.order_by(JobQueue.created_at.desc(), JobQueue.run_id.desc()).limit(limit)
             ).all()
+        ]
+        if (operator_id is None and owner_id is not None) or (
+            status is not None and status != "succeeded"
+        ):
+            return job_rows
+        imported = (
+            select(
+                AnalysisRun,
+                CaptureSession.sample_id,
+                CaptureSession.id,
+                Cultivar.id,
+                Cultivar.nsic_code,
+                Cultivar.common_name,
+                Cultivar.grain_type,
+                ModelArtifact.arm_code,
+            )
+            .join(ImagePair, ImagePair.id == AnalysisRun.image_pair_id)
+            .join(CaptureSession, CaptureSession.id == ImagePair.session_id)
+            .join(Sample, Sample.id == CaptureSession.sample_id)
+            .outerjoin(Cultivar, Cultivar.id == Sample.cultivar_id)
+            .join(ModelArtifact, ModelArtifact.id == AnalysisRun.model_artifact_id)
+            .where(AnalysisRun.origin == "edge_import")
         )
-        imported = select(AnalysisRun).where(AnalysisRun.origin == "edge_import")
         if image_pair_id is not None:
             imported = imported.where(AnalysisRun.image_pair_id == image_pair_id)
+        if sample_id is not None:
+            imported = imported.where(CaptureSession.sample_id == sample_id)
+        if session_id is not None:
+            imported = imported.where(ImagePair.session_id == session_id)
+        if cultivar_id is not None:
+            imported = imported.where(Sample.cultivar_id == cultivar_id)
+        if device_id is not None:
+            imported = imported.where(CaptureSession.device_id == device_id)
+        if created_from is not None:
+            imported = imported.where(AnalysisRun.created_at >= created_from)
+        if created_to is not None:
+            imported = imported.where(AnalysisRun.created_at <= created_to)
         if operator_id is not None:
-            imported = (
-                imported.join(ImagePair, ImagePair.id == AnalysisRun.image_pair_id)
-                .join(CaptureSession, CaptureSession.id == ImagePair.session_id)
-                .where(
-                    or_(
-                        CaptureSession.created_by_user_id == operator_id,
-                        CaptureSession.operator_user_id == operator_id,
-                    )
+            imported = imported.where(
+                or_(
+                    CaptureSession.created_by_user_id == operator_id,
+                    CaptureSession.operator_user_id == operator_id,
                 )
             )
-        elif owner_id is not None:
-            return job_rows
         if after is not None:
             imported = imported.where(
                 or_(
@@ -99,14 +193,13 @@ class ResultsRepository:
                     and_(AnalysisRun.created_at == after[0], AnalysisRun.id < after[1]),
                 )
             )
-        run_rows = (
-            self.session.execute(
+        run_rows = [
+            (None, row[0], RunMetadata(*row[1:]))
+            for row in self.session.execute(
                 imported.order_by(AnalysisRun.created_at.desc(), AnalysisRun.id.desc()).limit(limit)
-            )
-            .scalars()
-            .all()
-        )
-        combined = [*job_rows, *((None, run) for run in run_rows)]
+            ).all()
+        ]
+        combined = [*job_rows, *run_rows]
         combined.sort(
             key=lambda item: (
                 item[0].created_at if item[0] is not None else item[1].created_at,

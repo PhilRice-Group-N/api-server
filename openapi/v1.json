@@ -1732,6 +1732,16 @@
             "title": "Created At",
             "type": "string"
           },
+          "cultivar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunCultivar"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "failure_code": {
             "anyOf": [
               {
@@ -1776,6 +1786,17 @@
             ],
             "title": "Job Id"
           },
+          "model_arm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Arm"
+          },
           "origin": {
             "default": "server_worker",
             "enum": [
@@ -1800,9 +1821,33 @@
             "title": "Run Id",
             "type": "string"
           },
+          "sample_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Id"
+          },
           "sealed": {
             "title": "Sealed",
             "type": "boolean"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
           },
           "status": {
             "title": "Status",
@@ -2896,6 +2941,49 @@
         "type": "object",
         "x-contract-status": "canonical-blueprint-draft"
       },
+      "RunCultivar": {
+        "additionalProperties": false,
+        "properties": {
+          "common_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Common Name"
+          },
+          "cultivar_id": {
+            "format": "uuid",
+            "title": "Cultivar Id",
+            "type": "string"
+          },
+          "grain_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grain Type"
+          },
+          "nsic_code": {
+            "title": "Nsic Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cultivar_id",
+          "nsic_code"
+        ],
+        "title": "RunCultivar",
+        "type": "object",
+        "x-contract-status": "canonical-blueprint-draft"
+      },
       "RunEnqueueRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3242,6 +3330,16 @@
             "title": "Created At",
             "type": "string"
           },
+          "cultivar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunCultivar"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "failure_code": {
             "anyOf": [
               {
@@ -3293,6 +3391,17 @@
             ],
             "title": "Job Id"
           },
+          "model_arm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Arm"
+          },
           "origin": {
             "default": "server_worker",
             "enum": [
@@ -3307,9 +3416,33 @@
             "title": "Run Id",
             "type": "string"
           },
+          "sample_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Id"
+          },
           "sealed": {
             "title": "Sealed",
             "type": "boolean"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
           },
           "status": {
             "title": "Status",
@@ -6255,6 +6388,131 @@
                 }
               ],
               "title": "Image Pair Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sample_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sample Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "session_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cultivar_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cultivar Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "device_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Device Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "queued",
+                    "running",
+                    "succeeded",
+                    "failed",
+                    "cancelled"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
             }
           },
           {

@@ -26,12 +26,25 @@ class RunEnqueueResponse(BaseModel):
     status: str
 
 
+class RunCultivar(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cultivar_id: UUID
+    nsic_code: str
+    common_name: str | None = None
+    grain_type: str | None = None
+
+
 class RunStatus(BaseModel):
     run_id: UUID
     job_id: UUID | None
     origin: Literal["server_worker", "edge_import"] = "server_worker"
     inference_location: str | None = None
     image_pair_id: UUID
+    sample_id: UUID | None = None
+    session_id: UUID | None = None
+    cultivar: RunCultivar | None = None
+    model_arm: str | None = None
     status: str
     created_at: datetime
     finished_at: datetime | None

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -10,11 +10,12 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core_adapter.grainvision_results import sample_summary, sweep, validate_record
 from app.domain.identity_contract import DevicePrincipal, Principal
-from app.repositories.results import ResultsRepository
+from app.repositories.results import ResultsRepository, RunMetadata
 from app.schemas.results import (
     EdgeRunResponse,
     EdgeRunResult,
     KernelsPage,
+    RunCultivar,
     RunManifest,
     RunsPage,
     RunStatus,
@@ -91,7 +92,29 @@ class ResultsService:
         return job, run
 
     @staticmethod
-    def _status(job, run) -> RunStatus:
+    def _status(job, run, meta: RunMetadata | None = None) -> RunStatus:
+        cultivar = (
+            RunCultivar(
+                cultivar_id=meta.cultivar_id,
+                nsic_code=meta.cultivar_nsic_code,
+                common_name=meta.cultivar_common_name,
+                grain_type=meta.cultivar_grain_type,
+            )
+            if meta is not None
+            and meta.cultivar_id is not None
+            and meta.cultivar_nsic_code is not None
+            else None
+        )
+        extra = (
+            {
+                "sample_id": meta.sample_id,
+                "session_id": meta.session_id,
+                "cultivar": cultivar,
+                "model_arm": meta.model_arm,
+            }
+            if meta is not None
+            else {}
+        )
         if job is None:
             return RunStatus(
                 run_id=run.id,
@@ -104,6 +127,7 @@ class ResultsService:
                 finished_at=run.created_at,
                 sealed=True,
                 failure_code=None,
+                **extra,
             )
         return RunStatus(
             run_id=job.run_id,
@@ -120,13 +144,17 @@ class ResultsService:
             )
             if job.status == "failed"
             else None,
+            **extra,
         )
 
     def status(self, run_id: UUID, principal: Principal) -> RunStatus:
         with self.factory() as session:
             repo = ResultsRepository(session)
             job, run = self._job(repo, run_id, principal)
-            return self._status(job, run)
+            pair_id = job.image_pair_id if job is not None else run.image_pair_id
+            artifact_id = job.model_artifact_id if job is not None else run.model_artifact_id
+            meta = repo.run_metadata(pair_id, artifact_id)
+            return self._status(job, run, meta)
 
     def edge_run(
         self,
@@ -147,8 +175,9 @@ class ResultsService:
                 seal = repo.seal(run_id)
                 if seal is None:
                     raise ResultReadError("not_found", 404)
+                meta = repo.run_metadata(run.image_pair_id, run.model_artifact_id)
                 return EdgeRunResponse(
-                    **self._status(None, run).model_dump(),
+                    **self._status(None, run, meta).model_dump(),
                     result=EdgeRunResult(
                         manifest=seal.manifest_json,
                         config_sha256=run.config_sha256,
@@ -170,13 +199,26 @@ class ResultsService:
                     artifact_sha256=run.artifact_sha256,
                     kernels=self._kernels_page(repo, run_id, after, limit, projection),
                 )
+            meta = repo.run_metadata(job.image_pair_id, job.model_artifact_id)
             return EdgeRunResponse(
-                **self._status(job, run).model_dump(),
+                **self._status(job, run, meta).model_dump(),
                 result=result,
             )
 
     def history(
-        self, principal: Principal, *, image_pair_id: UUID | None, after: str | None, limit: int
+        self,
+        principal: Principal,
+        *,
+        image_pair_id: UUID | None,
+        after: str | None,
+        limit: int,
+        sample_id: UUID | None = None,
+        session_id: UUID | None = None,
+        cultivar_id: UUID | None = None,
+        device_id: UUID | None = None,
+        created_from: datetime | None = None,
+        created_to: datetime | None = None,
+        status: str | None = None,
     ) -> RunsPage:
         cursor = None
         if after:
@@ -185,6 +227,10 @@ class ResultsService:
                 cursor = (datetime.fromisoformat(stamp), UUID(run))
             except (ValueError, TypeError) as exc:
                 raise ResultReadError("validation_error", 422) from exc
+        from_utc = created_from.astimezone(UTC) if created_from is not None else None
+        to_utc = created_to.astimezone(UTC) if created_to is not None else None
+        if from_utc is not None and to_utc is not None and from_utc > to_utc:
+            raise ResultReadError("validation_error", 422)
         with self.factory() as session:
             repo = ResultsRepository(session)
             rows = repo.history(
@@ -193,8 +239,15 @@ class ResultsService:
                 image_pair_id=image_pair_id,
                 owner_id=None if principal.role in _STAFF else principal.user_id,
                 operator_id=principal.user_id if principal.role == "operator" else None,
+                sample_id=sample_id,
+                session_id=session_id,
+                cultivar_id=cultivar_id,
+                device_id=device_id,
+                created_from=from_utc,
+                created_to=to_utc,
+                status=status,
             )
-            items = [self._status(job, run) for job, run in rows[:limit]]
+            items = [self._status(job, run, meta) for job, run, meta in rows[:limit]]
             next_after = None
             if len(rows) > limit and items:
                 last = items[-1]
