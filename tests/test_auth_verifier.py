@@ -542,6 +542,7 @@ def test_role_gate_and_registered_route_inventory():
         ("GET", "/v1/runs/{run_id}/summary"),
         ("GET", "/v1/runs/{run_id}/export.{format}"),
         ("GET", "/v1/runs/{run_id}/assets/{sha256}"),
+        ("GET", "/v1/analytics/summary"),
         ("POST", "/v1/evaluation/reference-kernels"),
         ("POST", "/v1/evaluation/assignments"),
         ("GET", "/v1/evaluation/agreement"),
