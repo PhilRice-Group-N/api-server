@@ -83,7 +83,7 @@ class EvaluatorAssignment(StrictModel):
     assignment_id: UUID
     pair_id: UUID
     kind: Literal["rating", "adjudication"]
-    status: Literal["assigned", "submitted"]
+    status: Literal["assigned"]
 
 
 class EvaluatorAssignmentsPage(StrictModel):

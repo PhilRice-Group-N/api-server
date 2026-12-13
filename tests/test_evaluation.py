@@ -491,35 +491,38 @@ def test_list_assignments_isolation_status_and_blinding(evaluation_context):
         ).scalar_one()
     app.state.token_verifier.subjects["adjudicator"] = adj_auth_id
 
-    # Caller sees only their own non-withdrawn assignments, even when write protocol is unset.
+    # Caller sees only their own open (status == "assigned") assignments, excluding both
+    # submitted and withdrawn rows, even when write protocol is unset.
     app.state.settings.evaluation_protocol_version = None
     response = client.get("/v1/evaluator/assignments", headers=_auth("evaluator"))
     assert response.status_code == 200, response.text
     payload = response.json()
-    assert payload["next_after"] is None
-    expected_items = [
-        {
-            "assignment_id": open_assignment,
-            "pair_id": str(pair1),
-            "kind": "rating",
-            "status": "assigned",
-        },
-        {
-            "assignment_id": submitted_assignment,
-            "pair_id": str(pair2),
-            "kind": "rating",
-            "status": "submitted",
-        },
-    ]
-    assert sorted(payload["items"], key=lambda item: item["assignment_id"]) == sorted(
-        expected_items, key=lambda item: item["assignment_id"]
-    )
+    assert payload == {
+        "items": [
+            {
+                "assignment_id": open_assignment,
+                "pair_id": str(pair1),
+                "kind": "rating",
+                "status": "assigned",
+            }
+        ],
+        "next_after": None,
+    }
+    assert submitted_assignment not in {item["assignment_id"] for item in payload["items"]}
     for item in payload["items"]:
         assert set(item) == {"assignment_id", "pair_id", "kind", "status"}
         blinded = client.get(
             f"/v1/evaluator/tasks/{item['pair_id']}/blinded", headers=_auth("evaluator")
         )
         assert blinded.status_code == 200, blinded.text
+
+    # OpenAPI documents the actual runtime ErrorEnvelope for 401/403/422.
+    operation = app.openapi()["paths"]["/v1/evaluator/assignments"]["get"]
+    for status_code in ("401", "403", "422"):
+        assert (
+            operation["responses"][status_code]["content"]["application/json"]["schema"]["$ref"]
+            == "#/components/schemas/ErrorEnvelope"
+        )
 
     # Adjudicator sees only their own adjudication assignment.
     adj_response = client.get("/v1/evaluator/assignments", headers=_auth("adjudicator"))
@@ -587,11 +590,14 @@ def test_list_assignments_cursor_pagination_and_validation(evaluation_context, m
     assert pages == 3
     assert collected == expected_order
 
-    # Exact page-size match must not emit a trailing cursor.
-    exact = client.get("/v1/evaluator/assignments", headers=_auth("evaluator"), params={"limit": 3})
-    assert exact.status_code == 200, exact.text
-    assert [item["assignment_id"] for item in exact.json()["items"]] == expected_order
-    assert exact.json()["next_after"] is None
+    # Exact page-size match and upper bound (limit=1000) must not emit a trailing cursor.
+    for size in (3, 1000):
+        exact = client.get(
+            "/v1/evaluator/assignments", headers=_auth("evaluator"), params={"limit": size}
+        )
+        assert exact.status_code == 200, exact.text
+        assert [item["assignment_id"] for item in exact.json()["items"]] == expected_order
+        assert exact.json()["next_after"] is None
 
     # Invalid cursors and limits fail with the standard 422 error envelope.
     for bad_cursor in ("not-a-cursor", ""):
@@ -606,7 +612,7 @@ def test_list_assignments_cursor_pagination_and_validation(evaluation_context, m
         assert body["details"]["errors"][0]["loc"] == ["query", "after"]
         assert "not-a-cursor" not in bad.text
 
-    for bad_limit in (0, 101):
+    for bad_limit in (0, 1001):
         bad = client.get(
             "/v1/evaluator/assignments",
             headers=_auth("evaluator"),

@@ -175,7 +175,9 @@ class EvaluationService:
                 raise EvaluationError("assignment_conflict") from exc
             return {"id": row_id}
 
-    def list_assignments(self, user_id: UUID, *, after: str | None = None, limit: int = 50) -> dict:
+    def list_assignments(
+        self, user_id: UUID, *, after: str | None = None, limit: int = 100
+    ) -> dict:
         cursor: tuple[datetime, UUID] | None = None
         if after is not None:
             try:

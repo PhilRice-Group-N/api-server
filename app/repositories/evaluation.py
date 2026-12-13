@@ -94,7 +94,7 @@ class EvaluationRepository:
             table.c.assigned_at,
         ).where(
             table.c.evaluator_id == evaluator_id,
-            table.c.status != "withdrawn",
+            table.c.status == "assigned",
         )
         if after is not None:
             after_at, after_id = after

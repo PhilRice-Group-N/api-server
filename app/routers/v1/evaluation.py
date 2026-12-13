@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPBearer
 
 from app.domain.identity_contract import Principal
-from app.errors import GrainVisionError
+from app.errors import ErrorEnvelope, GrainVisionError
 from app.schemas.evaluation import (
     AdjudicationCreate,
     AdjudicationTask,
@@ -93,12 +93,20 @@ def import_matches(
     return _call(lambda: _service(request).import_matches(body))
 
 
-@evaluator_router.get("/assignments", response_model=EvaluatorAssignmentsPage)
+@evaluator_router.get(
+    "/assignments",
+    response_model=EvaluatorAssignmentsPage,
+    responses={
+        401: {"model": ErrorEnvelope, "description": "Authentication required."},
+        403: {"model": ErrorEnvelope, "description": "Evaluator role required."},
+        422: {"model": ErrorEnvelope, "description": "Request validation failed."},
+    },
+)
 def list_assignments(
     request: Request,
     principal: Annotated[Principal, Depends(_evaluator)],
     after: str | None = None,
-    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 100,
 ):
     return _call(
         lambda: _service(request).list_assignments(principal.user_id, after=after, limit=limit)
