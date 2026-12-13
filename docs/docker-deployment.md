@@ -99,6 +99,8 @@ In this mode the API and worker run locally against the hosted database. It has 
 - **Storage:** blobs live on the `gv-api-hosted-blobs` volume, shared by the API and worker and separate from local mode. Models come from `${GV_MODEL_DIR:-./models}` (read-only).
 - **Secrets:** they live outside the repository. Copy `hosted.env.example` into your private secret store and fill it in. The default path is the git-ignored `.env.hosted`.
 
+With separate written authorization, issue a device credential using `python -m scripts.provision_device issue --hosted --authorization-ref <ref> --device-id <uuid> --actor-user-id <uuid> --output /path/to/private/token` in the configured hosted container.
+
 ### Switching modes
 
 ```bash

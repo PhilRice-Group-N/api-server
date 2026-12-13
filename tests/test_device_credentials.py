@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import logging
 import secrets
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
@@ -158,3 +160,142 @@ def test_cli_writes_secret_only_to_private_file(tmp_path, monkeypatch, capsys) -
     assert capsys.readouterr().out.strip() == str(identifier)
     assert destination.read_text().strip() == VECTORS["token"]
     assert destination.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize(
+    ("command", "extra"),
+    [
+        ("issue", ["--output", "token"]),
+        ("issue", ["--authorization-ref", "  ", "--output", "token"]),
+        ("issue", ["--authorization-ref", "OPS-8"]),
+        ("issue", ["--authorization-ref", "OPS-8", "--output", "token"]),
+        ("revoke", []),
+        ("revoke", ["--authorization-ref", "  "]),
+    ],
+)
+def test_hosted_cli_refuses_before_connecting(command, extra, monkeypatch, capsys, tmp_path):
+    url = "postgresql+psycopg://operator:synthetic-password@pooler.invalid:5432/gv?sslmode=require"
+    monkeypatch.setattr(
+        provision_device,
+        "Settings",
+        lambda: SimpleNamespace(
+            device_secret_pepper=SimpleNamespace(get_secret_value=lambda: "synthetic-pepper"),
+            database_url=SimpleNamespace(get_secret_value=lambda: url),
+        ),
+    )
+
+    def fail_engine(*_args, **_kwargs):
+        raise AssertionError("database connection attempted")
+
+    monkeypatch.setattr(provision_device, "create_db_engine", fail_engine)
+    args = [
+        "provision_device",
+        command,
+        "--device-id",
+        str(uuid4()),
+        "--actor-user-id",
+        str(uuid4()),
+        "--hosted",
+        *extra,
+    ]
+    if command == "revoke":
+        args += ["--credential-id", str(uuid4())]
+    monkeypatch.setattr(sys, "argv", args)
+    with pytest.raises(SystemExit, match="1"):
+        provision_device.main()
+    output = capsys.readouterr()
+    assert output.out == ""
+    for secret in (url, "synthetic-password", "synthetic-pepper"):
+        assert secret not in output.err
+
+
+@pytest.mark.parametrize("live_port", [5432, 6543])
+def test_hosted_cli_checks_port_and_private_output(
+    live_port, tmp_path, monkeypatch, capsys, caplog
+):
+    destination = tmp_path / "device-token"
+    identifier = uuid4()
+    token = "synthetic-device-token"
+    url = "postgresql+psycopg://operator:synthetic-password@pooler.invalid:5432/gv"
+    monkeypatch.setattr(
+        provision_device,
+        "Settings",
+        lambda: SimpleNamespace(
+            device_secret_pepper=SimpleNamespace(get_secret_value=lambda: "synthetic-pepper"),
+            database_url=SimpleNamespace(get_secret_value=lambda: url),
+        ),
+    )
+    monkeypatch.setattr(
+        provision_device,
+        "validate_local_target",
+        lambda *_args, **_kwargs: (None, 5432, {"sslmode": "verify-full"}),
+    )
+    logger = logging.getLogger("psycopg")
+    was_disabled = logger.disabled
+    observed = []
+
+    class Connection:
+        connection = SimpleNamespace(
+            driver_connection=SimpleNamespace(info=SimpleNamespace(port=live_port))
+        )
+
+        def __enter__(self):
+            observed.append(logger.disabled)
+            logger.warning("driver diagnostic for %s", url)
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    engine = SimpleNamespace(connect=Connection, dispose=lambda: None)
+
+    def create_engine(_url, *, connect_args):
+        assert connect_args == {"sslmode": "verify-full"}
+        return engine
+
+    def issue(*_args, **_kwargs):
+        observed.append(logger.disabled)
+        return identifier, token
+
+    monkeypatch.setattr(provision_device, "create_db_engine", create_engine)
+    monkeypatch.setattr(
+        provision_device,
+        "DeviceCredentialService",
+        lambda *_args: SimpleNamespace(issue=issue),
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "provision_device",
+            "issue",
+            "--device-id",
+            str(uuid4()),
+            "--actor-user-id",
+            str(uuid4()),
+            "--hosted",
+            "--authorization-ref",
+            "OPS-8",
+            "--output",
+            str(destination),
+        ],
+    )
+    try:
+        logger.disabled = False
+        if live_port != 5432:
+            with pytest.raises(SystemExit, match="1"):
+                provision_device.main()
+            assert not destination.exists()
+        else:
+            provision_device.main()
+            assert destination.read_text() == token + "\n"
+            assert destination.stat().st_mode & 0o777 == 0o600
+        assert logger.disabled is False
+        assert observed == [True] if live_port != 5432 else [True, True]
+    finally:
+        logger.disabled = was_disabled
+    output = capsys.readouterr()
+    assert output.out == (str(identifier) + "\n" if live_port == 5432 else "")
+    assert output.err == "" if live_port == 5432 else "refused" in output.err
+    for secret in (url, "synthetic-password", "synthetic-pepper", token):
+        assert secret not in output.out + output.err + caplog.text
