@@ -316,6 +316,7 @@ def test_postgres_runtime_end_to_end(owner_engine: Engine) -> None:
         env="test",
         database_url=runtime_url.render_as_string(hide_password=False),
         database_migration_url=owner_engine.url.render_as_string(hide_password=False),
+        sole_admin_auth_user_id=auth_subject,
     )
     app = create_app(settings)
     app.state.token_verifier = SyntheticVerifier({"admin": auth_subject})
