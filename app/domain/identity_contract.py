@@ -133,6 +133,7 @@ class Principal:
     user_id: UUID
     role: Role
     display_name: str
+    auth_user_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)

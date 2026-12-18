@@ -49,6 +49,7 @@ def context(owner_engine):
             env="test",
             database_url=owner_engine.url.render_as_string(hide_password=False),
             device_secret_pepper="synthetic-test-pepper",
+            sole_admin_auth_user_id=subjects["admin"],
         )
     )
     app.state.token_verifier = SyntheticVerifier(subjects)

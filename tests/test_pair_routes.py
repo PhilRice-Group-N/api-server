@@ -112,6 +112,7 @@ def pair_route_context(owner_engine: Engine, tmp_path: Path):
         env="test",
         database_url=owner_engine.url.render_as_string(hide_password=False),
         blob_root=blob_root,
+        sole_admin_auth_user_id=auth_subjects["admin"],
     )
     app = create_app(settings)
     app.state.token_verifier = SyntheticVerifier(auth_subjects)

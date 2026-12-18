@@ -90,7 +90,7 @@ def get_principal(request: Request) -> Principal:
         raise ForbiddenError(
             "This GrainVision account has been deactivated.", error_code="account_inactive"
         )
-    principal = Principal(user.id, user.role, user.display_name)
+    principal = Principal(user.id, user.role, user.display_name, auth_user_id=user.auth_user_id)
     request.state.principal = principal
     return principal
 
@@ -108,6 +108,12 @@ def require_roles(*roles: str):
         if principal.role not in allowed:
             _audit_denial(request, action="authz.forbidden", actor_id=principal.user_id)
             raise ForbiddenError("This action is not permitted.")
+        if principal.role == "admin":
+            settings = getattr(request.app.state, "settings", None)
+            sole_admin_id = getattr(settings, "sole_admin_auth_user_id", None)
+            if sole_admin_id is None or principal.auth_user_id != sole_admin_id:
+                _audit_denial(request, action="authz.forbidden", actor_id=principal.user_id)
+                raise ForbiddenError("This action is not permitted.")
         return principal
 
     dependency.allowed_roles = allowed  # type: ignore[attr-defined]

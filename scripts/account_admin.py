@@ -35,9 +35,12 @@ def bootstrap_admin(
     expected_email: str,
     display_name: str,
     authorization_ref: str,
+    sole_admin_auth_user_id: UUID | None = None,
 ) -> UUID:
     """Link the explicitly owner-authorized first admin exactly once."""
     _validate_admin_input(authorization_ref, display_name)
+    if sole_admin_auth_user_id is not None and auth_user_id != sole_admin_auth_user_id:
+        raise AdminOperationError("sole_admin_required")
     identity = _verified_identity(_provider_lookup(provider, auth_user_id), expected_email)
     with factory.write() as scope:
         scope.acquire_admin_guard()
@@ -92,6 +95,7 @@ def recover_admin(
     display_name: str | None = None,
     deactivate_stranded: bool = False,
     confirmation: bool = False,
+    sole_admin_auth_user_id: UUID | None = None,
     monotonic=time.monotonic,
 ) -> UUID:
     """Recover admin access after bounded out-of-lock provider verification."""
@@ -103,6 +107,8 @@ def recover_admin(
     if action == "link-new":
         if auth_user_id is None or expected_email is None or display_name is None:
             raise AdminOperationError("recovery_target_required")
+        if sole_admin_auth_user_id is not None and auth_user_id != sole_admin_auth_user_id:
+            raise AdminOperationError("sole_admin_required")
         _validate_admin_input(authorization_ref, display_name)
     elif target_user_id is None:
         raise AdminOperationError("recovery_target_required")
@@ -113,6 +119,12 @@ def recover_admin(
         target_snapshot = scope.users.get(target_user_id) if target_user_id is not None else None
     if target_user_id is not None and target_snapshot is None:
         raise AdminOperationError("recovery_target_missing")
+    if (
+        sole_admin_auth_user_id is not None
+        and target_snapshot is not None
+        and target_snapshot.auth_user_id != sole_admin_auth_user_id
+    ):
+        raise AdminOperationError("sole_admin_required")
 
     verified_admins: dict[UUID, bool] = {}
     for user_id in admin_snapshot:

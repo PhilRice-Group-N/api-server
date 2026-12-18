@@ -50,6 +50,7 @@ def route_context(owner_engine: Engine):
         _env_file=None,
         env="test",
         database_url=owner_engine.url.render_as_string(hide_password=False),
+        sole_admin_auth_user_id=auth_subjects["admin"],
     )
     app = create_app(settings)
     app.state.token_verifier = SyntheticVerifier(auth_subjects)

@@ -263,11 +263,16 @@ def test_invalid_report_contract_and_assets(migrated_db_url, tmp_path):
 def test_benchmark_read_roles(migrated_db_url):
     engine = create_db_engine(migrated_db_url)
     users = seed_users(engine)
-    app = create_app(Settings(database_url=migrated_db_url))
+    app = create_app(
+        Settings(database_url=migrated_db_url, sole_admin_auth_user_id=users["admin"])
+    )
     with TestClient(app) as client:
         for role in ("admin", "researcher"):
             app.dependency_overrides[get_principal] = lambda role=role: Principal(
-                users[role], role, "Synthetic"
+                users[role],
+                role,
+                "Synthetic",
+                auth_user_id=users[role] if role == "admin" else None,
             )
             assert client.get("/v1/benchmarks").status_code == 200
         app.dependency_overrides.clear()

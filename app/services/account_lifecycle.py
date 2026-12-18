@@ -40,9 +40,16 @@ class LifecycleError(Exception):
 
 
 class AccountLifecycleService:
-    def __init__(self, factory: UnitOfWorkFactory, provider: AuthAdminPort) -> None:
+    def __init__(
+        self,
+        factory: UnitOfWorkFactory,
+        provider: AuthAdminPort,
+        *,
+        sole_admin_auth_user_id: UUID | None = None,
+    ) -> None:
         self.factory = factory
         self.provider = provider
+        self.sole_admin_auth_user_id = sole_admin_auth_user_id
 
     def get(self, user_id: UUID) -> UserRecord:
         try:
@@ -109,6 +116,16 @@ class AccountLifecycleService:
         actor: Principal,
         request_id: str | None,
     ) -> tuple[UserRecord, bool]:
+        if role == "admin" and (
+            self.sole_admin_auth_user_id is None or auth_user_id != self.sole_admin_auth_user_id
+        ):
+            self._link_failure(actor, request_id, auth_user_id, "sole_admin_required", "denied")
+            raise LifecycleError(
+                403,
+                "sole_admin_required",
+                "Only the configured sole administrator may hold the admin role.",
+                {},
+            )
         try:
             lookup = self.provider.get_user(auth_user_id)
         except Exception:
@@ -282,6 +299,16 @@ class AccountLifecycleService:
                 resulting_active = (
                     changes.is_active if changes.is_active is not None else current.is_active
                 )
+                if changes.role == "admin" and (
+                    self.sole_admin_auth_user_id is None
+                    or current.auth_user_id != self.sole_admin_auth_user_id
+                ):
+                    raise LifecycleError(
+                        403,
+                        "sole_admin_required",
+                        "Only the configured sole administrator may hold the admin role.",
+                        {},
+                    )
                 active_admins = scope.users.active_admin_versions()
                 if (
                     current.role == "admin"
@@ -293,6 +320,17 @@ class AccountLifecycleService:
                         409,
                         "last_admin",
                         "At least one active administrator must remain.",
+                        {},
+                    )
+                if (
+                    self.sole_admin_auth_user_id is not None
+                    and current.auth_user_id == self.sole_admin_auth_user_id
+                    and (resulting_role != "admin" or not resulting_active)
+                ):
+                    raise LifecycleError(
+                        409,
+                        "sole_admin_protected",
+                        "The configured sole administrator cannot be demoted or deactivated.",
                         {},
                     )
                 updated = scope.users.update_if_version(
@@ -323,7 +361,13 @@ class AccountLifecycleService:
                 scope.commit()
                 return updated
         except LifecycleError as exc:
-            if exc.code in {"forbidden", "version_conflict", "last_admin"}:
+            if exc.code in {
+                "forbidden",
+                "version_conflict",
+                "last_admin",
+                "sole_admin_required",
+                "sole_admin_protected",
+            }:
                 best_effort_denial(
                     self.factory,
                     action="authz.forbidden",

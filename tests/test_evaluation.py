@@ -46,6 +46,7 @@ def evaluation_context(owner_engine: Engine, tmp_path):
             database_url=owner_engine.url.render_as_string(hide_password=False),
             blob_root=tmp_path,
             evaluation_protocol_version="synthetic-test-v0",
+            sole_admin_auth_user_id=subjects["admin"],
         )
     )
     app.state.token_verifier = SyntheticVerifier(subjects)

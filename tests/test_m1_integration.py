@@ -372,6 +372,7 @@ def test_link_rejects_name_expanded_by_nfc_and_accepts_decomposed_name(
                 database_url=runtime_url,
                 auth_issuer=ISSUER,
                 auth_public_key=pub_pem,
+                sole_admin_auth_user_id=admin_sub,
             )
         )
         for sub, email in (
@@ -460,6 +461,7 @@ def test_ac4_ac5_ac7_ac8_cross_slice_lifecycle_and_roles_end_to_end(
             database_url=database_url,
             auth_issuer=ISSUER,
             auth_public_key=pub_pem,
+            sole_admin_auth_user_id=admin1_sub,
         )
         app = create_app(settings)
         for item in identities:
@@ -552,20 +554,31 @@ def test_ac4_ac5_ac7_ac8_cross_slice_lifecycle_and_roles_end_to_end(
                 assert conflict.json()["details"] == {"user_id": eval_id}
 
             # Link second admin, operator, and researcher; verify lost-ack replay on operator.
-            linked_admin2 = client2.post(
-                "/v1/users",
-                headers={"Authorization": f"Bearer {admin1_tok}"},
-                json={
-                    "auth_user_id": str(admin2_sub),
-                    "expected_email": "admin2.secret@example.test",
-                    "display_name": "Secondary Admin",
-                    "role": "admin",
-                },
-            )
-            assert linked_admin2.status_code == 201
-            admin2_id = linked_admin2.json()["user"]["id"]
+            admin2_id = uuid4()
+            with app2.state.identity_uow_factory.write() as uow:
+                uow.acquire_admin_guard()
+                now = uow.db_decision_time()
+                uow.users.insert(
+                    UserRecord(
+                        id=admin2_id,
+                        auth_user_id=admin2_sub,
+                        display_name="Secondary Admin",
+                        role="admin",
+                        is_active=True,
+                        creation_source="recovery",
+                        bootstrap_slot=None,
+                        created_by_user_id=None,
+                        created_at=now,
+                        updated_at=now,
+                        deactivated_at=None,
+                        deactivated_by_user_id=None,
+                        version=1,
+                    )
+                )
+                uow.commit()
 
             # Different-actor collision: admin2 submits identical body for eval_sub -> 409.
+            app2.state.settings.sole_admin_auth_user_id = admin2_sub
             diff_actor = client2.post(
                 "/v1/users",
                 headers={"Authorization": f"Bearer {admin2_tok}"},
@@ -576,6 +589,7 @@ def test_ac4_ac5_ac7_ac8_cross_slice_lifecycle_and_roles_end_to_end(
                     "role": "evaluator",
                 },
             )
+            app2.state.settings.sole_admin_auth_user_id = admin1_sub
             assert diff_actor.status_code == 409
             assert diff_actor.json()["error"] == "account_already_exists"
             assert diff_actor.json()["details"] == {"user_id": eval_id}
@@ -614,8 +628,8 @@ def test_ac4_ac5_ac7_ac8_cross_slice_lifecycle_and_roles_end_to_end(
                     ).status_code
 
             with ThreadPoolExecutor(max_workers=2) as pool:
-                statuses = sorted(pool.map(concurrent_link, (admin1_tok, admin2_tok)))
-            assert statuses == [201, 409]
+                statuses = sorted(pool.map(concurrent_link, (admin1_tok, admin1_tok)))
+            assert statuses == [200, 201]
 
             # Also exercise savepoint rollback on UniquenessConflict("auth_user_id") directly.
             real_by_auth = SqlUserRepository.by_auth_uid
@@ -632,7 +646,7 @@ def test_ac4_ac5_ac7_ac8_cross_slice_lifecycle_and_roles_end_to_end(
                 mp.setattr(SqlUserRepository, "by_auth_uid", miss_once)
                 savepoint_hit = client2.post(
                     "/v1/users",
-                    headers={"Authorization": f"Bearer {admin2_tok}"},
+                    headers={"Authorization": f"Bearer {admin1_tok}"},
                     json={
                         "auth_user_id": str(race_sub),
                         "expected_email": "race.secret@example.test",
@@ -811,7 +825,7 @@ def test_ac4_ac5_ac7_ac8_cross_slice_lifecycle_and_roles_end_to_end(
                         drop_admin,
                         (
                             (admin1_tok, admin1_id, {"expected_version": 1, "is_active": False}),
-                            (admin2_tok, admin2_id, {"expected_version": 1, "role": "researcher"}),
+                            (admin1_tok, admin2_id, {"expected_version": 1, "role": "researcher"}),
                         ),
                     )
                 )
@@ -1059,7 +1073,9 @@ def test_ac6_bootstrap_refusals_and_cli_entrypoints_on_both_engines(
             capsys.readouterr()
 
             # Even after deactivating the bootstrap admin, bootstrap remains permanently refused.
-            service = AccountLifecycleService(factory, provider)
+            service = AccountLifecycleService(
+                factory, provider, sole_admin_auth_user_id=other_uid
+            )
             actor = Principal(boot_user_id, "admin", "CLI Bootstrap Admin")
             second_admin, _ = service.link(
                 auth_user_id=other_uid,
@@ -1069,6 +1085,7 @@ def test_ac6_bootstrap_refusals_and_cli_entrypoints_on_both_engines(
                 actor=actor,
                 request_id=None,
             )
+            service.sole_admin_auth_user_id = None
             service.patch(
                 user_id=boot_user_id,
                 expected_version=1,

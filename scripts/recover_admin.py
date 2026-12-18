@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from uuid import UUID
 
+from app.config import Settings
 from scripts._account_cli import local_dependencies
 from scripts.account_admin import AdminOperationError, recover_admin
 
@@ -51,6 +52,7 @@ def main() -> None:
                 display_name=args.display_name,
                 deactivate_stranded=args.deactivate_stranded,
                 confirmation=confirmation,
+                sole_admin_auth_user_id=Settings().sole_admin_auth_user_id,
             )
         finally:
             engine.dispose()

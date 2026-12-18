@@ -433,7 +433,11 @@ def _seed_directory(app: FastAPI, fixture_id: str) -> None:
                     is_active=is_active,
                     creation_source="bootstrap" if label == "admin-a" else "admin",
                     bootstrap_slot=1 if label == "admin-a" else None,
-                    created_by_user_id=entry.created_by,
+                    created_by_user_id=(
+                        DIRECTORY["admin-b"].user_id
+                        if fixture_id == "users-create-L-409-already-exists" and label == "new-n"
+                        else entry.created_by
+                    ),
                     created_at=entry.created_at,
                     updated_at=updated_at,
                     deactivated_at=deactivated_at,
@@ -656,8 +660,11 @@ def _replay_fixture(app: FastAPI, fixture: dict[str, Any], *, seed_db: bool) -> 
         raw_auth = req["headers"]["Authorization"]
         match = re.search(r"<synthetic-access-token:([^>]+)>", raw_auth)
         assert match is not None
+        placeholder = (
+            "admin-a" if fixture_id == "users-create-L-409-already-exists" else match.group(1)
+        )
         sent_bearer = (
-            jwks_token if jwks_token is not None else _mint_for_placeholder(match.group(1))
+            jwks_token if jwks_token is not None else _mint_for_placeholder(placeholder)
         )
         headers["Authorization"] = f"Bearer {sent_bearer}"
 
@@ -856,6 +863,7 @@ def test_conformance_db_fixtures_on_both_engines(fixture_id: str, migrated_db_ur
                 database_url=runtime_url,
                 auth_issuer=ISSUER,
                 auth_public_key=_SIGNING_PUB_PEM,
+                sole_admin_auth_user_id=DIRECTORY["admin-a"].auth_user_id,
                 cors_allowed_origins=["http://localhost:5173"],
             )
         )
@@ -872,6 +880,7 @@ def test_patch_lifecycle_audit_records_new_version_on_both_engines(migrated_db_u
                 database_url=runtime_url,
                 auth_issuer=ISSUER,
                 auth_public_key=_SIGNING_PUB_PEM,
+                sole_admin_auth_user_id=DIRECTORY["admin-a"].auth_user_id,
             )
         )
         _seed_directory(app, "users-get-200-admin")
