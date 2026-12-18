@@ -663,9 +663,7 @@ def _replay_fixture(app: FastAPI, fixture: dict[str, Any], *, seed_db: bool) -> 
         placeholder = (
             "admin-a" if fixture_id == "users-create-L-409-already-exists" else match.group(1)
         )
-        sent_bearer = (
-            jwks_token if jwks_token is not None else _mint_for_placeholder(placeholder)
-        )
+        sent_bearer = jwks_token if jwks_token is not None else _mint_for_placeholder(placeholder)
         headers["Authorization"] = f"Bearer {sent_bearer}"
 
     request_kwargs: dict[str, Any] = {}

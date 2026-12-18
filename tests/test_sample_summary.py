@@ -39,9 +39,7 @@ def _complete_run(env, key: str, variants=None, **enqueue_kwargs):
 
 
 def _app_for(engine, principal: Principal):
-    admin_uid = (
-        (principal.auth_user_id or principal.user_id) if principal.role == "admin" else None
-    )
+    admin_uid = (principal.auth_user_id or principal.user_id) if principal.role == "admin" else None
     resolved = (
         Principal(principal.user_id, principal.role, principal.display_name, auth_user_id=admin_uid)
         if principal.role == "admin" and principal.auth_user_id is None

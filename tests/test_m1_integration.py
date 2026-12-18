@@ -1073,9 +1073,7 @@ def test_ac6_bootstrap_refusals_and_cli_entrypoints_on_both_engines(
             capsys.readouterr()
 
             # Even after deactivating the bootstrap admin, bootstrap remains permanently refused.
-            service = AccountLifecycleService(
-                factory, provider, sole_admin_auth_user_id=other_uid
-            )
+            service = AccountLifecycleService(factory, provider, sole_admin_auth_user_id=other_uid)
             actor = Principal(boot_user_id, "admin", "CLI Bootstrap Admin")
             second_admin, _ = service.link(
                 auth_user_id=other_uid,
