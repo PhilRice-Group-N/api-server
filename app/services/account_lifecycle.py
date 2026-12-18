@@ -329,8 +329,8 @@ class AccountLifecycleService:
                 ):
                     raise LifecycleError(
                         409,
-                        "sole_admin_protected",
-                        "The configured sole administrator cannot be demoted or deactivated.",
+                        "last_admin",
+                        "At least one active administrator must remain.",
                         {},
                     )
                 updated = scope.users.update_if_version(
@@ -366,7 +366,6 @@ class AccountLifecycleService:
                 "version_conflict",
                 "last_admin",
                 "sole_admin_required",
-                "sole_admin_protected",
             }:
                 best_effort_denial(
                     self.factory,

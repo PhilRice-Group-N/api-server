@@ -320,7 +320,7 @@ def test_recovery_script_rejects_non_configured_sole_admin(tmp_path: Path) -> No
             )
 
 
-def test_sole_admin_protected_with_other_admin_and_last_admin_guard(tmp_path: Path) -> None:
+def test_sole_admin_last_admin_guard_with_and_without_other_admin(tmp_path: Path) -> None:
     sole_admin_uid = uuid4()
     other_admin_uid = uuid4()
     db_url = f"sqlite:///{tmp_path / 'test.db'}"
@@ -338,7 +338,7 @@ def test_sole_admin_protected_with_other_admin_and_last_admin_guard(tmp_path: Pa
         app.state.token_verifier = _FakeVerifier({"sole-admin": _make_claims(sole_admin_uid)})
         sole_admin = _seed_user(app, auth_uid=sole_admin_uid, role="admin")
 
-        # Only 1 active admin -> last_admin fires first (409 last_admin)
+        # Only 1 active admin -> 409 last_admin
         res = client.patch(
             f"/v1/users/{sole_admin.id}",
             headers={"Authorization": "Bearer sole-admin"},
@@ -347,7 +347,7 @@ def test_sole_admin_protected_with_other_admin_and_last_admin_guard(tmp_path: Pa
         assert res.status_code == 409
         assert res.json()["error"] == "last_admin"
 
-        # Add another active admin in DB -> sole_admin_protected fires (409 sole_admin_protected)
+        # Add another active admin in DB -> still 409 last_admin for configured sole admin
         _seed_user(app, auth_uid=other_admin_uid, role="admin")
         res = client.patch(
             f"/v1/users/{sole_admin.id}",
@@ -355,7 +355,7 @@ def test_sole_admin_protected_with_other_admin_and_last_admin_guard(tmp_path: Pa
             json={"expected_version": sole_admin.version, "is_active": False},
         )
         assert res.status_code == 409
-        assert res.json()["error"] == "sole_admin_protected"
+        assert res.json()["error"] == "last_admin"
 
 
 def test_token_claims_and_metadata_role_ignored(tmp_path: Path) -> None:
