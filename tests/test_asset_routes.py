@@ -330,6 +330,7 @@ def test_df1_multichunk_tampering_truncates_or_aborts_and_closes_handle(
         _env_file=None,
         env="test",
         database_url=owner_engine.url.render_as_string(hide_password=False),
+        sole_admin_auth_user_id=admin_sub,
     )
     app = create_app(settings)
     app.state.token_verifier = SyntheticVerifier({"admin": admin_sub})
@@ -451,6 +452,7 @@ def test_postgres_runtime_gv_api_asset_read(owner_engine: Engine) -> None:
         env="test",
         database_url=runtime_url.render_as_string(hide_password=False),
         database_migration_url=owner_engine.url.render_as_string(hide_password=False),
+        sole_admin_auth_user_id=auth_subject,
     )
     app = create_app(settings)
     app.state.token_verifier = SyntheticVerifier({"admin": auth_subject})

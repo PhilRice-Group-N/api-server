@@ -40,7 +40,11 @@ def get_account_service(request: Request) -> AccountLifecycleService:
     if factory is None:
         raise ServiceUnavailableError("User service is not configured.")
     provider = request.app.state.auth_admin
-    return AccountLifecycleService(factory, provider)
+    return AccountLifecycleService(
+        factory,
+        provider,
+        sole_admin_auth_user_id=request.app.state.settings.sole_admin_auth_user_id,
+    )
 
 
 def _raise_http(exc: LifecycleError) -> None:

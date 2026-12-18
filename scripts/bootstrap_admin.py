@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from uuid import UUID
 
+from app.config import Settings
 from scripts._account_cli import local_dependencies
 from scripts.account_admin import AdminOperationError, bootstrap_admin
 
@@ -34,6 +35,7 @@ def main() -> None:
                 expected_email=args.expected_email,
                 display_name=args.display_name,
                 authorization_ref=args.authorization_ref,
+                sole_admin_auth_user_id=Settings().sole_admin_auth_user_id,
             )
         finally:
             engine.dispose()

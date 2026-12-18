@@ -93,6 +93,7 @@ class Settings(BaseSettings):
     auth_jwks_stale_grace_seconds: int = Field(default=1800, ge=0, le=1800)
     auth_jwks_refresh_interval_seconds: int = Field(default=60, ge=1)
     auth_clock_skew_seconds: int = Field(default=30, ge=0, le=60)
+    sole_admin_auth_user_id: UUID | None = None
     device_secret_pepper: SecretStr | None = None
     edge_run_qualifications: list[EdgeRunQualification] = Field(default_factory=list)
 
@@ -103,6 +104,7 @@ class Settings(BaseSettings):
         "auth_issuer",
         "auth_jwks_url",
         "auth_public_key",
+        "sole_admin_auth_user_id",
         "device_secret_pepper",
         mode="before",
     )

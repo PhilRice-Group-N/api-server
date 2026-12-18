@@ -169,6 +169,7 @@ def make_configured_app(key, storage):
         database_url="sqlite:///:memory:",
         auth_issuer="https://issuer.test/auth/v1",
         auth_public_key=public_key.decode(),
+        sole_admin_auth_user_id=SUBJECT,
     )
     app = create_app(settings)
     app.state.identity_uow_factory = storage

@@ -75,6 +75,7 @@ def env(migrated_db_url: str):
                 database_url=runtime_url,
                 auth_issuer=ISSUER,
                 auth_public_key=pem,
+                sole_admin_auth_user_id=admin_sub,
             )
         )
         provider = app.state.auth_admin
